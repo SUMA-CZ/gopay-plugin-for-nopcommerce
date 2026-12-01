@@ -1,8 +1,7 @@
 {
   "code": 400,
   "error": "BAD_REQUEST",
-  "message": "Invalid request parameter",
-  "detail": "unknown event type: payments.unknown",
+  "message": "Unknown event type: plugin.invented",
   "path": "/eshops/8123456789/events",
-  "timestamp": "2026-05-29T10:30:00Z"
+  "timestamp": "2026-12-01T15:05:53.271260315Z"
 }

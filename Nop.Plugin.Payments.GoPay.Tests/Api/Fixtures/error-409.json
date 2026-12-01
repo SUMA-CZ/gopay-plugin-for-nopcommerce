@@ -1,8 +1,7 @@
 {
   "code": 409,
   "error": "CONFLICT",
-  "message": "Operation not allowed in the current state",
-  "detail": "payment 300000001 is not in the state CREATED",
+  "message": "Payment can only be canceled in the CREATED state",
   "path": "/payments/300000001",
-  "timestamp": "2026-05-29T10:30:00Z"
+  "timestamp": "2026-12-01T15:10:43.659887133Z"
 }

@@ -61,7 +61,7 @@ public class PaymentCallsTests : GoPayClientTest
         payment.State.Should().Be(GoPayDefaults.PaymentState.CREATED);
         payment.Amount.Should().Be(100);
         payment.Currency.Should().Be("CZK");
-        payment.GatewayUrl.Should().Be("https://gate.gopay.com/gw/123456789");
+        payment.GatewayUrl.Should().Be("https://gw.sandbox.gopay.com/gw-ui/rest/v3/bcc50ac120d5af05d076fd5630b29bd6");
         payment.Charge.Should().BeNull();
     }
 
@@ -101,7 +101,8 @@ public class PaymentCallsTests : GoPayClientTest
         JToken.DeepEquals(JObject.Parse(payment.Json), expected).Should().BeTrue(payment.Json);
     }
 
-    [TestCase(HttpStatusCode.BadRequest, "error-400", "BAD_REQUEST", "Invalid request parameter", "amount must be a positive integer")]
+    [TestCase(HttpStatusCode.BadRequest, "error-400", "BAD_REQUEST", "Amount must be positive or zero", "amount: Amount must be positive or zero")]
+    [TestCase(HttpStatusCode.BadRequest, "error-400-currency", "BAD_REQUEST", "Unsupported currency", "currency: Unsupported currency")]
     [TestCase(HttpStatusCode.Forbidden, "error-403", "FORBIDDEN", "Operation not allowed", "return_url must be HTTPS")]
     [TestCase(HttpStatusCode.Conflict, "error-409-create", "CONFLICT", "Operation not allowed in the current state", "the payment cannot be created now")]
     [TestCase(HttpStatusCode.InternalServerError, "error-500", "INTERNAL_SERVER_ERROR", "Internal server error", "unexpected condition")]
@@ -277,6 +278,20 @@ public class PaymentCallsTests : GoPayClientTest
     }
 
     [Test]
+    public async Task ReadOfAPaymentCancelledByTheShopHasNoCharge()
+    {
+        //recorded after DELETE: the state is the same as after a declined card, only the charge tells them apart
+        RespondToken();
+        Respond(HttpStatusCode.OK, "payment-canceled");
+
+        var payment = await Client.GetPaymentAsync(ApiFixtures.Credentials(), ApiFixtures.PAYMENT_ID);
+
+        payment.State.Should().Be(GoPayDefaults.PaymentState.CANCELED);
+        payment.Charge.Should().BeNull();
+        payment.Json.Should().NotContain("payment_secret");
+    }
+
+    [Test]
     public async Task UnknownStateAndExtraFieldsPassThrough()
     {
         RespondToken();
@@ -315,11 +330,11 @@ public class PaymentCallsTests : GoPayClientTest
         RespondToken();
         Respond(HttpStatusCode.NotFound, "error-404");
 
-        var action = () => Client.GetPaymentAsync(ApiFixtures.Credentials(), "300000009");
+        var action = () => Client.GetPaymentAsync(ApiFixtures.Credentials(), "999999999999");
 
         var exception = (await action.Should().ThrowAsync<GoPayApiException>()).Which;
         exception.StatusCode.Should().Be(404);
-        exception.GoPayDetails.Should().Be("HTTP 404, NOT_FOUND, Payment not found, payment 300000009 does not exist");
+        exception.GoPayDetails.Should().Be("HTTP 404, NOT_FOUND, Payment not found: 999999999999");
     }
 
     [Test]
@@ -384,7 +399,7 @@ public class PaymentCallsTests : GoPayClientTest
         exception.StatusCode.Should().Be(409);
         exception.Error.Should().Be("CONFLICT");
         exception.Path.Should().Be($"/payments/{ApiFixtures.PAYMENT_ID}");
-        exception.GoPayDetails.Should().Be("HTTP 409, CONFLICT, Operation not allowed in the current state, payment 300000001 is not in the state CREATED");
+        exception.GoPayDetails.Should().Be("HTTP 409, CONFLICT, Payment can only be canceled in the CREATED state");
     }
 
     #endregion
@@ -412,7 +427,7 @@ public class PaymentCallsTests : GoPayClientTest
     {
         var newToken = ApiFixtures.Jwt("{\"scope\":\"payment:read payment:write event:read shared:read\"}");
         RespondToken();
-        Respond(HttpStatusCode.Unauthorized, "error-401");
+        Respond(HttpStatusCode.Unauthorized, "error-401-token");
         Http.Respond(HttpStatusCode.OK, $"{{\"access_token\":\"{newToken}\",\"scope\":\"{GoPayDefaults.Scopes}\",\"expires_in\":900}}");
         Respond(HttpStatusCode.OK, "payment-paid");
         Respond(HttpStatusCode.OK, "payment-paid");
@@ -433,9 +448,9 @@ public class PaymentCallsTests : GoPayClientTest
     public async Task Second401IsNotTriedAgain()
     {
         RespondToken();
-        Respond(HttpStatusCode.Unauthorized, "error-401");
+        Respond(HttpStatusCode.Unauthorized, "error-401-token");
         RespondToken();
-        Respond(HttpStatusCode.Unauthorized, "error-401");
+        Respond(HttpStatusCode.Unauthorized, "error-401-token");
 
         var action = () => Client.CreatePaymentAsync(ApiFixtures.Credentials(), ApiFixtures.PaymentRequest());
 
@@ -449,7 +464,7 @@ public class PaymentCallsTests : GoPayClientTest
     public async Task CredentialsRefusedAtTheRenewalEndTheCall()
     {
         RespondToken();
-        Respond(HttpStatusCode.Unauthorized, "error-401");
+        Respond(HttpStatusCode.Unauthorized, "error-401-token");
         Respond(HttpStatusCode.Unauthorized, "error-401");
         var credentials = ApiFixtures.Credentials();
 

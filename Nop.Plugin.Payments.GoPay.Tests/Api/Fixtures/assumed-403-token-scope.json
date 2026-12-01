@@ -1,0 +1,8 @@
+{
+  "code": 403,
+  "error": "FORBIDDEN",
+  "message": "Operation not allowed",
+  "detail": "scope event:read is not granted",
+  "path": "/oauth2/token",
+  "timestamp": "2026-05-29T10:30:00Z"
+}

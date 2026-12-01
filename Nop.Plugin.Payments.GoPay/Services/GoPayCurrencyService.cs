@@ -213,10 +213,30 @@ public class GoPayCurrencyService
     /// </returns>
     public virtual async Task<GoPayCharge> GetCartChargeAsync(IList<ShoppingCartItem> cart, Currency customerCurrency, GoPaySettings settings)
     {
+        return await GetCartChargeAsync(cart, customerCurrency, settings, true);
+    }
+
+    /// <summary>
+    /// Get what would be charged for a shopping cart, if it were ordered now, with or without the additional fee of the
+    /// payment method the customer has selected. nopCommerce adds the fee of the selected method only: before this payment
+    /// option is selected the total holds the fee of another method, or none
+    /// </summary>
+    /// <param name="cart">Shopping cart</param>
+    /// <param name="customerCurrency">Currency the customer shops in</param>
+    /// <param name="settings">Settings of the current store</param>
+    /// <param name="usePaymentMethodAdditionalFee">Whether the total includes the additional fee of the selected payment method</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains the charge; null when there is no currency to charge or the total of the cart is not known yet
+    /// </returns>
+    public virtual async Task<GoPayCharge> GetCartChargeAsync(IList<ShoppingCartItem> cart, Currency customerCurrency, GoPaySettings settings,
+        bool usePaymentMethodAdditionalFee)
+    {
         ArgumentNullException.ThrowIfNull(cart);
         ArgumentNullException.ThrowIfNull(customerCurrency);
 
-        var total = (await _orderTotalCalculationService.GetShoppingCartTotalAsync(cart)).shoppingCartTotal;
+        var total = (await _orderTotalCalculationService
+            .GetShoppingCartTotalAsync(cart, usePaymentMethodAdditionalFee: usePaymentMethodAdditionalFee)).shoppingCartTotal;
         if (!total.HasValue)
             return null;
 

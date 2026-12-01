@@ -5,11 +5,19 @@ using Nop.Plugin.Payments.GoPay.Services.Api.Models;
 namespace Nop.Plugin.Payments.GoPay.Tests.Api;
 
 /// <summary>
-/// Recorded answers of GoPay, kept in Api/Fixtures. Until the sandbox tests have been run with real credentials they are
-/// built from the examples and schemas of the documentation (release 5.2.0): identifiers, the customer, the event, the
-/// 400 error and "fail_reason" are GoPay's own examples; the message and detail of the other errors only follow the documented shape.
-/// GoPay does not document its answer to a scope that is not granted: "token-two-scopes" and "error-403-scope" are the two
-/// shapes the client is prepared for, not recorded facts
+/// Answers of GoPay, kept in Api/Fixtures.
+/// Recorded in the sandbox on 1 December 2026 by the sandbox tests (documentation release 5.2.0): "token" (form and claims),
+/// "payment-created", "payment-canceled", "events-recorded-page-1" to "-3", "error-400" (negative amount), "error-400-currency",
+/// "error-400-event-type", "error-400-scope" (a scope GoPay does not know, at the request for an access token),
+/// "error-400-goid" and "error-404-goid" (a GoID that is not a number / that the credentials do not belong to), "error-401"
+/// (wrong Client Secret), "error-401-token" (a call with an access token GoPay does not accept), "error-403-scope" (a call the
+/// token has no scope for), "error-404" (unknown payment), "error-409" (cancelling a payment that is not CREATED).
+/// In them the GoID and the Client ID are the documentation's examples, the payment identifier and the order number of the
+/// payment are the ones the tests use, the payment secret and the access token are made up, and the contact data are the values sent.
+/// Built from the documentation only, never seen in the sandbox: the "charge" of "payment-paid", "payment-charge-failed" and
+/// "payment-unknown", the events of "events-page-1" and "-2" (the address of the next page has the recorded form),
+/// "error-403", "error-409-create", "error-500", "token-two-scopes" and "assumed-403-token-scope" (the sandbox grants card:read,
+/// so its answer to a scope it knows and does not grant is not known)
 /// </summary>
 public static class ApiFixtures
 {

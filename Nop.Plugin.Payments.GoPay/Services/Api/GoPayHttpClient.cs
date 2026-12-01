@@ -31,6 +31,11 @@ public class GoPayHttpClient
     /// </summary>
     private const int EVENT_PAGE_LIMIT = 1000;
 
+    /// <summary>
+    /// The scope the event log is read with
+    /// </summary>
+    private const string EVENT_SCOPE = "event:read";
+
     private const string FORM_CONTENT_TYPE = "application/x-www-form-urlencoded";
     private const string PAYMENT_SECRET = "payment_secret";
 
@@ -110,6 +115,18 @@ public class GoPayHttpClient
     private static bool IsRefusal(GoPayApiException exception)
     {
         return exception.StatusCode is (int)HttpStatusCode.BadRequest or (int)HttpStatusCode.Forbidden;
+    }
+
+    /// <summary>
+    /// Check whether GoPay refused the call that asks about the GoID because of the GoID. The sandbox answers 404
+    /// ("Eshop not found") to a GoID the credentials do not belong to and 400 to one that is not a number; the call carries
+    /// nothing else GoPay could refuse. 403 is not recorded: it is what the documentation gives for an operation that is not allowed
+    /// </summary>
+    /// <param name="exception">Failure</param>
+    /// <returns>Whether the answer was 400, 403 or 404</returns>
+    private static bool IsGoIdRefusal(GoPayApiException exception)
+    {
+        return exception.StatusCode is (int)HttpStatusCode.BadRequest or (int)HttpStatusCode.Forbidden or (int)HttpStatusCode.NotFound;
     }
 
     /// <summary>
@@ -509,6 +526,33 @@ public class GoPayHttpClient
     }
 
     /// <summary>
+    /// Check the GoID with GoPay: the request for an access token does not carry it, so GoPay accepts the Client ID and
+    /// the Client Secret whatever the GoID is. The newest event of the GoID is asked for, the cheapest call that names the GoID
+    /// </summary>
+    /// <param name="credentials">Credentials</param>
+    /// <param name="accessToken">Access token with the scope to read events</param>
+    /// <param name="result">Result of the check of the credentials, to complete</param>
+    /// <returns>A task that represents the asynchronous operation</returns>
+    private async Task CheckGoIdAsync(GoPayCredentials credentials, AccessToken accessToken, GoPayCredentialsCheckResult result)
+    {
+        var uri = GetUri(credentials, $"eshops/{Uri.EscapeDataString(credentials.GoId.Trim())}/events?max_items=1");
+        var response = await SendAsync(credentials, HttpMethod.Get, uri, $"Bearer {accessToken.Token}");
+        if (response.IsSuccess)
+        {
+            result.GoIdChecked = true;
+
+            return;
+        }
+
+        //GoPay knows the Client ID and the Client Secret and refuses them for this GoID
+        var exception = CreateException(response);
+        result.Accepted = false;
+        result.Error = exception;
+        result.GoIdChecked = IsGoIdRefusal(exception);
+        result.GoIdRejected = result.GoIdChecked;
+    }
+
+    /// <summary>
     /// Get an access token with all the scopes; a held one when it is still good
     /// </summary>
     /// <param name="credentials">Credentials</param>
@@ -588,7 +632,8 @@ public class GoPayHttpClient
     }
 
     /// <summary>
-    /// Check the credentials with GoPay by requesting a new access token. This method does not throw.
+    /// Check the credentials with GoPay by requesting a new access token and, because that request does not carry the GoID,
+    /// by asking for the newest event of the GoID. This method does not throw.
     /// When GoPay refuses the request for all the scopes at once, each scope is asked for on its own to tell which one is not granted
     /// </summary>
     /// <param name="credentials">Credentials</param>
@@ -602,6 +647,7 @@ public class GoPayHttpClient
         try
         {
             var requestedScopes = SplitScopes(Scopes);
+            AccessToken eventToken = null;
             try
             {
                 var accessToken = await ObtainAccessTokenAsync(credentials, true);
@@ -611,6 +657,8 @@ public class GoPayHttpClient
                 //when GoPay does not say what it granted, nothing is reported as missing
                 if (!string.IsNullOrWhiteSpace(accessToken.Scope))
                     result.MissingScopes = requestedScopes.Except(SplitScopes(accessToken.Scope), StringComparer.Ordinal).ToList();
+
+                eventToken = accessToken;
             }
             catch (GoPayApiException exception) when (IsRefusal(exception) && requestedScopes.Count > 1)
             {
@@ -623,6 +671,8 @@ public class GoPayHttpClient
                         var accessToken = await RequestAccessTokenAsync(credentials, scope);
                         var granted = string.IsNullOrWhiteSpace(accessToken.Scope) || SplitScopes(accessToken.Scope).Contains(scope, StringComparer.Ordinal);
                         (granted ? grantedScopes : missingScopes).Add(scope);
+                        if (granted && scope == EVENT_SCOPE)
+                            eventToken = accessToken;
                     }
                     catch (GoPayApiException scopeException) when (IsRefusal(scopeException))
                     {
@@ -638,13 +688,20 @@ public class GoPayHttpClient
                 result.GrantedScopes = string.Join(' ', grantedScopes);
                 result.MissingScopes = missingScopes;
             }
+
+            //without the scope to read events there is no call that names the GoID and changes nothing
+            if (eventToken is not null && !result.MissingScopes.Contains(EVENT_SCOPE, StringComparer.Ordinal))
+                await CheckGoIdAsync(credentials, eventToken, result);
         }
         catch (GoPayApiException exception)
         {
+            //also when GoPay accepted the Client ID and the Client Secret and could not be asked about the GoID: the check did not finish
+            result.Accepted = false;
             result.Error = exception;
         }
         catch (Exception exception)
         {
+            result.Accepted = false;
             result.Error = new GoPayApiException($"The credentials could not be checked: {GoPayRedactor.RemoveSecrets(exception.Message)}",
                 innerException: GetSafeInnerException(exception));
         }
@@ -740,7 +797,7 @@ public class GoPayHttpClient
         }
 
         query.Add($"occurred_after={Uri.EscapeDataString(occurredAfter.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture))}");
-        query.Add($"max_items={EVENT_PAGE_SIZE}");
+        query.Add($"max_items={EventPageSize}");
 
         var uri = GetUri(credentials, $"eshops/{Uri.EscapeDataString(credentials.GoId.Trim())}/events?{string.Join('&', query)}");
         var events = new List<EventDetails>();
@@ -771,6 +828,11 @@ public class GoPayHttpClient
     /// Gets the scopes requested with every access token (space-separated)
     /// </summary>
     protected virtual string Scopes => GoPayDefaults.Scopes;
+
+    /// <summary>
+    /// Gets the number of events asked for in one page of the event log
+    /// </summary>
+    protected virtual int EventPageSize => EVENT_PAGE_SIZE;
 
     /// <summary>
     /// Gets the time limit of one call to GoPay

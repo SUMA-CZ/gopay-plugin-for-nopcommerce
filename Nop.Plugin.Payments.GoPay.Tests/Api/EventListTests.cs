@@ -43,7 +43,8 @@ public class EventListTests : GoPayClientTest
         var events = await Client.GetEventsAsync(Credentials, _occurredAfter);
 
         Http.Requests.Should().HaveCount(3);
-        Http.Requests[2].Uri.AbsoluteUri.Should().Be($"{FirstPageUrl}&prev_item=01ARZ3NDEKTSV4RRFFQ69G5FAU", "the address GoPay gave is followed as it stands");
+        Http.Requests[2].Uri.AbsoluteUri.Should().Be($"{FirstPageUrl.Replace(",", "%2C")}&prev_item=01ARZ3NDEKTSV4RRFFQ69G5FAU",
+            "the address GoPay gave is followed as it stands: GoPay writes the comma of the types as %2C");
         Http.Requests[2].Authorization.Should().Be($"Bearer {ApiFixtures.AccessToken}");
 
         events.Select(goPayEvent => goPayEvent.Id).Should().Equal(
@@ -61,6 +62,27 @@ public class EventListTests : GoPayClientTest
         refunded.Type.Should().Be("refunds.succeeded");
         refunded.Data.PaymentId.Should().Be("300000002");
         refunded.Data.RefundId.Should().Be("700000001");
+    }
+
+    [Test]
+    public async Task RecordedPagesOfTheSandboxAreFollowedToTheEnd()
+    {
+        RespondToken();
+        Respond(HttpStatusCode.OK, "events-recorded-page-1");
+        Respond(HttpStatusCode.OK, "events-recorded-page-2");
+        Respond(HttpStatusCode.OK, "events-recorded-page-3");
+
+        var events = await Client.GetEventsAsync(ApiFixtures.Credentials(), new DateTime(2026, 12, 1, 13, 10, 38, 182, DateTimeKind.Utc));
+
+        const string query = "type=payments.*%2Crefunds.*&occurred_after=2026-12-01T13%3A10%3A38.182Z&max_items=11";
+        Http.Requests.Skip(2).Select(request => request.Uri.AbsoluteUri).Should().Equal(
+            $"{ApiFixtures.TEST_URL}/eshops/{ApiFixtures.GO_ID}/events?{query}&prev_item=01M8S2DJXE31J21FXE38JV4212",
+            $"{ApiFixtures.TEST_URL}/eshops/{ApiFixtures.GO_ID}/events?{query}&prev_item=01M8S281JVMWH18BHQ810WZTSZ");
+        events.Should().HaveCount(31);
+        events.Select(goPayEvent => goPayEvent.Id).Should().OnlyHaveUniqueItems();
+        events.Should().OnlyContain(goPayEvent => goPayEvent.Type == "payments.canceled" && !string.IsNullOrEmpty(goPayEvent.Data.PaymentId));
+        events.Select(goPayEvent => goPayEvent.OccurredAt).Should().BeInDescendingOrder("GoPay returns the newest first");
+        events[0].OccurredAt.Kind.Should().Be(DateTimeKind.Utc);
     }
 
     [Test]
@@ -130,7 +152,7 @@ public class EventListTests : GoPayClientTest
     {
         RespondToken();
         Respond(HttpStatusCode.OK, "events-page-1");
-        Respond(HttpStatusCode.Unauthorized, "error-401");
+        Respond(HttpStatusCode.Unauthorized, "error-401-token");
         RespondToken();
         Respond(HttpStatusCode.OK, "events-page-2");
 
@@ -210,11 +232,11 @@ public class EventListTests : GoPayClientTest
         RespondToken();
         Respond(HttpStatusCode.BadRequest, "error-400-event-type");
 
-        var action = () => Client.GetEventsAsync(Credentials, _occurredAfter, "payments.unknown");
+        var action = () => Client.GetEventsAsync(Credentials, _occurredAfter, "plugin.invented");
 
         var exception = (await action.Should().ThrowAsync<GoPayApiException>()).Which;
         exception.StatusCode.Should().Be(400);
-        exception.Detail.Should().Be("unknown event type: payments.unknown");
+        exception.GoPayDetails.Should().Be("HTTP 400, BAD_REQUEST, Unknown event type: plugin.invented");
     }
 
     [Test]
@@ -229,6 +251,6 @@ public class EventListTests : GoPayClientTest
         Recorder.Records.Select(record => record.Path).Should().Equal(
             "/oauth2/token",
             $"/eshops/{ApiFixtures.GO_ID}/events?type=payments.*,refunds.*&occurred_after=2026-07-08T12%3A00%3A00.000Z&max_items=100",
-            $"/eshops/{ApiFixtures.GO_ID}/events?type=payments.*,refunds.*&occurred_after=2026-07-08T12%3A00%3A00.000Z&max_items=100&prev_item=01ARZ3NDEKTSV4RRFFQ69G5FAU");
+            $"/eshops/{ApiFixtures.GO_ID}/events?type=payments.*%2Crefunds.*&occurred_after=2026-07-08T12%3A00%3A00.000Z&max_items=100&prev_item=01ARZ3NDEKTSV4RRFFQ69G5FAU");
     }
 }

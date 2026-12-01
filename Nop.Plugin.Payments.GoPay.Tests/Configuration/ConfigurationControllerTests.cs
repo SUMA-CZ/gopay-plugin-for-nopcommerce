@@ -385,8 +385,8 @@ public class ConfigurationControllerTests : ConfigurationTest
         message.Should().NotContain("cs_wrong");
     }
 
-    [TestCase(403, "FORBIDDEN", "Credentials.GoIdNotUsable")]
-    [TestCase(404, "NOT_FOUND", "Credentials.GoIdNotUsable")]
+    [TestCase(403, "FORBIDDEN", "Credentials.Failed")]
+    [TestCase(404, "NOT_FOUND", "Credentials.Failed")]
     [TestCase(400, "BAD_REQUEST", "Credentials.Failed")]
     [TestCase(500, "INTERNAL_SERVER_ERROR", "Credentials.Failed")]
     [TestCase(null, null, "Credentials.Unreachable")]
@@ -400,6 +400,40 @@ public class ConfigurationControllerTests : ConfigurationTest
         AccountStateService.Verify(service => service.SetCredentialsRejectedAsync(false, GO_ID, goPayDetails), Times.Once);
         Notifications.Last().Type.Should().Be(ERROR);
         Notifications.Last().Message.Should().Be(Text(textName, Text("Connection.Test"), goPayDetails));
+    }
+
+    [Test]
+    public async Task GoIdThatGoPayRefusesForTheCredentialsIsToldAsSuchWithGoPaysOwnAnswer()
+    {
+        //what the sandbox answers to a GoID the Client ID and the Client Secret do not belong to
+        GoPayAnswers(new GoPayCredentialsCheckResult
+        {
+            GrantedScopes = GoPayDefaults.Scopes,
+            GoIdChecked = true,
+            GoIdRejected = true,
+            Error = new GoPayApiException("GoPay answered HTTP 404", 404, "NOT_FOUND", $"Eshop not found: {GO_ID}")
+        });
+        var goPayDetails = $"HTTP 404, NOT_FOUND, Eshop not found: {GO_ID}";
+
+        await PostAsync(NewTestEnvironmentModel());
+
+        (await GetSettingsAsync()).TestGoId.Should().Be(GO_ID, "rejected credentials stay saved");
+        AccountStateService.Verify(service => service.SetCredentialsRejectedAsync(false, GO_ID, goPayDetails), Times.Once);
+        AccountStateService.Verify(service => service.SetCredentialsAcceptedAsync(It.IsAny<bool>(), It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+        var (type, message) = Notifications.Last();
+        type.Should().Be(ERROR);
+        message.Should().Be(Text("Credentials.GoIdNotUsable", Text("Connection.Test"), goPayDetails));
+        message.Should().StartWith("Test environment: The GoID is not usable with these credentials").And.EndWith($"GoPay: {goPayDetails}");
+    }
+
+    [Test]
+    public async Task GoIdRefusalIsNotToldForAWrongClientSecret()
+    {
+        GoPayRejects(401, "UNAUTHORIZED", "Invalid client_id or client_secret");
+
+        await PostAsync(NewTestEnvironmentModel());
+
+        Notifications.Should().NotContain(notification => notification.Message.Contains("GoID is not usable"));
     }
 
     [Test]

@@ -1,0 +1,93 @@
+{
+  "items": [
+    {
+      "id": "01M8S2DJJQCPV3292KMRHSD3PN",
+      "type": "payments.canceled",
+      "occurred_at": "2026-12-01T15:08:52.694Z",
+      "data": {
+        "payment_id": "3312626759"
+      }
+    },
+    {
+      "id": "01M8S2DJ8EADAGYJSJEG2MGH95",
+      "type": "payments.canceled",
+      "occurred_at": "2026-12-01T15:08:52.366Z",
+      "data": {
+        "payment_id": "3312626746"
+      }
+    },
+    {
+      "id": "01M8S2DHZEVNZWYDKK9WQWYCJW",
+      "type": "payments.canceled",
+      "occurred_at": "2026-12-01T15:08:52.076Z",
+      "data": {
+        "payment_id": "3312626733"
+      }
+    },
+    {
+      "id": "01M8S2DHNS616Z7R7JJX5NM8CX",
+      "type": "payments.canceled",
+      "occurred_at": "2026-12-01T15:08:51.768Z",
+      "data": {
+        "payment_id": "3312626720"
+      }
+    },
+    {
+      "id": "01M8S2DGAAZVYRAA2BYSGVZ4XV",
+      "type": "payments.canceled",
+      "occurred_at": "2026-12-01T15:08:50.368Z",
+      "data": {
+        "payment_id": "3312626707"
+      }
+    },
+    {
+      "id": "01M8S2832SHDZTPBR55XBV2C9K",
+      "type": "payments.canceled",
+      "occurred_at": "2026-12-01T15:05:52.985Z",
+      "data": {
+        "payment_id": "3312626590"
+      }
+    },
+    {
+      "id": "01M8S282QBAA91P7NN0MHWPKHM",
+      "type": "payments.canceled",
+      "occurred_at": "2026-12-01T15:05:52.619Z",
+      "data": {
+        "payment_id": "3312626577"
+      }
+    },
+    {
+      "id": "01M8S282EX000CX9BC5DKGHAF4",
+      "type": "payments.canceled",
+      "occurred_at": "2026-12-01T15:05:52.348Z",
+      "data": {
+        "payment_id": "3312626564"
+      }
+    },
+    {
+      "id": "01M8S2824TYA1YFYJDBA814H9T",
+      "type": "payments.canceled",
+      "occurred_at": "2026-12-01T15:05:52.025Z",
+      "data": {
+        "payment_id": "3312626551"
+      }
+    },
+    {
+      "id": "01M8S281VF9Y2RPRFQ399B20ST",
+      "type": "payments.canceled",
+      "occurred_at": "2026-12-01T15:05:51.726Z",
+      "data": {
+        "payment_id": "3312626538"
+      }
+    },
+    {
+      "id": "01M8S281JVMWH18BHQ810WZTSZ",
+      "type": "payments.canceled",
+      "occurred_at": "2026-12-01T15:05:51.450Z",
+      "data": {
+        "payment_id": "3312626525"
+      }
+    }
+  ],
+  "next_page_url": "https://gw.sandbox.gopay.com/gp-gw/api/4.0/eshops/8123456789/events?type=payments.*%2Crefunds.*&occurred_after=2026-12-01T13%3A10%3A38.182Z&max_items=11&prev_item=01M8S281JVMWH18BHQ810WZTSZ"
+}

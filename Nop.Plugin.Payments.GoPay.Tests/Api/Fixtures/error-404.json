@@ -1,8 +1,7 @@
 {
   "code": 404,
   "error": "NOT_FOUND",
-  "message": "Payment not found",
-  "detail": "payment 300000009 does not exist",
-  "path": "/payments/300000009",
-  "timestamp": "2026-05-29T10:30:00Z"
+  "message": "Payment not found: 999999999999",
+  "path": "/payments/999999999999",
+  "timestamp": "2026-12-01T15:05:53.345238911Z"
 }

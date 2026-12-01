@@ -1,5 +1,6 @@
 using System.Text;
 using AwesomeAssertions;
+using Newtonsoft.Json.Linq;
 using Nop.Plugin.Payments.GoPay.Services.Api;
 using Nop.Plugin.Payments.GoPay.Services.Api.Models;
 using NUnit.Framework;
@@ -21,6 +22,7 @@ public class SandboxTests
     private const string CLIENT_ID_VARIABLE = "GOPAY_TEST_CLIENT_ID";
     private const string CLIENT_SECRET_VARIABLE = "GOPAY_TEST_CLIENT_SECRET";
 
+    private CapturingHandler _capture;
     private HttpClient _httpClient;
     private GoPayTokenCache _tokenCache;
     private RecordingExchangeRecorder _recorder;
@@ -33,7 +35,8 @@ public class SandboxTests
     [OneTimeSetUp]
     public void OneTimeSetUp()
     {
-        _httpClient = new HttpClient();
+        _capture = new CapturingHandler();
+        _httpClient = new HttpClient(_capture);
         _tokenCache = new GoPayTokenCache();
     }
 
@@ -141,6 +144,28 @@ public class SandboxTests
         }
     }
 
+    /// <summary>
+    /// Describe a secret without showing it: its length and the kinds of its characters; what stands before the first underscore is kept
+    /// </summary>
+    private static string Shape(string secret)
+    {
+        if (string.IsNullOrEmpty(secret))
+            return "none";
+
+        var underscore = secret.IndexOf('_');
+        var prefix = underscore is > 0 and < 6 ? secret[..(underscore + 1)] : string.Empty;
+        var rest = secret[prefix.Length..];
+        var kinds = new[]
+        {
+            rest.Any(char.IsAsciiLetterLower) ? "a-z" : null,
+            rest.Any(char.IsAsciiLetterUpper) ? "A-Z" : null,
+            rest.Any(char.IsAsciiDigit) ? "0-9" : null,
+            rest.Any(character => !char.IsAsciiLetterOrDigit(character)) ? $"and \"{string.Concat(rest.Where(character => !char.IsAsciiLetterOrDigit(character)).Distinct().Order())}\"" : null
+        };
+
+        return $"\"{prefix}\" and {rest.Length} characters of {string.Join(' ', kinds.Where(kind => kind is not null))}";
+    }
+
     private async Task CancelQuietlyAsync(string paymentId)
     {
         try
@@ -166,11 +191,14 @@ public class SandboxTests
         result.Error.Should().BeNull();
         result.Accepted.Should().BeTrue();
         result.MissingScopes.Should().BeEmpty();
+        result.GoIdChecked.Should().BeTrue();
+        result.GoIdRejected.Should().BeFalse();
 
         var accessToken = await _client.GetAccessTokenAsync(_credentials);
         Note($"token_type \"{accessToken.TokenType}\", expires_in {accessToken.ExpiresIn}, scope \"{accessToken.Scope}\"");
         accessToken.ExpiresIn.Should().BeInRange(1, 900, "the documentation gives fifteen minutes");
-        _recorder.Records.Should().HaveCount(1, "the token of the check serves the next call");
+        _recorder.Records.Select(record => record.Path.Split('?')[0]).Should().Equal(["/oauth2/token", $"/eshops/{_credentials.GoId}/events"],
+            "the token of the check serves the next call");
     }
 
     [Test]
@@ -207,17 +235,110 @@ public class SandboxTests
         (result.Error?.NoAnswer ?? false).Should().BeFalse("GoPay has to be reachable for the experiment");
     }
 
+    /// <summary>
+    /// What the access token and the Client Secret really look like: the claims of the JWT (the documentation names them
+    /// readable) and the form of the secrets, which the redactor recognises by their documented form
+    /// </summary>
+    [Test]
+    public async Task Experiment_ClaimsOfTheAccessTokenAndFormOfTheSecrets()
+    {
+        var accessToken = await CreateClient(new GoPayTokenCache()).GetAccessTokenAsync(_credentials);
+
+        var parts = accessToken.Token.Split('.');
+        Note($"the access token has {parts.Length} parts separated by a dot and {accessToken.Token.Length} characters; it starts with \"{accessToken.Token[..3]}\"");
+        foreach (var (name, part) in new[] { ("header", parts[0]), ("claims", parts.Length > 1 ? parts[1] : null) })
+        {
+            if (part is null)
+                continue;
+
+            var text = part.Replace('-', '+').Replace('_', '/');
+            text = text.PadRight(text.Length + (4 - text.Length % 4) % 4, '=');
+            var json = JObject.Parse(Encoding.UTF8.GetString(Convert.FromBase64String(text)));
+            foreach (var property in json.Properties())
+            {
+                var value = property.Value.ToString(Newtonsoft.Json.Formatting.None);
+                Note($"{name}: {property.Name} = {(value.Length > 80 ? $"{value[..20]}... ({value.Length} characters)" : value)}");
+            }
+        }
+
+        Note($"the Client Secret of the sandbox account has the form {Shape(_credentials.ClientSecret)}; documented: \"cs_\" and 32 alphanumeric characters");
+        Note($"the Client ID has {_credentials.ClientId.Length} characters, digits only: {_credentials.ClientId.All(char.IsAsciiDigit)}; the GoID has {_credentials.GoId.Length} characters, digits only: {_credentials.GoId.All(char.IsAsciiDigit)}");
+        accessToken.ExpiresIn.Should().BePositive();
+    }
+
+    /// <summary>
+    /// How GoPay answers a call with an access token it does not accept, and that the client gets over it with a new token
+    /// </summary>
+    [Test]
+    public async Task AccessTokenThatGoPayDoesNotAcceptIsRenewedOnce()
+    {
+        var tokenCache = new GoPayTokenCache();
+        tokenCache.Set(_credentials, new AccessToken { Token = "not-an-access-token", ExpiresIn = 900, ObtainedOnUtc = DateTime.UtcNow });
+        var client = CreateClient(tokenCache);
+
+        var events = await client.GetEventsAsync(_credentials, DateTime.UtcNow.AddMinutes(-1));
+
+        Note($"statuses: {string.Join(", ", _recorder.Records.Select(record => $"{record.Method} {record.Path.Split('?')[0]} {record.StatusCode}"))}; {events.Count} events");
+        _recorder.Records.Select(record => record.StatusCode).Should().Equal(401, 200, 200);
+    }
+
+    /// <summary>
+    /// How GoPay answers a call the access token has no scope for
+    /// </summary>
+    [Test]
+    public async Task Experiment_CallWithoutTheScopeItNeeds()
+    {
+        var client = CreateClient(new GoPayTokenCache());
+        client.RequestedScopes = "payment:read";
+
+        var action = () => client.GetEventsAsync(_credentials, DateTime.UtcNow.AddMinutes(-1));
+
+        var exception = (await action.Should().ThrowAsync<GoPayApiException>()).Which;
+        Note($"event log read with a token of the scope payment:read only: {exception.GoPayDetails}");
+    }
+
+    /// <summary>
+    /// Requirement CFG-3: what does GoPay answer for a GoID that does not belong to the Client ID and the Client Secret.
+    /// The GoIDs are invented, none is derived from the real one
+    /// </summary>
+    [TestCase("8123456789")]
+    [TestCase("1")]
+    [TestCase("abc")]
+    public async Task Experiment_GoIdThatDoesNotBelongToTheCredentials(string goId)
+    {
+        if (goId == _credentials.GoId)
+            Assert.Ignore("the invented GoID is the real one");
+
+        var wrong = new GoPayCredentials(false, goId, _credentials.ClientId, _credentials.ClientSecret, true);
+
+        var result = await CreateClient(new GoPayTokenCache()).CheckCredentialsAsync(wrong);
+
+        Note($"GoID \"{goId}\": accepted {result.Accepted}, GoID checked {result.GoIdChecked}, GoID rejected {result.GoIdRejected}, error {result.Error?.GoPayDetails}");
+        (result.Error?.NoAnswer ?? false).Should().BeFalse("GoPay has to be reachable for the experiment");
+        result.Accepted.Should().BeFalse();
+        result.GoIdRejected.Should().BeTrue();
+    }
+
     #endregion
 
     #region Payments
 
+    /// <summary>
+    /// The payment of the documentation's example, with everything the plugin sends. What GoPay answers is compared with what
+    /// was sent, because the recorded answers keep the contact data masked
+    /// </summary>
     [Test]
     public async Task PaymentIsCreatedReadAndCancelled()
     {
-        var request = PaymentRequest();
+        var request = ApiFixtures.PaymentRequest();
+        request.OrderNumber = DateTime.UtcNow.ToString("yyyyMMddHHmmssfff");
 
         var created = await _client.CreatePaymentAsync(_credentials, request);
+        var createdJson = JObject.Parse(_capture.LastContent);
         Note($"created {created.Id}, state {created.State}, gw_url {created.GatewayUrl}");
+        Note($"fields of the answer to POST: {string.Join(", ", createdJson.Properties().Select(property => property.Name))}");
+        Note($"payment_secret has the form {Shape(createdJson.Value<string>("payment_secret"))}; documented: \"ps_\" and 32 characters");
+        Note($"customer comes back as sent: {JToken.DeepEquals(createdJson["customer"], JObject.FromObject(request.Customer, new Newtonsoft.Json.JsonSerializer { NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore }))}; its fields: {string.Join(", ", ((JObject)createdJson["customer"]).Properties().Select(property => property.Name))}");
         try
         {
             created.Id.Should().NotBeNullOrEmpty();
@@ -229,6 +350,8 @@ public class SandboxTests
             created.Json.Should().NotContain("payment_secret");
 
             var read = await _client.GetPaymentAsync(_credentials, created.Id);
+            var readJson = JObject.Parse(_capture.LastContent);
+            Note($"fields of the answer to GET: {string.Join(", ", readJson.Properties().Select(property => property.Name))}; the same as the answer to POST: {JToken.DeepEquals(createdJson, readJson)}");
             read.State.Should().Be(GoPayDefaults.PaymentState.CREATED);
             read.Charge.Should().BeNull("nobody tried to pay");
         }
@@ -238,13 +361,34 @@ public class SandboxTests
         }
 
         var cancelled = await _client.GetPaymentAsync(_credentials, created.Id);
-        Note($"after DELETE: state {cancelled.State}, charge {cancelled.Charge?.State}");
+        Note($"after DELETE: state {cancelled.State}, charge {cancelled.Charge?.State}; fields: {string.Join(", ", JObject.Parse(_capture.LastContent).Properties().Select(property => property.Name))}");
         cancelled.State.Should().Be(GoPayDefaults.PaymentState.CANCELED);
 
         var again = () => _client.CancelPaymentAsync(_credentials, created.Id);
         var refusal = (await again.Should().ThrowAsync<GoPayApiException>()).Which;
         Note($"second DELETE: {refusal.GoPayDetails}");
         refusal.StatusCode.Should().Be(409);
+    }
+
+    /// <summary>
+    /// What GoPay answers to addresses and amounts the documentation says it refuses
+    /// </summary>
+    [Test]
+    public async Task Experiment_RefusedPayments()
+    {
+        var plainReturn = PaymentRequest();
+        plainReturn.Callback.ReturnUrl = "http://example.com/return";
+        await RecordCreateAsync("return_url without HTTPS", plainReturn);
+
+        var plainNotification = PaymentRequest();
+        plainNotification.Callback.NotificationUrl = "http://example.com/notify";
+        await RecordCreateAsync("notification_url without HTTPS", plainNotification);
+
+        await RecordCreateAsync("amount -1", PaymentRequest(amount: -1));
+
+        var noReturn = PaymentRequest();
+        noReturn.Callback = null;
+        await RecordCreateAsync("no callback", noReturn);
     }
 
     [Test]
@@ -336,19 +480,54 @@ public class SandboxTests
         var startedOnUtc = DateTime.UtcNow.AddMinutes(-1);
         var payment = await _client.CreatePaymentAsync(_credentials, PaymentRequest());
         await _client.CancelPaymentAsync(_credentials, payment.Id);
+        var cancelledOnUtc = DateTime.UtcNow;
 
-        //GoPay does not say how soon an event is in the log
+        //GoPay does not say how soon an event is in the log: asked at once, then every second
         IList<EventDetails> events = [];
-        for (var attempt = 0; attempt < 10 && !events.Any(goPayEvent => goPayEvent.Data?.PaymentId == payment.Id); attempt++)
+        var foundAfter = TimeSpan.Zero;
+        for (var attempt = 0; attempt < 15; attempt++)
         {
-            await Task.Delay(TimeSpan.FromSeconds(2));
+            if (attempt > 0)
+                await Task.Delay(TimeSpan.FromSeconds(1));
+
             events = await _client.GetEventsAsync(_credentials, startedOnUtc);
+            foundAfter = DateTime.UtcNow - cancelledOnUtc;
+            if (events.Any(goPayEvent => goPayEvent.Data?.PaymentId == payment.Id))
+                break;
         }
 
-        var cancelled = events.FirstOrDefault(goPayEvent => goPayEvent.Data?.PaymentId == payment.Id);
-        Note(cancelled is null ? "no event for the cancelled payment within 20 seconds" : $"event {cancelled.Type} occurred at {cancelled.OccurredAt:O}");
-        cancelled.Should().NotBeNull();
-        cancelled.Type.Should().Be("payments.canceled");
+        var ofPayment = events.Where(goPayEvent => goPayEvent.Data?.PaymentId == payment.Id).ToList();
+        Note(ofPayment.Count == 0
+            ? "no event for the cancelled payment within 15 seconds"
+            : $"events of the payment: {string.Join(", ", ofPayment.Select(goPayEvent => $"{goPayEvent.Type} at {goPayEvent.OccurredAt:O}"))}; in the log {foundAfter.TotalMilliseconds:0} ms after the answer to DELETE");
+        ofPayment.Should().ContainSingle("creating a payment is not an event");
+        ofPayment[0].Type.Should().Be("payments.canceled");
+    }
+
+    /// <summary>
+    /// The address of the next page as GoPay really sends it; the client follows it to the end
+    /// </summary>
+    [Test]
+    public async Task EventLogIsReadPageByPage()
+    {
+        var whole = await _client.GetEventsAsync(_credentials, DateTime.UtcNow.AddHours(-2));
+        if (whole.Count < 4)
+            Assert.Ignore("fewer than four events in the last two hours: run the other sandbox tests first");
+
+        var client = CreateClient(_tokenCache);
+        client.PageSize = (whole.Count + 2) / 3;
+        var firstRecord = _recorder.Records.Count;
+
+        var paged = await client.GetEventsAsync(_credentials, DateTime.UtcNow.AddHours(-2));
+
+        var pages = _recorder.Records.Skip(firstRecord).ToList();
+        Note($"{whole.Count} events in one page; {paged.Count} events in {pages.Count} pages of {client.PageSize}");
+        foreach (var page in pages.Skip(1))
+            Note($"followed {page.Path}");
+        pages.Count.Should().BeGreaterThan(1);
+        paged.Select(goPayEvent => goPayEvent.Id).Should().OnlyHaveUniqueItems();
+        paged.Select(goPayEvent => goPayEvent.Id).Should().Contain(whole.Select(goPayEvent => goPayEvent.Id));
+        paged.Select(goPayEvent => goPayEvent.OccurredAt).Should().BeInDescendingOrder("GoPay returns the newest first");
     }
 
     [Test]
@@ -359,6 +538,34 @@ public class SandboxTests
         var exception = (await action.Should().ThrowAsync<GoPayApiException>()).Which;
         Note(exception.GoPayDetails);
         exception.StatusCode.Should().Be(400);
+    }
+
+    #endregion
+
+    #region Nested classes
+
+    /// <summary>
+    /// Keeps the content of the last answer in memory, for what the client drops on purpose; nothing of it is written anywhere
+    /// </summary>
+    private sealed class CapturingHandler : DelegatingHandler
+    {
+        public CapturingHandler() : base(new HttpClientHandler())
+        {
+        }
+
+        public string LastContent { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var response = await base.SendAsync(request, cancellationToken);
+            if (response.Content is not null)
+            {
+                await response.Content.LoadIntoBufferAsync(cancellationToken);
+                LastContent = await response.Content.ReadAsStringAsync(cancellationToken);
+            }
+
+            return response;
+        }
     }
 
     #endregion

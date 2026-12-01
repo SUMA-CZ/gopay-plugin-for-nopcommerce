@@ -1,0 +1,7 @@
+{
+  "code": 401,
+  "error": "UNAUTHORIZED",
+  "message": "Invalid token",
+  "path": "/eshops/8123456789/events",
+  "timestamp": "2026-12-01T15:08:49.930303579Z"
+}

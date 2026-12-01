@@ -1,8 +1,8 @@
 {
   "code": 403,
   "error": "FORBIDDEN",
-  "message": "Operation not allowed",
-  "detail": "scope event:read is not granted",
-  "path": "/oauth2/token",
-  "timestamp": "2026-05-29T10:30:00Z"
+  "message": "Insufficient scope",
+  "detail": "Missing required scope: event:read",
+  "path": "/eshops/8123456789/events",
+  "timestamp": "2026-12-01T15:08:50.812303551Z"
 }

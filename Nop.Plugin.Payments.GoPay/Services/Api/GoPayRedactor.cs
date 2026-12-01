@@ -66,8 +66,9 @@ public static class GoPayRedactor
     private static readonly string[] _contactNames = CONTACT_NAMES.Split('|');
     private static readonly string[] _secretNames = $"{SECRET_NAMES}|{SECRET_HEADERS}".Split('|');
 
-    //a JWT; a Client Secret ("cs_" and 32 characters) or a payment secret ("ps_" and 32 characters) wherever it stands
-    private static readonly Regex _tokenRegex = new(@"\beyJ[A-Z0-9_-]{5,}\.[A-Z0-9_-]+\.[A-Z0-9_-]*|\b(?:cs|ps)_[A-Z0-9]{16,}", OPTIONS, _timeout);
+    //a JWT; a Client Secret or a payment secret wherever it stands. The documentation gives "cs_" and "ps_" with 32 characters;
+    //the Client Secret of a sandbox account has "cs_" and 8
+    private static readonly Regex _tokenRegex = new(@"\beyJ[A-Z0-9_-]{5,}\.[A-Z0-9_-]+\.[A-Z0-9_-]*|\b(?:cs|ps)_[A-Z0-9]{8,}", OPTIONS, _timeout);
 
     #endregion
 

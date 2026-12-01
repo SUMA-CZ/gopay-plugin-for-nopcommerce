@@ -1,0 +1,7 @@
+{
+  "code": 404,
+  "error": "NOT_FOUND",
+  "message": "Eshop not found: 8123456789",
+  "path": "/eshops/8123456789/events",
+  "timestamp": "2026-12-01T15:08:50.943650109Z"
+}

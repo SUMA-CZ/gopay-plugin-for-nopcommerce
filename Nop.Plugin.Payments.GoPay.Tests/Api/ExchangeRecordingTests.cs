@@ -57,7 +57,7 @@ public class ExchangeRecordingTests : GoPayClientTest
             .And.Contain("\"return_url\":\"https://example.com/return\"");
         createExchange.ResponseContent.Should().Contain("\"payment_secret\":\"[removed]\"")
             .And.Contain("\"id\":\"300000001\"")
-            .And.Contain("\"gw_url\":\"https://gate.gopay.com/gw/123456789\"")
+            .And.Contain("\"gw_url\":\"https://gw.sandbox.gopay.com/gw-ui/rest/v3/bcc50ac120d5af05d076fd5630b29bd6\"")
             .And.Contain("\"first_name\":\"J***\"");
     }
 
@@ -66,7 +66,7 @@ public class ExchangeRecordingTests : GoPayClientTest
     {
         RespondToken();
         Respond(HttpStatusCode.Created, "payment-created");
-        Respond(HttpStatusCode.Unauthorized, "error-401");
+        Respond(HttpStatusCode.Unauthorized, "error-401-token");
         Respond(HttpStatusCode.Unauthorized, "error-401");
         var credentials = ApiFixtures.Credentials();
 

@@ -88,7 +88,7 @@ public class RedactorTests
         redacted.Value<string>("order_number").Should().Be("2025010199");
         redacted.Value<string>("state").Should().Be("PAID");
         redacted.Value<long>("amount").Should().Be(100);
-        redacted.Value<string>("gw_url").Should().Be("https://gate.gopay.com/gw/123456789");
+        redacted.Value<string>("gw_url").Should().Be("https://gw.sandbox.gopay.com/gw-ui/rest/v3/bcc50ac120d5af05d076fd5630b29bd6");
         redacted.SelectToken("charge.payment_instrument.details.masked_pan").Value<string>().Should().Be("406821******1234");
         redacted.SelectToken("charge.payment_instrument.details.fingerprint").Value<string>().Should().Be("73c8d0a48d91def89761...");
     }
@@ -143,6 +143,13 @@ public class RedactorTests
             $"{{\"detail\":\"customer john.doe@example.com, phone +420123456789, secret {ApiFixtures.CLIENT_SECRET}, token {ApiFixtures.AccessToken}, header Bearer abc123def456ghi789\"}}");
 
         redacted.Should().Be("{\"detail\":\"customer j***@e***, phone ***89, secret [removed], token [removed], header Bearer [removed]\"}");
+    }
+
+    [Test]
+    public void ClientSecretOfTheSandboxFormIsFoundInsideAText()
+    {
+        //the sandbox issues "cs_" and 8 characters, not the 32 of the documentation
+        GoPayRedactor.RemoveSecrets("Basic authentication failed for 1234567890:cs_Ab3dEf9h").Should().Be("Basic authentication failed for 1234567890:[removed]");
     }
 
     [Test]

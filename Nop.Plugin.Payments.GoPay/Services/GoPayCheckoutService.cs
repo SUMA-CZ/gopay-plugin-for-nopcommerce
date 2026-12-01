@@ -84,11 +84,16 @@ public class GoPayCheckoutService
     /// Get the sentence that tells the current customer the currency and the amount charged for the current cart,
     /// when it is the fallback currency
     /// </summary>
+    /// <param name="selected">
+    /// Whether this payment option is the selected one. The total of the cart then includes its additional fee and the amount is
+    /// what will be charged. Before that the total holds the fee of whichever method was selected last: the amount is told
+    /// from the total without a fee when this option has none, and not at all when it has one
+    /// </param>
     /// <returns>
     /// A task that represents the asynchronous operation
     /// The task result contains the sentence; null when the customer is charged in the currency they shop in, or not at all
     /// </returns>
-    private async Task<string> PrepareFallbackCurrencyTextAsync()
+    private async Task<string> PrepareFallbackCurrencyTextAsync(bool selected)
     {
         var store = await _storeContext.GetCurrentStoreAsync();
         var settings = await _settingsProvider.GetSettingsAsync(store.Id);
@@ -101,8 +106,9 @@ public class GoPayCheckoutService
         //the amount is known once the total of the cart is
         var customer = await _workContext.GetCurrentCustomerAsync();
         var cart = await _shoppingCartService.GetShoppingCartAsync(customer, ShoppingCartType.ShoppingCart, store.Id);
-        var charge = cart.Any() && customerCurrency is not null
-            ? await _currencyService.GetCartChargeAsync(cart, customerCurrency, settings)
+        var amountKnown = cart.Any() && customerCurrency is not null && (selected || settings.AdditionalFee == decimal.Zero);
+        var charge = amountKnown
+            ? await _currencyService.GetCartChargeAsync(cart, customerCurrency, settings, selected)
             : null;
         if (charge is null)
             return string.Format(await _localizationService.GetResourceAsync("Plugins.Payments.GoPay.Checkout.FallbackCurrency.AmountUnknown"), chargeCurrencyCode);
@@ -178,7 +184,8 @@ public class GoPayCheckoutService
 
     /// <summary>
     /// Get the description of the payment option shown in checkout. When the customer is charged in the fallback currency,
-    /// the description also states the currency and the amount
+    /// the description also states the currency, and the amount unless the option has an additional fee (the confirm step
+    /// states the amount with the fee)
     /// </summary>
     /// <returns>
     /// A task that represents the asynchronous operation
@@ -190,7 +197,7 @@ public class GoPayCheckoutService
 
         try
         {
-            var fallbackCurrencyText = await PrepareFallbackCurrencyTextAsync();
+            var fallbackCurrencyText = await PrepareFallbackCurrencyTextAsync(false);
             if (!string.IsNullOrEmpty(fallbackCurrencyText))
                 description = $"{description} {fallbackCurrencyText}";
         }
@@ -221,7 +228,7 @@ public class GoPayCheckoutService
             if (!GoPayDefaults.SystemName.Equals(selectedPaymentMethod, StringComparison.InvariantCultureIgnoreCase))
                 return null;
 
-            return await PrepareFallbackCurrencyTextAsync();
+            return await PrepareFallbackCurrencyTextAsync(true);
         }
         catch (Exception exception)
         {

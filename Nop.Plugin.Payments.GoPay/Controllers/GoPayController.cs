@@ -117,12 +117,13 @@ public class GoPayController : BasePaymentController
 
         await _accountStateService.SetCredentialsRejectedAsync(isProduction, credentials.GoId, goPayDetails);
 
+        //the client tells when GoPay accepted the Client ID and the Client Secret and refused them for the GoID
         var reason = error switch
         {
             null => "Plugins.Payments.GoPay.Configuration.Credentials.Failed",
+            _ when result.GoIdRejected => "Plugins.Payments.GoPay.Configuration.Credentials.GoIdNotUsable",
             { NoAnswer: true } => "Plugins.Payments.GoPay.Configuration.Credentials.Unreachable",
             { CredentialsRejected: true } => "Plugins.Payments.GoPay.Configuration.Credentials.WrongClient",
-            { StatusCode: StatusCodes.Status403Forbidden or StatusCodes.Status404NotFound } => "Plugins.Payments.GoPay.Configuration.Credentials.GoIdNotUsable",
             _ => "Plugins.Payments.GoPay.Configuration.Credentials.Failed"
         };
         _notificationService.ErrorNotification(string.Format(await _localizationService.GetResourceAsync(reason), environment, goPayDetails));

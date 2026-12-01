@@ -159,11 +159,11 @@ public class AccessTokenTests : GoPayClientTest
         exception.CredentialsRejected.Should().BeTrue();
         exception.NoAnswer.Should().BeFalse();
         exception.Error.Should().Be("UNAUTHORIZED");
-        exception.GoPayMessage.Should().Be("Invalid client credentials");
-        exception.Detail.Should().Be("client_secret does not match client_id");
+        exception.GoPayMessage.Should().Be("Invalid client_id or client_secret");
+        exception.Detail.Should().BeNull("GoPay sends a detail only with some errors");
         exception.Path.Should().Be("/oauth2/token");
-        exception.GoPayDetails.Should().Be("HTTP 401, UNAUTHORIZED, Invalid client credentials, client_secret does not match client_id");
-        exception.Message.Should().Be("GoPay answered HTTP 401 to POST /oauth2/token: UNAUTHORIZED, Invalid client credentials, client_secret does not match client_id");
+        exception.GoPayDetails.Should().Be("HTTP 401, UNAUTHORIZED, Invalid client_id or client_secret");
+        exception.Message.Should().Be("GoPay answered HTTP 401 to POST /oauth2/token: UNAUTHORIZED, Invalid client_id or client_secret");
         TokenCache.Get(ApiFixtures.Credentials()).Should().BeNull();
         Recorder.Tokens.Should().BeEmpty();
     }

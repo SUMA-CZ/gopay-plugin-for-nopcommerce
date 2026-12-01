@@ -6,26 +6,114 @@ using NUnit.Framework;
 namespace Nop.Plugin.Payments.GoPay.Tests.Api;
 
 /// <summary>
-/// The check of the credentials the configuration page makes (CFG-3): accepted or not, and which of the requested
-/// scopes GoPay did not grant. GoPay does not document how it answers a scope that is not granted, so both possible
-/// answers are covered: a token with fewer scopes, and a refusal of the whole request
+/// The check of the credentials the configuration page makes (CFG-3): accepted or not, which of the requested
+/// scopes GoPay did not grant, and whether the GoID belongs to the Client ID and the Client Secret.
+/// The sandbox refuses the whole request for an access token when one scope is unknown to it (400, "error-400-scope");
+/// what it answers to a scope it knows and does not grant is not recorded, so a token with fewer scopes and a 403 are covered too.
+/// The request for an access token does not carry the GoID: the newest event of the GoID is asked for after it
 /// </summary>
 [TestFixture]
 public class CredentialsCheckTests : GoPayClientTest
 {
+    /// <summary>
+    /// Queue GoPay's answer to the question about the GoID: the newest event (the last page of the recorded log has no next page)
+    /// </summary>
+    private void RespondGoIdKnown()
+    {
+        Respond(HttpStatusCode.OK, "events-recorded-page-3");
+    }
+
     [Test]
     public async Task AcceptedCredentialsWithAllScopes()
     {
         RespondToken();
+        RespondGoIdKnown();
 
         var result = await Client.CheckCredentialsAsync(ApiFixtures.Credentials());
 
         result.Accepted.Should().BeTrue();
         result.GrantedScopes.Should().Be(GoPayDefaults.Scopes);
         result.MissingScopes.Should().BeEmpty();
+        result.GoIdChecked.Should().BeTrue();
+        result.GoIdRejected.Should().BeFalse();
         result.Error.Should().BeNull();
-        Http.Requests.Should().HaveCount(1);
+        Http.Requests.Should().HaveCount(2);
         Recorder.Tokens.Should().ContainSingle();
+    }
+
+    [Test]
+    public async Task GoIdIsAskedAboutWithTheCheapestCallThatNamesIt()
+    {
+        RespondToken();
+        RespondGoIdKnown();
+
+        await Client.CheckCredentialsAsync(ApiFixtures.Credentials());
+
+        var request = Http.Requests[1];
+        request.Method.Should().Be("GET");
+        request.Uri.AbsoluteUri.Should().Be($"{ApiFixtures.TEST_URL}/eshops/{ApiFixtures.GO_ID}/events?max_items=1");
+        request.Authorization.Should().Be($"Bearer {ApiFixtures.AccessToken}");
+        Recorder.Records.Select(record => record.Path).Should().Equal("/oauth2/token", $"/eshops/{ApiFixtures.GO_ID}/events?max_items=1");
+    }
+
+    [TestCase(HttpStatusCode.NotFound, "error-404-goid", "8123456789", "HTTP 404, NOT_FOUND, Eshop not found: 8123456789")]
+    [TestCase(HttpStatusCode.BadRequest, "error-400-goid", "abc", "HTTP 400, BAD_REQUEST, Eshop id must be a valid number")]
+    [TestCase(HttpStatusCode.Forbidden, "error-403", "8123456789", "HTTP 403, FORBIDDEN, Operation not allowed, return_url must be HTTPS")]
+    public async Task GoIdThatDoesNotBelongToTheCredentialsIsRejectedWithGoPaysAnswer(HttpStatusCode statusCode, string fixture, string goId, string goPayDetails)
+    {
+        RespondToken();
+        Respond(statusCode, fixture);
+        var credentials = ApiFixtures.Credentials(goId: goId);
+
+        var result = await Client.CheckCredentialsAsync(credentials);
+
+        result.Accepted.Should().BeFalse("payments cannot be created for this GoID");
+        result.GoIdChecked.Should().BeTrue();
+        result.GoIdRejected.Should().BeTrue();
+        result.GrantedScopes.Should().Be(GoPayDefaults.Scopes, "GoPay knows the Client ID and the Client Secret");
+        result.Error.CredentialsRejected.Should().BeFalse();
+        result.Error.GoPayDetails.Should().Be(goPayDetails);
+        Http.Requests.Should().HaveCount(2);
+    }
+
+    [Test]
+    public async Task WrongSecretIsNotAGoIdProblem()
+    {
+        Respond(HttpStatusCode.Unauthorized, "error-401");
+
+        var result = await Client.CheckCredentialsAsync(ApiFixtures.Credentials());
+
+        result.GoIdChecked.Should().BeFalse();
+        result.GoIdRejected.Should().BeFalse();
+    }
+
+    [TestCase(HttpStatusCode.InternalServerError, "error-500")]
+    [TestCase(HttpStatusCode.Unauthorized, "error-401-token")]
+    public async Task FailureWhileAskingAboutTheGoIdIsNotAVerdictOnIt(HttpStatusCode statusCode, string fixture)
+    {
+        RespondToken();
+        Respond(statusCode, fixture);
+
+        var result = await Client.CheckCredentialsAsync(ApiFixtures.Credentials());
+
+        result.Accepted.Should().BeFalse("the check did not finish");
+        result.GoIdChecked.Should().BeFalse();
+        result.GoIdRejected.Should().BeFalse();
+        result.Error.StatusCode.Should().Be((int)statusCode);
+        Http.Requests.Should().HaveCount(2);
+    }
+
+    [Test]
+    public async Task GoPayOutOfReachWhileAskingAboutTheGoIdDoesNotThrow()
+    {
+        RespondToken();
+        Http.Respond(_ => throw new HttpRequestException("Connection refused"));
+
+        var result = await Client.CheckCredentialsAsync(ApiFixtures.Credentials());
+
+        result.Accepted.Should().BeFalse();
+        result.GoIdRejected.Should().BeFalse();
+        result.Error.NoAnswer.Should().BeTrue();
     }
 
     [Test]
@@ -33,26 +121,28 @@ public class CredentialsCheckTests : GoPayClientTest
     {
         RespondToken();
         RespondToken();
+        RespondGoIdKnown();
         var credentials = ApiFixtures.Credentials();
 
         await Client.GetAccessTokenAsync(credentials);
         var result = await Client.CheckCredentialsAsync(credentials);
 
         result.Accepted.Should().BeTrue();
-        Http.Requests.Should().HaveCount(2, "a held token says nothing about the credentials as they are now");
+        Http.Requests.Should().HaveCount(3, "a held token says nothing about the credentials as they are now");
     }
 
     [Test]
     public async Task AcceptedTokenServesTheNextCalls()
     {
         RespondToken();
+        RespondGoIdKnown();
         Respond(HttpStatusCode.OK, "payment-paid");
         var credentials = ApiFixtures.Credentials();
 
         await Client.CheckCredentialsAsync(credentials);
         await Client.GetPaymentAsync(credentials, ApiFixtures.PAYMENT_ID);
 
-        Http.Requests.Should().HaveCount(2);
+        Http.Requests.Should().HaveCount(3);
     }
 
     [Test]
@@ -66,7 +156,7 @@ public class CredentialsCheckTests : GoPayClientTest
         result.GrantedScopes.Should().BeNull();
         result.MissingScopes.Should().BeEmpty();
         result.Error.CredentialsRejected.Should().BeTrue();
-        result.Error.GoPayDetails.Should().Be("HTTP 401, UNAUTHORIZED, Invalid client credentials, client_secret does not match client_id");
+        result.Error.GoPayDetails.Should().Be("HTTP 401, UNAUTHORIZED, Invalid client_id or client_secret");
         Http.Requests.Should().HaveCount(1, "a 401 is about the Client ID and the Client Secret, the scopes are not tried one by one");
     }
 
@@ -81,12 +171,15 @@ public class CredentialsCheckTests : GoPayClientTest
         result.GrantedScopes.Should().Be("payment:read payment:write");
         result.MissingScopes.Should().Equal("event:read", "shared:read");
         result.Error.Should().BeNull();
+        result.GoIdChecked.Should().BeFalse("without the scope to read events GoPay cannot be asked about the GoID");
+        Http.Requests.Should().HaveCount(1);
     }
 
     [Test]
     public async Task TokenThatDoesNotSayItsScopesReportsNothingMissing()
     {
         Http.Respond(HttpStatusCode.OK, "{\"access_token\":\"opaque-token-without-claims\",\"expires_in\":900}");
+        RespondGoIdKnown();
 
         var result = await Client.CheckCredentialsAsync(ApiFixtures.Credentials());
 
@@ -95,14 +188,14 @@ public class CredentialsCheckTests : GoPayClientTest
         result.MissingScopes.Should().BeEmpty();
     }
 
-    [TestCase(HttpStatusCode.Forbidden)]
-    [TestCase(HttpStatusCode.BadRequest)]
-    public async Task RefusedRequestIsRepeatedForEachScopeToFindTheMissingOne(HttpStatusCode refusal)
+    [TestCase(HttpStatusCode.BadRequest, "error-400-scope")]
+    [TestCase(HttpStatusCode.Forbidden, "assumed-403-token-scope")]
+    public async Task RefusedRequestIsRepeatedForEachScopeToFindTheMissingOne(HttpStatusCode refusal, string fixture)
     {
-        Respond(refusal, "error-403-scope");
+        Respond(refusal, fixture);
         Http.Respond(HttpStatusCode.OK, "{\"access_token\":\"token-1\",\"scope\":\"payment:read\",\"expires_in\":900}");
         Http.Respond(HttpStatusCode.OK, "{\"access_token\":\"token-2\",\"scope\":\"payment:write\",\"expires_in\":900}");
-        Respond(refusal, "error-403-scope");
+        Respond(refusal, fixture);
         Http.Respond(HttpStatusCode.OK, "{\"access_token\":\"token-4\",\"expires_in\":900}");
         var credentials = ApiFixtures.Credentials();
 
@@ -120,13 +213,34 @@ public class CredentialsCheckTests : GoPayClientTest
             "grant_type=client_credentials&scope=shared%3Aread");
         TokenCache.Get(credentials).Should().BeNull("a token of one scope is of no use to the calls");
         Recorder.Tokens.Should().BeEmpty();
+        result.GoIdChecked.Should().BeFalse("the scope to read events is the missing one");
+    }
+
+    [Test]
+    public async Task GoIdIsAskedAboutWithTheTokenOfTheEventScopeWhenAnotherScopeIsRefused()
+    {
+        Respond(HttpStatusCode.BadRequest, "error-400-scope");
+        Http.Respond(HttpStatusCode.OK, "{\"access_token\":\"token-1\",\"scope\":\"payment:read\",\"expires_in\":900}");
+        Http.Respond(HttpStatusCode.OK, "{\"access_token\":\"token-2\",\"scope\":\"payment:write\",\"expires_in\":900}");
+        Http.Respond(HttpStatusCode.OK, "{\"access_token\":\"token-3\",\"scope\":\"event:read\",\"expires_in\":900}");
+        Respond(HttpStatusCode.BadRequest, "error-400-scope");
+        Respond(HttpStatusCode.NotFound, "error-404-goid");
+
+        var result = await Client.CheckCredentialsAsync(ApiFixtures.Credentials());
+
+        Http.Requests.Should().HaveCount(6);
+        Http.Requests[5].Uri.AbsolutePath.Should().EndWith($"/eshops/{ApiFixtures.GO_ID}/events");
+        Http.Requests[5].Authorization.Should().Be("Bearer token-3");
+        result.MissingScopes.Should().Equal("shared:read");
+        result.Accepted.Should().BeFalse();
+        result.GoIdRejected.Should().BeTrue();
     }
 
     [Test]
     public async Task RequestRefusedForEveryScopeIsNotAccepted()
     {
         for (var i = 0; i < 5; i++)
-            Respond(HttpStatusCode.Forbidden, "error-403-scope");
+            Respond(HttpStatusCode.Forbidden, "assumed-403-token-scope");
 
         var result = await Client.CheckCredentialsAsync(ApiFixtures.Credentials());
 
@@ -141,7 +255,7 @@ public class CredentialsCheckTests : GoPayClientTest
     [Test]
     public async Task FailureWhileAskingForSingleScopesIsNotAccepted()
     {
-        Respond(HttpStatusCode.Forbidden, "error-403-scope");
+        Respond(HttpStatusCode.BadRequest, "error-400-scope");
         Http.Respond(HttpStatusCode.OK, "{\"access_token\":\"token-1\",\"scope\":\"payment:read\",\"expires_in\":900}");
         Respond(HttpStatusCode.InternalServerError, "error-500");
 
@@ -193,9 +307,10 @@ public class CredentialsCheckTests : GoPayClientTest
     [Test]
     public async Task ScopeThatIsNotGrantedIsToldFromTheRequestedOnesWhateverIsAskedFor()
     {
-        //the experiment of the sandbox tests in small: card:read is asked for on top and GoPay leaves it out
+        //a scope asked for on top that GoPay would leave out of the token (the sandbox grants card:read, so this is not recorded)
         Client.RequestedScopes = $"{GoPayDefaults.Scopes} card:read";
         RespondToken();
+        RespondGoIdKnown();
 
         var result = await Client.CheckCredentialsAsync(ApiFixtures.Credentials());
 

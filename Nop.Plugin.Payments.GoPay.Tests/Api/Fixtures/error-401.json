@@ -1,8 +1,7 @@
 {
   "code": 401,
   "error": "UNAUTHORIZED",
-  "message": "Invalid client credentials",
-  "detail": "client_secret does not match client_id",
+  "message": "Invalid client_id or client_secret",
   "path": "/oauth2/token",
-  "timestamp": "2026-05-29T10:30:00Z"
+  "timestamp": "2026-12-01T15:05:53.388549195Z"
 }

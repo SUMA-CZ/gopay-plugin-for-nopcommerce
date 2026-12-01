@@ -27,6 +27,13 @@ public class TestGoPayHttpClient : GoPayHttpClient
     /// </summary>
     public string RequestedScopes { get; set; } = GoPayDefaults.Scopes;
 
+    /// <summary>
+    /// Gets or sets the number of events asked for in one page; null for the client's own
+    /// </summary>
+    public int? PageSize { get; set; }
+
+    protected override int EventPageSize => PageSize ?? base.EventPageSize;
+
     protected override DateTime UtcNow => Now ?? base.UtcNow;
 
     protected override TimeSpan RequestTimeout => Timeout;

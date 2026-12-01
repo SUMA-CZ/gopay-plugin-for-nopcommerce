@@ -6,9 +6,22 @@ namespace Nop.Plugin.Payments.GoPay.Services.Api;
 public class GoPayCredentialsCheckResult
 {
     /// <summary>
-    /// Gets or sets a value indicating whether GoPay accepted the credentials
+    /// Gets or sets a value indicating whether GoPay accepted the credentials: the Client ID with the Client Secret,
+    /// and the GoID with them when GoPay could be asked about it
     /// </summary>
     public bool Accepted { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether GoPay was asked about the GoID and gave a verdict.
+    /// It is not asked when the scope to read events is not granted
+    /// </summary>
+    public bool GoIdChecked { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether GoPay accepted the Client ID and the Client Secret and refused them for the GoID;
+    /// <see cref="Error"/> then carries GoPay's answer about the GoID
+    /// </summary>
+    public bool GoIdRejected { get; set; }
 
     /// <summary>
     /// Gets or sets the scopes GoPay granted (space-separated)

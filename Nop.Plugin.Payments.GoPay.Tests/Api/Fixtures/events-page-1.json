@@ -19,5 +19,5 @@
       }
     }
   ],
-  "next_page_url": "https://gate.gopay.com/gp-gw/api/4.0/eshops/8123456789/events?type=payments.*,refunds.*&occurred_after=2026-07-08T12%3A00%3A00.000Z&max_items=100&prev_item=01ARZ3NDEKTSV4RRFFQ69G5FAU"
+  "next_page_url": "https://gate.gopay.com/gp-gw/api/4.0/eshops/8123456789/events?type=payments.*%2Crefunds.*&occurred_after=2026-07-08T12%3A00%3A00.000Z&max_items=100&prev_item=01ARZ3NDEKTSV4RRFFQ69G5FAU"
 }

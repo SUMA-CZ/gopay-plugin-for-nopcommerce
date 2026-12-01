@@ -4,6 +4,7 @@
   "state": "CREATED",
   "amount": 100,
   "currency": "CZK",
+  "gw_url": "https://gw.sandbox.gopay.com/gw-ui/rest/v3/bcc50ac120d5af05d076fd5630b29bd6",
   "customer": {
     "email": "john.doe@example.com",
     "first_name": "John",
@@ -12,9 +13,7 @@
     "city": "Testington",
     "street": "Example st. 10",
     "postal_code": "10000",
-    "country_code": "CZE",
-    "customer_id": "customer420"
+    "country_code": "CZE"
   },
-  "gw_url": "https://gate.gopay.com/gw/123456789",
   "payment_secret": "ps_4d2f9a51b7e30c68a1c5e9f03b7d2e46"
 }

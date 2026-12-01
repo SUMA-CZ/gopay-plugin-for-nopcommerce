@@ -312,6 +312,32 @@ public class CheckoutServiceTests : CheckoutTest
     }
 
     [Test]
+    public async Task DescriptionStatesOnlyTheCurrencyWhenTheOptionHasAFee()
+    {
+        //seen in the test shop: the total of the cart has the fee of the selected method only, so the list of the options
+        //promised an amount without the fee
+        await InstallTextsAsync();
+        await ConfigureAsync(settings =>
+        {
+            settings.AcceptedCurrencyCodes = ["EUR"];
+            settings.UnacceptedCurrencyBehavior = UnacceptedCurrencyBehavior.ChargeFallbackCurrency;
+            settings.FallbackCurrencyCode = "EUR";
+            settings.AdditionalFee = 5M;
+        });
+        await ActivatePaymentMethodAsync();
+        await CreateCartAsync(65M);
+        var service = Get<GoPayCheckoutService>();
+
+        (await service.GetPaymentMethodDescriptionAsync()).Should().Be($"{GetText(DESCRIPTION)} {GetText($"{FALLBACK_CURRENCY}.AmountUnknown", "EUR")}");
+
+        //once the option is selected the total has the fee: (65 + 5) x 0.86
+        await SelectPaymentMethodAsync(GoPayDefaults.SystemName);
+        (await service.GetFallbackCurrencyNoticeAsync()).Should().Be(GetText(FALLBACK_CURRENCY, "EUR", "€60.20"));
+        (await service.GetPaymentMethodDescriptionAsync()).Should().Be($"{GetText(DESCRIPTION)} {GetText($"{FALLBACK_CURRENCY}.AmountUnknown", "EUR")}",
+            "the description does not depend on what is selected");
+    }
+
+    [Test]
     public async Task DescriptionStatesOnlyTheCurrencyWhileTheCartHasNoTotal()
     {
         await InstallTextsAsync();
