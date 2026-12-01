@@ -178,6 +178,13 @@ public class GoPayDefaults
     public static TimeSpan EventLogUnreadableAfter => TimeSpan.FromMinutes(60);
 
     /// <summary>
+    /// Gets the number of decimals of the rate of a charge (units of the charged currency per unit of the order total).
+    /// The rate is rounded to them before the amount is computed and the payment table keeps as many,
+    /// so that the amount can be computed again from the stored rate
+    /// </summary>
+    public static int RateDecimals => 8;
+
+    /// <summary>
     /// Gets the time after which GoPay expires a payment nobody tried to pay (GoPay's default)
     /// </summary>
     public static TimeSpan PaymentLifetime => TimeSpan.FromHours(1);

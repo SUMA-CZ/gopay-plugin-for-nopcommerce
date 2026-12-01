@@ -23,7 +23,7 @@ public class GoPayPaymentBuilder : NopEntityBuilder<GoPayPayment>
             .WithColumn(nameof(GoPayPayment.GoPayPaymentId)).AsString(GoPayDefaults.ColumnLength.GoPayPaymentId).NotNullable().Unique("AK_GoPayPayment_GoPayPaymentId")
             .WithColumn(nameof(GoPayPayment.GoId)).AsString(GoPayDefaults.ColumnLength.GoId).NotNullable()
             .WithColumn(nameof(GoPayPayment.CurrencyCode)).AsString(GoPayDefaults.ColumnLength.CurrencyCode).NotNullable()
-            .WithColumn(nameof(GoPayPayment.Rate)).AsDecimal(18, 8).NotNullable()
+            .WithColumn(nameof(GoPayPayment.Rate)).AsDecimal(18, GoPayDefaults.RateDecimals).NotNullable()
             .WithColumn(nameof(GoPayPayment.OrderNumber)).AsString(GoPayDefaults.ColumnLength.OrderNumber).NotNullable()
             .WithColumn(nameof(GoPayPayment.State)).AsString(GoPayDefaults.ColumnLength.State).NotNullable()
             .WithColumn(nameof(GoPayPayment.PaymentInstrument)).AsString(GoPayDefaults.ColumnLength.PaymentInstrument).Nullable();

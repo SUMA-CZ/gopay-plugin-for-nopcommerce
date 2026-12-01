@@ -20,11 +20,6 @@ public class GoPayCurrencyService
     private readonly IPriceCalculationService _priceCalculationService;
 
     /// <summary>
-    /// The number of decimals of the rate of a charge; the same as the payment table keeps (see GoPayPaymentBuilder)
-    /// </summary>
-    private const int RATE_DECIMALS = 8;
-
-    /// <summary>
     /// The number of minor units in one unit of each currency GoPay can charge
     /// </summary>
     private const int MINOR_UNITS = 100;
@@ -110,7 +105,7 @@ public class GoPayCurrencyService
             return null;
         }
 
-        rate = Math.Round(rate, RATE_DECIMALS);
+        rate = Math.Round(rate, GoPayDefaults.RateDecimals);
 
         return rate > decimal.Zero ? (currencyCode, rate) : null;
     }
@@ -143,7 +138,7 @@ public class GoPayCurrencyService
         }
 
         //the rate has as many decimals as are kept with the payment, so that the amount can be computed from the stored rate again
-        rate = Math.Round(rate, RATE_DECIMALS);
+        rate = Math.Round(rate, GoPayDefaults.RateDecimals);
 
         var (amount, amountInMinorUnits) = await GetAmountAsync(total, rate, currencyCode);
 

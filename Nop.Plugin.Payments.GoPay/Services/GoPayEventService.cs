@@ -380,8 +380,10 @@ public class GoPayEventService
     /// Read the event log of every GoPay account that is active in a store or that a payment that is still open was created with.
     /// For each account the events since the stored cursor less <see cref="GoPayDefaults.EventLogCursorMargin"/> are read to the last page,
     /// the events not seen yet are stored and only then the cursor moves. After that every stored event that was not processed
-    /// leads to one status check per payment; an event that could not be processed stays unprocessed for the next run.
+    /// leads to one status check per payment; an event that could not be processed stays unprocessed for the next run,
+    /// unless its payment can never be checked: then it is given up after <see cref="GoPayDefaults.UnprocessableEventAge"/>.
     /// An account whose credentials GoPay rejected is left out until the configuration page is saved again.
+    /// The stored events of accounts that are no longer read are processed as well.
     /// A failure of one account does not stop the others. Throws at the end when the log of an account could not be read
     /// or its events could not be processed, so that the schedule task shows the failure.
     /// Two runs at the same time do no harm: an event is stored once and a status check changes an order once
