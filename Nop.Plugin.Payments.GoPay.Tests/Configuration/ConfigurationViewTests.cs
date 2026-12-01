@@ -1,0 +1,114 @@
+using System.Text.RegularExpressions;
+using AwesomeAssertions;
+using Microsoft.AspNetCore.Mvc.Razor.Extensions;
+using Microsoft.AspNetCore.Razor.Language;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Razor;
+using Nop.Plugin.Payments.GoPay.Tests.Infrastructure;
+using NUnit.Framework;
+
+namespace Nop.Plugin.Payments.GoPay.Tests.Configuration;
+
+/// <summary>
+/// The view of the configuration page. The shop compiles it when the page is first opened; here it is compiled the same way
+/// (Razor to C#, C# against the assemblies of the shop), so that a mistake in it fails a test. The view is not rendered
+/// </summary>
+[TestFixture]
+public class ConfigurationViewTests
+{
+    private const string VIEW_PATH = "/Views/Admin/Configure.cshtml";
+
+    private static string ViewSource => File.ReadAllText(Path.Combine(PluginSource.Directory, VIEW_PATH.TrimStart('/')));
+
+    /// <summary>
+    /// Everything the test run has loaded or can load: .NET, ASP.NET Core, nopCommerce and the plugin
+    /// </summary>
+    private static List<MetadataReference> GetReferences()
+    {
+        return ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") ?? string.Empty)
+            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+            .Select(path => (MetadataReference)MetadataReference.CreateFromFile(path))
+            .ToList();
+    }
+
+    [Test]
+    public void ViewCompiles()
+    {
+        var references = GetReferences();
+        references.Should().NotBeEmpty();
+
+        //the plugin folder is the root, so the view gets the plugin's own _ViewImports.cshtml and no other, as in the shop
+        var fileSystem = RazorProjectFileSystem.Create(PluginSource.Directory);
+        var engine = RazorProjectEngine.Create(RazorConfiguration.Default, fileSystem, builder =>
+        {
+            RazorExtensions.Register(builder);
+            builder.Features.Add(new DefaultMetadataReferenceFeature { References = references });
+            builder.Features.Add(new CompilationTagHelperFeature());
+            builder.Features.Add(new DefaultTagHelperDescriptorProvider());
+            builder.Features.Add(new ViewComponentTagHelperDescriptorProvider());
+            builder.SetCSharpLanguageVersion(LanguageVersion.Latest);
+        });
+
+        var document = engine.Process(fileSystem.GetItem(VIEW_PATH, FileKinds.Legacy)).GetCSharpDocument();
+        document.Diagnostics.Where(diagnostic => diagnostic.Severity == RazorDiagnosticSeverity.Error)
+            .Select(diagnostic => diagnostic.ToString())
+            .Should().BeEmpty("the view must be valid Razor");
+
+        //the tag helpers of nopCommerce were found: their elements became C#, they are not written out as text
+        document.GeneratedCode.Should().Contain("NopEditorTagHelper").And.Contain("NopOverrideStoreCheckboxHelper").And.Contain("NopLabelTagHelper");
+
+        var compilation = CSharpCompilation.Create("ConfigurationView",
+            [CSharpSyntaxTree.ParseText(document.GeneratedCode, new CSharpParseOptions(LanguageVersion.Latest))],
+            references,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        compilation.GetDiagnostics().Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error)
+            .Select(diagnostic => diagnostic.ToString())
+            .Should().BeEmpty("the C# of the view must compile against the shop");
+    }
+
+    [Test]
+    public void ClientSecretInputsAreWrittenByHandAndAlwaysEmpty()
+    {
+        //each input is on one line
+        var passwordInputs = Regex.Matches(ViewSource, @"<input\b[^\n]*type=""password""[^\n]*").Select(match => match.Value).ToList();
+
+        passwordInputs.Should().HaveCount(2, "one Client Secret per environment");
+        passwordInputs.Should().OnlyContain(input => input.Contains(@"value="""""), "the field is always rendered empty");
+        passwordInputs.Should().OnlyContain(input => !input.Contains("asp-for"), "an input bound to the model would get the posted value back");
+        passwordInputs.Should().ContainSingle(input => input.Contains("model.TestClientSecret"));
+        passwordInputs.Should().ContainSingle(input => input.Contains("model.ProductionClientSecret"));
+    }
+
+    [Test]
+    public void NoOtherElementOfTheViewWritesAClientSecret()
+    {
+        //the label, the override checkbox and the validation message may name the property; an editor or an expression must not
+        Regex.Matches(ViewSource, @"<(nop-editor|nop-textarea|nop-select|input|select|textarea)\b[^\n]*asp-for=""[^""]*ClientSecret[^""]*""")
+            .Select(match => match.Value)
+            .Should().BeEmpty();
+        Regex.Matches(ViewSource, @"Model\.\w*ClientSecret\b(?!Stored)").Select(match => match.Value).Should().BeEmpty();
+    }
+
+    [Test]
+    public void EverySettingHasAnOverrideCheckboxForTheSelectedStore()
+    {
+        var settingNames = typeof(GoPaySettings).GetProperties().Select(property => property.Name).ToList();
+        var overrides = Regex.Matches(ViewSource, @"<nop-override-store-checkbox asp-for=""(\w+)_OverrideForStore""")
+            .Select(match => match.Groups[1].Value.Replace("BehaviorId", "Behavior"))
+            .ToList();
+
+        overrides.Should().BeEquivalentTo(settingNames);
+        Regex.Matches(ViewSource, "<nop-override-store-checkbox ").Count
+            .Should().Be(Regex.Matches(ViewSource, @"asp-store-scope=""@Model\.ActiveStoreScopeConfiguration""").Count);
+    }
+
+    [Test]
+    public void FormPostsTheSaveButtonTheActionWaitsFor()
+    {
+        ViewSource.Should().Contain(@"<form asp-controller=""GoPay"" asp-action=""Configure"" method=""post"">");
+        ViewSource.Should().Contain(@"<button type=""submit"" name=""save""");
+        ViewSource.Should().Contain(@"Layout = ""_ConfigurePlugin"";");
+        ViewSource.Should().Contain("@await Component.InvokeAsync(typeof(StoreScopeConfigurationViewComponent))");
+    }
+}

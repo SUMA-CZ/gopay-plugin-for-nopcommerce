@@ -1,6 +1,13 @@
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Nop.Core;
 using Nop.Plugin.Payments.GoPay.Factories;
 using Nop.Plugin.Payments.GoPay.Models.Admin;
+using Nop.Plugin.Payments.GoPay.Services;
+using Nop.Plugin.Payments.GoPay.Services.Api;
+using Nop.Services.Configuration;
+using Nop.Services.Localization;
+using Nop.Services.Messages;
 using Nop.Services.Security;
 using Nop.Web.Framework;
 using Nop.Web.Framework.Controllers;
@@ -18,15 +25,107 @@ public class GoPayController : BasePaymentController
 {
     #region Fields
 
+    private readonly GoPayAccountStateService _accountStateService;
     private readonly GoPayAdminModelFactory _modelFactory;
+    private readonly GoPayHttpClient _goPayHttpClient;
+    private readonly GoPaySettingsProvider _settingsProvider;
+    private readonly ILocalizationService _localizationService;
+    private readonly INotificationService _notificationService;
+    private readonly ISettingService _settingService;
+    private readonly IStoreContext _storeContext;
 
     #endregion
 
     #region Ctor
 
-    public GoPayController(GoPayAdminModelFactory modelFactory)
+    public GoPayController(GoPayAccountStateService accountStateService,
+        GoPayAdminModelFactory modelFactory,
+        GoPayHttpClient goPayHttpClient,
+        GoPaySettingsProvider settingsProvider,
+        ILocalizationService localizationService,
+        INotificationService notificationService,
+        ISettingService settingService,
+        IStoreContext storeContext)
     {
+        _accountStateService = accountStateService;
         _modelFactory = modelFactory;
+        _goPayHttpClient = goPayHttpClient;
+        _settingsProvider = settingsProvider;
+        _localizationService = localizationService;
+        _notificationService = notificationService;
+        _settingService = settingService;
+        _storeContext = storeContext;
+    }
+
+    #endregion
+
+    #region Utilities
+
+    /// <summary>
+    /// Check the saved credentials of one environment with GoPay, record the outcome for the account and tell the merchant.
+    /// Nothing happens when the credentials of the environment are not filled in
+    /// </summary>
+    /// <param name="previousSettings">Settings before they were saved</param>
+    /// <param name="settings">Saved settings</param>
+    /// <param name="isProduction">Whether to check the credentials of the production environment; otherwise of the test environment</param>
+    /// <returns>A task that represents the asynchronous operation</returns>
+    private async Task CheckCredentialsAsync(GoPaySettings previousSettings, GoPaySettings settings, bool isProduction)
+    {
+        var credentials = _settingsProvider.GetCredentials(settings, isProduction);
+        if (credentials is null)
+            return;
+
+        var environment = await _localizationService.GetResourceAsync(isProduction
+            ? "Plugins.Payments.GoPay.Configuration.Connection.Production"
+            : "Plugins.Payments.GoPay.Configuration.Connection.Test");
+
+        var result = await _goPayHttpClient.CheckCredentialsAsync(credentials);
+        if (result?.Accepted ?? false)
+        {
+            await _accountStateService.SetCredentialsAcceptedAsync(isProduction, credentials.GoId, result.GrantedScopes);
+            _notificationService.SuccessNotification(string.Format(
+                await _localizationService.GetResourceAsync("Plugins.Payments.GoPay.Configuration.Credentials.Accepted"), environment));
+
+            if (result.MissingScopes?.Any() ?? false)
+            {
+                _notificationService.WarningNotification(string.Format(
+                    await _localizationService.GetResourceAsync("Plugins.Payments.GoPay.Configuration.Credentials.MissingScopes"),
+                    environment, string.Join(", ", result.MissingScopes)));
+            }
+
+            return;
+        }
+
+        //GoPay's own words follow the plain sentence
+        var error = result?.Error;
+        var goPayDetails = error?.GoPayDetails ?? string.Empty;
+
+        //no verdict of GoPay on credentials that did not change: what GoPay said about them last time stays
+        var previousCredentials = _settingsProvider.GetCredentials(previousSettings, isProduction);
+        var unchanged = previousCredentials is not null &&
+            previousCredentials.GoId == credentials.GoId &&
+            previousCredentials.ClientId == credentials.ClientId &&
+            previousCredentials.ClientSecret == credentials.ClientSecret;
+        var noVerdict = error is null || error.NoAnswer || error.StatusCode >= StatusCodes.Status500InternalServerError;
+        if (noVerdict && unchanged && await _accountStateService.AreCredentialsAcceptedAsync(isProduction, credentials.GoId))
+        {
+            _notificationService.WarningNotification(string.Format(
+                await _localizationService.GetResourceAsync("Plugins.Payments.GoPay.Configuration.Credentials.NotChecked"), environment, goPayDetails));
+
+            return;
+        }
+
+        await _accountStateService.SetCredentialsRejectedAsync(isProduction, credentials.GoId, goPayDetails);
+
+        var reason = error switch
+        {
+            null => "Plugins.Payments.GoPay.Configuration.Credentials.Failed",
+            { NoAnswer: true } => "Plugins.Payments.GoPay.Configuration.Credentials.Unreachable",
+            { CredentialsRejected: true } => "Plugins.Payments.GoPay.Configuration.Credentials.WrongClient",
+            { StatusCode: StatusCodes.Status403Forbidden or StatusCodes.Status404NotFound } => "Plugins.Payments.GoPay.Configuration.Credentials.GoIdNotUsable",
+            _ => "Plugins.Payments.GoPay.Configuration.Credentials.Failed"
+        };
+        _notificationService.ErrorNotification(string.Format(await _localizationService.GetResourceAsync(reason), environment, goPayDetails));
     }
 
     #endregion
@@ -46,8 +145,52 @@ public class GoPayController : BasePaymentController
     [CheckPermission(StandardPermission.Configuration.MANAGE_PAYMENT_METHODS)]
     public async Task<IActionResult> Configure(ConfigurationModel model)
     {
-        //nothing is saved until package 1.4 implements the page
-        return await Configure();
+        if (!ModelState.IsValid)
+        {
+            //a Client Secret that was typed is not sent back, not even with the form it came in
+            foreach (var name in new[] { nameof(ConfigurationModel.TestClientSecret), nameof(ConfigurationModel.ProductionClientSecret) })
+            {
+                if (ModelState.TryGetValue(name, out var entry))
+                {
+                    entry.RawValue = null;
+                    entry.AttemptedValue = null;
+                }
+            }
+
+            return View("~/Plugins/Payments.GoPay/Views/Admin/Configure.cshtml", await _modelFactory.PrepareConfigurationModelAsync(model));
+        }
+
+        //load settings for a chosen store scope
+        var storeScope = await _storeContext.GetActiveStoreScopeConfigurationAsync();
+        var previousSettings = await _settingsProvider.GetSettingsAsync(storeScope);
+        var settings = await _modelFactory.PrepareSettingsAsync(model);
+
+        //save settings
+        await _settingService.SaveSettingOverridablePerStoreAsync(settings, x => x.UseProduction, model.UseProduction_OverrideForStore, storeScope, false);
+        await _settingService.SaveSettingOverridablePerStoreAsync(settings, x => x.TestGoId, model.TestGoId_OverrideForStore, storeScope, false);
+        await _settingService.SaveSettingOverridablePerStoreAsync(settings, x => x.TestClientId, model.TestClientId_OverrideForStore, storeScope, false);
+        await _settingService.SaveSettingOverridablePerStoreAsync(settings, x => x.TestClientSecret, model.TestClientSecret_OverrideForStore, storeScope, false);
+        await _settingService.SaveSettingOverridablePerStoreAsync(settings, x => x.ProductionGoId, model.ProductionGoId_OverrideForStore, storeScope, false);
+        await _settingService.SaveSettingOverridablePerStoreAsync(settings, x => x.ProductionClientId, model.ProductionClientId_OverrideForStore, storeScope, false);
+        await _settingService.SaveSettingOverridablePerStoreAsync(settings, x => x.ProductionClientSecret, model.ProductionClientSecret_OverrideForStore, storeScope, false);
+        await _settingService.SaveSettingOverridablePerStoreAsync(settings, x => x.AcceptedCurrencyCodes, model.AcceptedCurrencyCodes_OverrideForStore, storeScope, false);
+        await _settingService.SaveSettingOverridablePerStoreAsync(settings, x => x.UnacceptedCurrencyBehavior, model.UnacceptedCurrencyBehaviorId_OverrideForStore, storeScope, false);
+        await _settingService.SaveSettingOverridablePerStoreAsync(settings, x => x.FallbackCurrencyCode, model.FallbackCurrencyCode_OverrideForStore, storeScope, false);
+        await _settingService.SaveSettingOverridablePerStoreAsync(settings, x => x.AdditionalFee, model.AdditionalFee_OverrideForStore, storeScope, false);
+        await _settingService.SaveSettingOverridablePerStoreAsync(settings, x => x.AdditionalFeePercentage, model.AdditionalFeePercentage_OverrideForStore, storeScope, false);
+        await _settingService.SaveSettingOverridablePerStoreAsync(settings, x => x.DebugLog, model.DebugLog_OverrideForStore, storeScope, false);
+
+        //now clear settings cache
+        await _settingService.ClearCacheAsync();
+
+        _notificationService.SuccessNotification(await _localizationService.GetResourceAsync("Admin.Plugins.Saved"));
+
+        //rejected credentials stay saved; the account is marked as not accepted
+        settings = await _settingsProvider.GetSettingsAsync(storeScope);
+        await CheckCredentialsAsync(previousSettings, settings, false);
+        await CheckCredentialsAsync(previousSettings, settings, true);
+
+        return RedirectToAction("Configure");
     }
 
     #endregion

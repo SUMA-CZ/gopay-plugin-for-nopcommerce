@@ -1,15 +1,104 @@
+using Microsoft.AspNetCore.Mvc.Rendering;
 using Nop.Web.Framework.Models;
+using Nop.Web.Framework.Mvc.ModelBinding;
 
 namespace Nop.Plugin.Payments.GoPay.Models.Admin;
 
 /// <summary>
-/// Represents the configuration model
+/// Represents the configuration model. The Client Secret properties only receive what the merchant typed:
+/// a stored Client Secret is never put into the model
 /// </summary>
 public record ConfigurationModel : BaseNopModel
 {
+    #region Ctor
+
+    public ConfigurationModel()
+    {
+        AcceptedCurrencyCodes = new List<string>();
+        AvailableCurrencies = new List<SelectListItem>();
+        AvailableFallbackCurrencies = new List<SelectListItem>();
+        AvailableUnacceptedCurrencyBehaviors = new List<SelectListItem>();
+    }
+
+    #endregion
+
     #region Properties
 
     public int ActiveStoreScopeConfiguration { get; set; }
+
+    [NopResourceDisplayName("Plugins.Payments.GoPay.Fields.UseProduction")]
+    public bool UseProduction { get; set; }
+    public bool UseProduction_OverrideForStore { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the test environment is active according to the stored settings
+    /// </summary>
+    public bool TestEnvironmentActive { get; set; }
+
+    [NopResourceDisplayName("Plugins.Payments.GoPay.Fields.GoId")]
+    public string TestGoId { get; set; }
+    public bool TestGoId_OverrideForStore { get; set; }
+
+    [NopResourceDisplayName("Plugins.Payments.GoPay.Fields.ClientId")]
+    public string TestClientId { get; set; }
+    public bool TestClientId_OverrideForStore { get; set; }
+
+    [NopResourceDisplayName("Plugins.Payments.GoPay.Fields.ClientSecret")]
+    public string TestClientSecret { get; set; }
+    public bool TestClientSecret_OverrideForStore { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether a Client Secret of the test environment is stored
+    /// </summary>
+    public bool TestClientSecretStored { get; set; }
+
+    [NopResourceDisplayName("Plugins.Payments.GoPay.Fields.GoId")]
+    public string ProductionGoId { get; set; }
+    public bool ProductionGoId_OverrideForStore { get; set; }
+
+    [NopResourceDisplayName("Plugins.Payments.GoPay.Fields.ClientId")]
+    public string ProductionClientId { get; set; }
+    public bool ProductionClientId_OverrideForStore { get; set; }
+
+    [NopResourceDisplayName("Plugins.Payments.GoPay.Fields.ClientSecret")]
+    public string ProductionClientSecret { get; set; }
+    public bool ProductionClientSecret_OverrideForStore { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether a Client Secret of the production environment is stored
+    /// </summary>
+    public bool ProductionClientSecretStored { get; set; }
+
+    [NopResourceDisplayName("Plugins.Payments.GoPay.Fields.AcceptedCurrencies")]
+    public IList<string> AcceptedCurrencyCodes { get; set; }
+    public bool AcceptedCurrencyCodes_OverrideForStore { get; set; }
+
+    /// <summary>
+    /// Gets or sets the currencies GoPay can charge; the accepted ones are selected
+    /// </summary>
+    public IList<SelectListItem> AvailableCurrencies { get; set; }
+
+    [NopResourceDisplayName("Plugins.Payments.GoPay.Fields.UnacceptedCurrencyBehavior")]
+    public int UnacceptedCurrencyBehaviorId { get; set; }
+    public bool UnacceptedCurrencyBehaviorId_OverrideForStore { get; set; }
+    public IList<SelectListItem> AvailableUnacceptedCurrencyBehaviors { get; set; }
+
+    [NopResourceDisplayName("Plugins.Payments.GoPay.Fields.FallbackCurrency")]
+    public string FallbackCurrencyCode { get; set; }
+    public bool FallbackCurrencyCode_OverrideForStore { get; set; }
+    public IList<SelectListItem> AvailableFallbackCurrencies { get; set; }
+
+    [NopResourceDisplayName("Plugins.Payments.GoPay.Fields.AdditionalFee")]
+    public decimal AdditionalFee { get; set; }
+    public bool AdditionalFee_OverrideForStore { get; set; }
+
+    [NopResourceDisplayName("Plugins.Payments.GoPay.Fields.AdditionalFeePercentage")]
+    public bool AdditionalFeePercentage { get; set; }
+    public bool AdditionalFeePercentage_OverrideForStore { get; set; }
+
+    [NopResourceDisplayName("Plugins.Payments.GoPay.Fields.DebugLog")]
+    public bool DebugLog { get; set; }
+    public bool DebugLog_OverrideForStore { get; set; }
 
     #endregion
 }

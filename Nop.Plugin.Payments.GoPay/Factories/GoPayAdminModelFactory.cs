@@ -1,5 +1,10 @@
+using Microsoft.AspNetCore.Mvc.Rendering;
 using Nop.Core;
+using Nop.Plugin.Payments.GoPay.Domain;
 using Nop.Plugin.Payments.GoPay.Models.Admin;
+using Nop.Plugin.Payments.GoPay.Services;
+using Nop.Services;
+using Nop.Services.Configuration;
 
 namespace Nop.Plugin.Payments.GoPay.Factories;
 
@@ -10,15 +15,105 @@ public class GoPayAdminModelFactory
 {
     #region Fields
 
+    private readonly GoPaySettingsProvider _settingsProvider;
+    private readonly ISettingService _settingService;
     private readonly IStoreContext _storeContext;
 
     #endregion
 
     #region Ctor
 
-    public GoPayAdminModelFactory(IStoreContext storeContext)
+    public GoPayAdminModelFactory(GoPaySettingsProvider settingsProvider,
+        ISettingService settingService,
+        IStoreContext storeContext)
     {
+        _settingsProvider = settingsProvider;
+        _settingService = settingService;
         _storeContext = storeContext;
+    }
+
+    #endregion
+
+    #region Utilities
+
+    /// <summary>
+    /// Prepare the configuration model from settings
+    /// </summary>
+    /// <param name="settings">Settings whose values the page shows</param>
+    /// <param name="storedSettings">Settings as they are stored for the store scope</param>
+    /// <param name="storeScope">Store scope selected in admin</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains the configuration model; it carries no Client Secret
+    /// </returns>
+    private static async Task<ConfigurationModel> PrepareConfigurationModelAsync(GoPaySettings settings, GoPaySettings storedSettings, int storeScope)
+    {
+        var acceptedCurrencyCodes = GetSupportedCurrencyCodes(settings.AcceptedCurrencyCodes);
+
+        //the texts of the choices are the resources Enums.Nop.Plugin.Payments.GoPay.Domain.UnacceptedCurrencyBehavior.{value}
+        var unacceptedCurrencyBehaviors = await settings.UnacceptedCurrencyBehavior.ToSelectListAsync(false);
+
+        return new ConfigurationModel
+        {
+            ActiveStoreScopeConfiguration = storeScope,
+            UseProduction = settings.UseProduction,
+            TestEnvironmentActive = !storedSettings.UseProduction,
+            TestGoId = settings.TestGoId,
+            TestClientId = settings.TestClientId,
+            TestClientSecretStored = !string.IsNullOrEmpty(storedSettings.TestClientSecret),
+            ProductionGoId = settings.ProductionGoId,
+            ProductionClientId = settings.ProductionClientId,
+            ProductionClientSecretStored = !string.IsNullOrEmpty(storedSettings.ProductionClientSecret),
+            AcceptedCurrencyCodes = acceptedCurrencyCodes,
+            AvailableCurrencies = GoPayDefaults.SupportedCurrencies
+                .Select(code => new SelectListItem(code, code, acceptedCurrencyCodes.Contains(code)))
+                .ToList(),
+            UnacceptedCurrencyBehaviorId = (int)settings.UnacceptedCurrencyBehavior,
+            AvailableUnacceptedCurrencyBehaviors = unacceptedCurrencyBehaviors
+                .Select(item => new SelectListItem(item.Text, item.Value))
+                .ToList(),
+            FallbackCurrencyCode = settings.FallbackCurrencyCode,
+            AvailableFallbackCurrencies = GoPayDefaults.SupportedCurrencies
+                .Select(code => new SelectListItem(code, code))
+                .Prepend(new SelectListItem(string.Empty, string.Empty))
+                .ToList(),
+            AdditionalFee = settings.AdditionalFee,
+            AdditionalFeePercentage = settings.AdditionalFeePercentage,
+            DebugLog = settings.DebugLog
+        };
+    }
+
+    /// <summary>
+    /// Get the currencies GoPay can charge out of the passed ones
+    /// </summary>
+    /// <param name="currencyCodes">Currency codes</param>
+    /// <returns>Currency codes as GoPay writes them, in GoPay's order</returns>
+    private static List<string> GetSupportedCurrencyCodes(IEnumerable<string> currencyCodes)
+    {
+        var codes = (currencyCodes ?? []).Select(code => code?.Trim()).ToList();
+
+        return GoPayDefaults.SupportedCurrencies
+            .Where(supportedCode => codes.Contains(supportedCode, StringComparer.OrdinalIgnoreCase))
+            .ToList();
+    }
+
+    /// <summary>
+    /// Get the Client Secret to store
+    /// </summary>
+    /// <param name="clientSecret">Client Secret the merchant typed</param>
+    /// <param name="storedClientSecret">Client Secret stored so far</param>
+    /// <param name="goId">GoID of the same environment</param>
+    /// <param name="clientId">Client ID of the same environment</param>
+    /// <returns>
+    /// The typed Client Secret; the stored one when nothing was typed; nothing when the GoID and the Client ID were emptied too,
+    /// which is how the credentials of an environment are removed
+    /// </returns>
+    private static string GetClientSecret(string clientSecret, string storedClientSecret, string goId, string clientId)
+    {
+        if (!string.IsNullOrWhiteSpace(clientSecret))
+            return clientSecret.Trim();
+
+        return string.IsNullOrEmpty(goId) && string.IsNullOrEmpty(clientId) ? null : storedClientSecret;
     }
 
     #endregion
@@ -34,10 +129,119 @@ public class GoPayAdminModelFactory
     /// </returns>
     public virtual async Task<ConfigurationModel> PrepareConfigurationModelAsync()
     {
-        return new ConfigurationModel
+        var storeScope = await _storeContext.GetActiveStoreScopeConfigurationAsync();
+        var settings = await _settingsProvider.GetSettingsAsync(storeScope);
+        var model = await PrepareConfigurationModelAsync(settings, settings, storeScope);
+        if (storeScope == 0)
+            return model;
+
+        model.UseProduction_OverrideForStore = await _settingService.SettingExistsAsync(settings, x => x.UseProduction, storeScope);
+        model.TestGoId_OverrideForStore = await _settingService.SettingExistsAsync(settings, x => x.TestGoId, storeScope);
+        model.TestClientId_OverrideForStore = await _settingService.SettingExistsAsync(settings, x => x.TestClientId, storeScope);
+        model.TestClientSecret_OverrideForStore = await _settingService.SettingExistsAsync(settings, x => x.TestClientSecret, storeScope);
+        model.ProductionGoId_OverrideForStore = await _settingService.SettingExistsAsync(settings, x => x.ProductionGoId, storeScope);
+        model.ProductionClientId_OverrideForStore = await _settingService.SettingExistsAsync(settings, x => x.ProductionClientId, storeScope);
+        model.ProductionClientSecret_OverrideForStore = await _settingService.SettingExistsAsync(settings, x => x.ProductionClientSecret, storeScope);
+        model.AcceptedCurrencyCodes_OverrideForStore = await _settingService.SettingExistsAsync(settings, x => x.AcceptedCurrencyCodes, storeScope);
+        model.UnacceptedCurrencyBehaviorId_OverrideForStore = await _settingService.SettingExistsAsync(settings, x => x.UnacceptedCurrencyBehavior, storeScope);
+        model.FallbackCurrencyCode_OverrideForStore = await _settingService.SettingExistsAsync(settings, x => x.FallbackCurrencyCode, storeScope);
+        model.AdditionalFee_OverrideForStore = await _settingService.SettingExistsAsync(settings, x => x.AdditionalFee, storeScope);
+        model.AdditionalFeePercentage_OverrideForStore = await _settingService.SettingExistsAsync(settings, x => x.AdditionalFeePercentage, storeScope);
+        model.DebugLog_OverrideForStore = await _settingService.SettingExistsAsync(settings, x => x.DebugLog, storeScope);
+
+        return model;
+    }
+
+    /// <summary>
+    /// Prepare the configuration model to show a posted configuration again, when it was not saved.
+    /// The values the merchant entered are kept, except the Client Secrets
+    /// </summary>
+    /// <param name="model">Posted configuration model</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains the configuration model
+    /// </returns>
+    public virtual async Task<ConfigurationModel> PrepareConfigurationModelAsync(ConfigurationModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+
+        var storeScope = await _storeContext.GetActiveStoreScopeConfigurationAsync();
+        var storedSettings = await _settingsProvider.GetSettingsAsync(storeScope);
+
+        var newModel = await PrepareConfigurationModelAsync(await PrepareSettingsAsync(model), storedSettings, storeScope);
+
+        return newModel with
         {
-            ActiveStoreScopeConfiguration = await _storeContext.GetActiveStoreScopeConfigurationAsync()
+            UseProduction_OverrideForStore = model.UseProduction_OverrideForStore,
+            TestGoId_OverrideForStore = model.TestGoId_OverrideForStore,
+            TestClientId_OverrideForStore = model.TestClientId_OverrideForStore,
+            TestClientSecret_OverrideForStore = model.TestClientSecret_OverrideForStore,
+            ProductionGoId_OverrideForStore = model.ProductionGoId_OverrideForStore,
+            ProductionClientId_OverrideForStore = model.ProductionClientId_OverrideForStore,
+            ProductionClientSecret_OverrideForStore = model.ProductionClientSecret_OverrideForStore,
+            AcceptedCurrencyCodes_OverrideForStore = model.AcceptedCurrencyCodes_OverrideForStore,
+            UnacceptedCurrencyBehaviorId_OverrideForStore = model.UnacceptedCurrencyBehaviorId_OverrideForStore,
+            FallbackCurrencyCode_OverrideForStore = model.FallbackCurrencyCode_OverrideForStore,
+            AdditionalFee_OverrideForStore = model.AdditionalFee_OverrideForStore,
+            AdditionalFeePercentage_OverrideForStore = model.AdditionalFeePercentage_OverrideForStore,
+            DebugLog_OverrideForStore = model.DebugLog_OverrideForStore
         };
+    }
+
+    /// <summary>
+    /// Prepare the settings as they are once a posted configuration is saved for the store scope selected in admin.
+    /// With a store selected, a value that is not overridden for the store is the one shared by all stores.
+    /// A Client Secret left empty keeps the stored one
+    /// </summary>
+    /// <param name="model">Posted configuration model</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains the settings; nothing is saved
+    /// </returns>
+    public virtual async Task<GoPaySettings> PrepareSettingsAsync(ConfigurationModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+
+        var storeScope = await _storeContext.GetActiveStoreScopeConfigurationAsync();
+        var settings = await _settingsProvider.GetSettingsAsync(storeScope);
+        var sharedSettings = await _settingsProvider.GetSettingsAsync(0);
+
+        //with a store selected, the inputs of a value that is not overridden are disabled and the browser does not send them
+        bool IsPosted(bool overrideForStore) => storeScope == 0 || overrideForStore;
+
+        settings.UseProduction = IsPosted(model.UseProduction_OverrideForStore) ? model.UseProduction : sharedSettings.UseProduction;
+
+        settings.TestGoId = IsPosted(model.TestGoId_OverrideForStore) ? model.TestGoId?.Trim() : sharedSettings.TestGoId;
+        settings.TestClientId = IsPosted(model.TestClientId_OverrideForStore) ? model.TestClientId?.Trim() : sharedSettings.TestClientId;
+        settings.TestClientSecret = IsPosted(model.TestClientSecret_OverrideForStore)
+            ? GetClientSecret(model.TestClientSecret, settings.TestClientSecret, settings.TestGoId, settings.TestClientId)
+            : sharedSettings.TestClientSecret;
+
+        settings.ProductionGoId = IsPosted(model.ProductionGoId_OverrideForStore) ? model.ProductionGoId?.Trim() : sharedSettings.ProductionGoId;
+        settings.ProductionClientId = IsPosted(model.ProductionClientId_OverrideForStore) ? model.ProductionClientId?.Trim() : sharedSettings.ProductionClientId;
+        settings.ProductionClientSecret = IsPosted(model.ProductionClientSecret_OverrideForStore)
+            ? GetClientSecret(model.ProductionClientSecret, settings.ProductionClientSecret, settings.ProductionGoId, settings.ProductionClientId)
+            : sharedSettings.ProductionClientSecret;
+
+        settings.AcceptedCurrencyCodes = GetSupportedCurrencyCodes(IsPosted(model.AcceptedCurrencyCodes_OverrideForStore)
+            ? model.AcceptedCurrencyCodes
+            : sharedSettings.AcceptedCurrencyCodes);
+        settings.UnacceptedCurrencyBehavior = !IsPosted(model.UnacceptedCurrencyBehaviorId_OverrideForStore)
+            ? sharedSettings.UnacceptedCurrencyBehavior
+            : Enum.IsDefined(typeof(UnacceptedCurrencyBehavior), model.UnacceptedCurrencyBehaviorId)
+                ? (UnacceptedCurrencyBehavior)model.UnacceptedCurrencyBehaviorId
+                : UnacceptedCurrencyBehavior.DoNotOffer;
+        settings.FallbackCurrencyCode = IsPosted(model.FallbackCurrencyCode_OverrideForStore)
+            ? model.FallbackCurrencyCode?.Trim().ToUpperInvariant()
+            : sharedSettings.FallbackCurrencyCode;
+
+        settings.AdditionalFee = IsPosted(model.AdditionalFee_OverrideForStore) ? model.AdditionalFee : sharedSettings.AdditionalFee;
+        settings.AdditionalFeePercentage = IsPosted(model.AdditionalFeePercentage_OverrideForStore)
+            ? model.AdditionalFeePercentage
+            : sharedSettings.AdditionalFeePercentage;
+        settings.DebugLog = IsPosted(model.DebugLog_OverrideForStore) ? model.DebugLog : sharedSettings.DebugLog;
+
+        return settings;
     }
 
     #endregion

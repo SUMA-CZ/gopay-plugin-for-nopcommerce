@@ -29,6 +29,27 @@ public class GoPaySettingsProvider
 
     #endregion
 
+    #region Utilities
+
+    /// <summary>
+    /// Get the identifiers the settings are stored for, in the order they are searched in
+    /// </summary>
+    /// <param name="firstStoreId">Identifier of the store to start with; null to start with the first store</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains the store identifiers: the passed store, the other stores, then 0 for the values shared by all stores
+    /// </returns>
+    private async Task<IList<int>> GetStoreIdsAsync(int? firstStoreId = null)
+    {
+        var storeIds = (await _storeService.GetAllStoresAsync()).Select(store => store.Id).Append(0);
+        if (firstStoreId.HasValue)
+            storeIds = storeIds.Prepend(firstStoreId.Value);
+
+        return storeIds.Distinct().ToList();
+    }
+
+    #endregion
+
     #region Methods
 
     /// <summary>
@@ -88,9 +109,19 @@ public class GoPaySettingsProvider
     /// A task that represents the asynchronous operation
     /// The task result contains the credentials; null when credentials for that environment and GoID are no longer stored
     /// </returns>
-    public virtual Task<GoPayCredentials> GetCredentialsAsync(int storeId, bool isProduction, string goId)
+    public virtual async Task<GoPayCredentials> GetCredentialsAsync(int storeId, bool isProduction, string goId)
     {
-        throw new NotImplementedException();
+        if (string.IsNullOrWhiteSpace(goId))
+            return null;
+
+        foreach (var id in await GetStoreIdsAsync(storeId))
+        {
+            var credentials = GetCredentials(await GetSettingsAsync(id), isProduction);
+            if (credentials is not null && credentials.GoId.Equals(goId.Trim(), StringComparison.OrdinalIgnoreCase))
+                return credentials;
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -102,9 +133,22 @@ public class GoPaySettingsProvider
     /// A task that represents the asynchronous operation
     /// The task result contains the credentials, one per account
     /// </returns>
-    public virtual Task<IList<GoPayCredentials>> GetAllCredentialsAsync(bool activeOnly = false)
+    public virtual async Task<IList<GoPayCredentials>> GetAllCredentialsAsync(bool activeOnly = false)
     {
-        throw new NotImplementedException();
+        var accounts = new Dictionary<string, GoPayCredentials>(StringComparer.OrdinalIgnoreCase);
+        foreach (var id in await GetStoreIdsAsync())
+        {
+            var settings = await GetSettingsAsync(id);
+            var environments = activeOnly ? new[] { settings.UseProduction } : new[] { false, true };
+            foreach (var isProduction in environments)
+            {
+                var credentials = GetCredentials(settings, isProduction);
+                if (credentials is not null)
+                    accounts.TryAdd(credentials.AccountKey, credentials);
+            }
+        }
+
+        return accounts.Values.ToList();
     }
 
     #endregion
