@@ -1,2 +1,21 @@
 {
+  "Plugins.Payments.GoPay.Payment.Description": "Platba za objednávku číslo: {0}",
+  "Plugins.Payments.GoPay.Payment.Note.Created": "Platba byla u GoPay vytvořena. ID platby GoPay: {0}.",
+  "Plugins.Payments.GoPay.Payment.Note.CreatedInFallbackCurrency": "Platba byla u GoPay vytvořena v náhradní měně. ID platby GoPay: {0}. Měna: {1}, částka: {2}, kurz: {3}.",
+  "Plugins.Payments.GoPay.Payment.Failed.NoAnswer": "Platbu se nepodařilo vytvořit, protože GoPay neodpověděl. Objednávka zůstává nezaplacená a zákazník ji může zaplatit znovu.",
+  "Plugins.Payments.GoPay.Payment.Failed.CredentialsRejected": "Platbu se nepodařilo vytvořit, protože GoPay odmítl přihlašovací údaje. Dokud je GoPay nepřijme, platební možnost se v pokladně nenabízí. Zkontrolujte GoID, Client ID a Client Secret na konfigurační stránce pluginu.",
+  "Plugins.Payments.GoPay.Payment.Failed.CurrencyRefused": "Platbu se nepodařilo vytvořit, protože GoPay odmítl měnu {0}. Ověřte u GoPay, zda vaše smlouva tuto měnu pokrývá, nebo ji v pluginu odškrtněte mezi přijímanými měnami.",
+  "Plugins.Payments.GoPay.Payment.Failed.Refused": "Platbu {0} {1} se nepodařilo vytvořit, protože GoPay odpověděl chybou. Objednávka zůstává nezaplacená a zákazník ji může zaplatit znovu.",
+  "Plugins.Payments.GoPay.Payment.Failed.NoCurrency": "Platbu se nepodařilo vytvořit, protože není měna, ve které by se dala strhnout: měna zákazníka {0} není přijímaná a žádnou náhradní měnu nelze použít. Zkontrolujte přijímané měny a náhradní měnu na konfigurační stránce pluginu.",
+  "Plugins.Payments.GoPay.Payment.Failed.NotConfigured": "Platbu se nepodařilo vytvořit, protože GoID, Client ID nebo Client Secret používaného prostředí není pro tento obchod vyplněn.",
+  "Plugins.Payments.GoPay.Payment.Failed.NotStored": "GoPay vytvořil platbu {0}, ale obchod ji nedokázal uložit, proto zákazník nebyl přesměrován na platební bránu. Podívejte se do systémového logu. Objednávka zůstává nezaplacená a zákazník ji může zaplatit znovu.",
+  "Plugins.Payments.GoPay.Payment.Failed.Error": "Platbu se nepodařilo vytvořit kvůli chybě v obchodě. Podívejte se do systémového logu. Objednávka zůstává nezaplacená a zákazník ji může zaplatit znovu.",
+  "Plugins.Payments.GoPay.Alerts.credentials-rejected": "GoPay odmítl přihlašovací údaje. Dokud je GoPay nepřijme, platební možnost se v pokladně nenabízí. Zkontrolujte GoID, Client ID a Client Secret na konfigurační stránce pluginu.",
+  "Plugins.Payments.GoPay.Alerts.payment-create-failing": "U GoPay se nedaří vytvářet platby. Dokud se to nevyřeší, zákazníci nemohou platit online.",
+  "Plugins.Payments.GoPay.Alerts.currency-refused": "GoPay odmítl platbu kvůli její měně. Ověřte u GoPay, které měny vaše smlouva pokrývá, a mezi přijímanými měnami pluginu zaškrtněte jen ty.",
+  "Plugins.Payments.GoPay.Alerts.payment-mismatch": "Platba, kterou GoPay hlásí, neodpovídá své objednávce. Objednávka nebyla změněna. Porovnejte platbu ve svém účtu GoPay s objednávkou.",
+  "Plugins.Payments.GoPay.Alerts.paid-order-cancelled": "Přišly peníze za zrušenou objednávku. Platbu vraťte, nebo objednávku obnovte.",
+  "Plugins.Payments.GoPay.Alerts.second-payment": "Za objednávku, která už je zaplacená, přišla druhá platba. Vraťte ji ve svém účtu GoPay.",
+  "Plugins.Payments.GoPay.Alerts.refund-failed": "Požadované vrácení peněz u GoPay selhalo. Objednávka nebyla změněna. Požádejte o vrácení znovu, nebo se obraťte na GoPay.",
+  "Plugins.Payments.GoPay.Alerts.event-log-unreadable": "Delší dobu se nedaří přečíst log událostí GoPay. Platby se mohou potvrzovat se zpožděním. Zkontrolujte přihlašovací údaje a plánovanou úlohu pluginu."
 }

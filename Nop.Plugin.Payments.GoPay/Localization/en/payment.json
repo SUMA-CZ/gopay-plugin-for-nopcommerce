@@ -1,2 +1,21 @@
 {
+  "Plugins.Payments.GoPay.Payment.Description": "Payment for order number: {0}",
+  "Plugins.Payments.GoPay.Payment.Note.Created": "Payment created at GoPay. GoPay payment ID: {0}.",
+  "Plugins.Payments.GoPay.Payment.Note.CreatedInFallbackCurrency": "Payment created at GoPay in the fallback currency. GoPay payment ID: {0}. Currency: {1}, amount: {2}, rate: {3}.",
+  "Plugins.Payments.GoPay.Payment.Failed.NoAnswer": "The payment could not be created because GoPay did not answer. The order stays unpaid and the customer can pay it again.",
+  "Plugins.Payments.GoPay.Payment.Failed.CredentialsRejected": "The payment could not be created because GoPay rejected the credentials. The payment option is not offered in checkout until GoPay accepts them. Check the GoID, the Client ID and the Client Secret on the configuration page of the plugin.",
+  "Plugins.Payments.GoPay.Payment.Failed.CurrencyRefused": "The payment could not be created because GoPay refused the currency {0}. Ask GoPay whether your contract covers this currency, or untick it among the accepted currencies of the plugin.",
+  "Plugins.Payments.GoPay.Payment.Failed.Refused": "The payment of {0} {1} could not be created because GoPay answered with an error. The order stays unpaid and the customer can pay it again.",
+  "Plugins.Payments.GoPay.Payment.Failed.NoCurrency": "The payment could not be created because there is no currency to charge: the customer's currency {0} is not accepted and no fallback currency can be used. Check the accepted currencies and the fallback currency on the configuration page of the plugin.",
+  "Plugins.Payments.GoPay.Payment.Failed.NotConfigured": "The payment could not be created because the GoID, the Client ID or the Client Secret of the environment in use is not filled in for this store.",
+  "Plugins.Payments.GoPay.Payment.Failed.NotStored": "GoPay created the payment {0}, but the shop could not store it, so the customer was not sent to the gateway. See the system log. The order stays unpaid and the customer can pay it again.",
+  "Plugins.Payments.GoPay.Payment.Failed.Error": "The payment could not be created because of an error in the shop. See the system log. The order stays unpaid and the customer can pay it again.",
+  "Plugins.Payments.GoPay.Alerts.credentials-rejected": "GoPay rejected the credentials. The payment option is not offered in checkout until GoPay accepts them. Check the GoID, the Client ID and the Client Secret on the configuration page of the plugin.",
+  "Plugins.Payments.GoPay.Alerts.payment-create-failing": "Payments cannot be created at GoPay. Customers cannot pay online until this is resolved.",
+  "Plugins.Payments.GoPay.Alerts.currency-refused": "GoPay refused a payment because of its currency. Ask GoPay which currencies your contract covers and tick only those among the accepted currencies of the plugin.",
+  "Plugins.Payments.GoPay.Alerts.payment-mismatch": "The payment GoPay reports does not match its order. The order was not changed. Compare the payment in your GoPay account with the order.",
+  "Plugins.Payments.GoPay.Alerts.paid-order-cancelled": "Money was received for a cancelled order. Refund the payment or restore the order.",
+  "Plugins.Payments.GoPay.Alerts.second-payment": "A second payment was received for an order that is already paid. Refund it in your GoPay account.",
+  "Plugins.Payments.GoPay.Alerts.refund-failed": "A requested refund failed at GoPay. The order was not changed. Request the refund again or contact GoPay.",
+  "Plugins.Payments.GoPay.Alerts.event-log-unreadable": "The event log of GoPay could not be read for a longer time. Payments may be confirmed late. Check the credentials and the schedule task of the plugin."
 }
