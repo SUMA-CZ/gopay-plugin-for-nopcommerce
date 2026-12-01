@@ -275,4 +275,20 @@ public class AccountStateServiceTests : GoPayTest
         properties.Where(property => property.Name.Contains("Token", StringComparison.OrdinalIgnoreCase))
             .Should().OnlyContain(property => property.PropertyType == typeof(DateTime?));
     }
+
+    [Test]
+    public async Task CredentialsNobodyCouldAskGoPayAboutAreNeitherAcceptedNorRejected()
+    {
+        var accountStateService = Get<GoPayAccountStateService>();
+        await accountStateService.SetCredentialsAcceptedAsync(false, "8123456789", GoPayDefaults.Scopes);
+
+        await accountStateService.SetCredentialsNotCheckedAsync(false, "8123456789", "GoPay did not answer");
+
+        (await accountStateService.AreCredentialsAcceptedAsync(false, "8123456789")).Should().BeFalse("the payment option is not offered with them");
+        (await accountStateService.AreCredentialsRejectedAsync(false, "8123456789")).Should().BeFalse("the event-log task still reads the account");
+        (await accountStateService.GetAsync(false, "8123456789")).CredentialsError.Should().Be("GoPay did not answer");
+
+        //a rejection after that is news
+        (await accountStateService.SetCredentialsRejectedAsync(false, "8123456789", "HTTP 401")).Should().BeTrue();
+    }
 }

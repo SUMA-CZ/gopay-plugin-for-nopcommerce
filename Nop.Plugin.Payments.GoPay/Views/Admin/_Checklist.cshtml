@@ -1,0 +1,55 @@
+@model ChecklistModel
+@using Nop.Plugin.Payments.GoPay.Services.Checklist
+
+@{
+    var open = Model.Items.Where(item => item.Status != GoPayChecklistStatus.Ok).OrderByDescending(item => item.Status).ToList();
+    var ok = Model.Items.Where(item => item.Status == GoPayChecklistStatus.Ok).ToList();
+}
+
+<div id="gopay-checklist">
+    @if (Model.AllOk)
+    {
+        <div class="callout callout-success" id="gopay-checklist-ok">
+            <i class="fas fa-check"></i> @T("Plugins.Payments.GoPay.Checklist.AllOk")
+        </div>
+    }
+    else
+    {
+        <ul class="list-unstyled" id="gopay-checklist-open">
+            @foreach (var item in open)
+            {
+                <li class="callout @(item.Status == GoPayChecklistStatus.Problem ? "callout-danger" : "callout-warning")" data-status="@item.Status">
+                    <strong>@T(item.Status == GoPayChecklistStatus.Problem ? "Plugins.Payments.GoPay.Checklist.Problem" : "Plugins.Payments.GoPay.Checklist.Warning")</strong>
+                    @item.Message
+                    @if (!string.IsNullOrEmpty(item.Url))
+                    {
+                        <a href="@Url.Content(item.Url)">@T("Plugins.Payments.GoPay.Checklist.FixHere")</a>
+                    }
+                </li>
+            }
+        </ul>
+    }
+    @if (ok.Any())
+    {
+        <details id="gopay-checklist-all">
+            <summary>@T("Plugins.Payments.GoPay.Checklist.ShowOk", ok.Count)</summary>
+            <ul>
+                @foreach (var item in ok)
+                {
+                    <li>
+                        @item.Message
+                        @if (!string.IsNullOrEmpty(item.Url))
+                        {
+                            <a href="@Url.Content(item.Url)">@T("Plugins.Payments.GoPay.Checklist.Open")</a>
+                        }
+                    </li>
+                }
+            </ul>
+        </details>
+    }
+    <p>
+        <a class="btn btn-default" id="gopay-checklist-again" href="@Url.RouteUrl(GoPayDefaults.Route.Configuration)">
+            <i class="fas fa-sync-alt"></i> @T("Plugins.Payments.GoPay.Checklist.CheckAgain")
+        </a>
+    </p>
+</div>

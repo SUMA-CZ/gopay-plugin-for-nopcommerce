@@ -5,6 +5,7 @@ using Nop.Core.Infrastructure;
 using Nop.Plugin.Payments.GoPay.Factories;
 using Nop.Plugin.Payments.GoPay.Services;
 using Nop.Plugin.Payments.GoPay.Services.Api;
+using Nop.Plugin.Payments.GoPay.Services.Checklist;
 using Nop.Web.Framework.Infrastructure.Extensions;
 
 namespace Nop.Plugin.Payments.GoPay.Infrastructure;
@@ -50,6 +51,20 @@ public class NopStartup : INopStartup
         services.AddScoped<GoPayRefundService>();
         services.AddScoped<GoPaySettingsProvider>();
         services.AddScoped<GoPaySynchronizer>();
+
+        //checklist: every known way to set the plugin or the shop up wrongly is an item
+        services.AddScoped<IGoPayChecklistItem, AdditionalFeeChecklistItem>();
+        services.AddScoped<IGoPayChecklistItem, AlertChannelsChecklistItem>();
+        services.AddScoped<IGoPayChecklistItem, AutoCancelChecklistItem>();
+        services.AddScoped<IGoPayChecklistItem, CredentialsChecklistItem>();
+        services.AddScoped<IGoPayChecklistItem, CurrencyChecklistItem>();
+        services.AddScoped<IGoPayChecklistItem, EventLogTaskChecklistItem>();
+        services.AddScoped<IGoPayChecklistItem, HttpsChecklistItem>();
+        services.AddScoped<IGoPayChecklistItem, PaymentMethodChecklistItem>();
+        services.AddScoped<IGoPayChecklistItem, RePostChecklistItem>();
+        services.AddScoped<IGoPayChecklistItem, RecentAlertsChecklistItem>();
+        services.AddScoped<IGoPayChecklistItem, SignalsChecklistItem>();
+        services.AddScoped<GoPayChecklistService>();
 
         //shop and admin
         services.AddScoped<GoPayAdminModelFactory>();

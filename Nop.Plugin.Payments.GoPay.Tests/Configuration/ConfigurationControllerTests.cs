@@ -414,17 +414,31 @@ public class ConfigurationControllerTests : ConfigurationTest
     [TestCase(403, "FORBIDDEN", "Credentials.Failed")]
     [TestCase(404, "NOT_FOUND", "Credentials.Failed")]
     [TestCase(400, "BAD_REQUEST", "Credentials.Failed")]
+    public async Task ReasonOfTheRejectionIsToldWithGoPaysOwnAnswer(int? statusCode, string error, string textName)
+    {
+        GoPayRejects(statusCode, error, "GoPay's message");
+        var goPayDetails = $"HTTP {statusCode}, {error}, GoPay's message";
+
+        await PostAsync(NewTestEnvironmentModel());
+
+        AccountStateService.Verify(service => service.SetCredentialsRejectedAsync(false, GO_ID, goPayDetails), Times.Once);
+        Notifications.Last().Type.Should().Be(ERROR);
+        Notifications.Last().Message.Should().Be(Text(textName, Text("Connection.Test"), goPayDetails));
+    }
+
     [TestCase(500, "INTERNAL_SERVER_ERROR", "Credentials.Failed")]
     [TestCase(null, null, "Credentials.Unreachable")]
-    public async Task ReasonOfTheRejectionIsToldWithGoPaysOwnAnswer(int? statusCode, string error, string textName)
+    public async Task NewCredentialsGoPayGaveNoVerdictOnAreNotMarkedAsRejected(int? statusCode, string error, string textName)
     {
         GoPayRejects(statusCode, error, "GoPay's message");
         var goPayDetails = statusCode is null ? "No answer from GoPay within 10 s" : $"HTTP {statusCode}, {error}, GoPay's message";
 
         await PostAsync(NewTestEnvironmentModel());
 
-        AccountStateService.Verify(service => service.SetCredentialsRejectedAsync(false, GO_ID, goPayDetails), Times.Once);
-        Notifications.Last().Type.Should().Be(ERROR);
+        //the event-log task leaves a rejected account alone; an account nobody could ask GoPay about must stay with it
+        AccountStateService.Verify(service => service.SetCredentialsNotCheckedAsync(false, GO_ID, goPayDetails), Times.Once);
+        AccountStateService.Verify(service => service.SetCredentialsRejectedAsync(It.IsAny<bool>(), It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+        Notifications.Last().Type.Should().Be(WARNING);
         Notifications.Last().Message.Should().Be(Text(textName, Text("Connection.Test"), goPayDetails));
     }
 
@@ -532,8 +546,10 @@ public class ConfigurationControllerTests : ConfigurationTest
 
         await PostAsync(NewTestEnvironmentModel("cs_new"));
 
-        AccountStateService.Verify(service => service.SetCredentialsRejectedAsync(false, GO_ID, "No answer from GoPay within 10 s"), Times.Once);
-        Notifications.Last().Type.Should().Be(ERROR);
+        //not accepted, and not rejected either: only a refusal of GoPay is a rejection
+        AccountStateService.Verify(service => service.SetCredentialsNotCheckedAsync(false, GO_ID, "No answer from GoPay within 10 s"), Times.Once);
+        AccountStateService.Verify(service => service.SetCredentialsRejectedAsync(It.IsAny<bool>(), It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+        Notifications.Last().Type.Should().Be(WARNING);
     }
 
     [Test]

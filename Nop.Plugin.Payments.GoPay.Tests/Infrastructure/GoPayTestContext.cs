@@ -64,6 +64,21 @@ public class GoPayTestContext : IServiceProvider
         if (_substitutes.TryGetValue(type, out var substitute))
             return _instances[type] = Create(substitute);
 
+        //every implementation of an interface of the plugin, as the container gives them to a constructor
+        if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(IEnumerable<>) &&
+            type.GetGenericArguments()[0] is { IsInterface: true } itemType && itemType.Assembly == typeof(GoPayDefaults).Assembly)
+        {
+            var implementations = itemType.Assembly.GetTypes()
+                .Where(implementation => !implementation.IsAbstract && itemType.IsAssignableFrom(implementation))
+                .OrderBy(implementation => implementation.Name)
+                .Select(Get)
+                .ToArray();
+            var items = Array.CreateInstance(itemType, implementations.Length);
+            implementations.CopyTo(items, 0);
+
+            return _instances[type] = items;
+        }
+
         if (type.Assembly != typeof(GoPayDefaults).Assembly)
             return _serviceProvider.GetRequiredService(type);
 

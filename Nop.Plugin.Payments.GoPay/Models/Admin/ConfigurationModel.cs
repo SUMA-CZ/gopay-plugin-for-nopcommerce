@@ -26,6 +26,11 @@ public record ConfigurationModel : BaseNopModel
 
     public int ActiveStoreScopeConfiguration { get; set; }
 
+    /// <summary>
+    /// Gets or sets the checklist; null when the page shows a configuration that was not saved
+    /// </summary>
+    public ChecklistModel Checklist { get; set; }
+
     [NopResourceDisplayName("Plugins.Payments.GoPay.Fields.UseProduction")]
     public bool UseProduction { get; set; }
     public bool UseProduction_OverrideForStore { get; set; }

@@ -601,6 +601,21 @@ public class EventServiceTests : EventsTest
     }
 
     [Test]
+    public async Task SuccessfulReadProvesCredentialsNobodyCouldAskGoPayAbout()
+    {
+        UseEventLogStub();
+        await SaveSettingsAsync(NewSettings());
+        await Get<GoPayAccountStateService>().SetCredentialsNotCheckedAsync(false, GO_ID, "GoPay did not answer");
+
+        await RunAsync();
+
+        var state = await GetAccountStateAsync();
+        state.CredentialsAccepted.Should().BeTrue("the event log of the GoID was read with them");
+        state.CredentialsCheckedOnUtc.Should().NotBeNull();
+        state.CredentialsError.Should().BeNull();
+    }
+
+    [Test]
     public async Task StoredEventsAreProcessedAlsoWhenOnlyTheEventLogIsRefused()
     {
         UseEventLogStub();

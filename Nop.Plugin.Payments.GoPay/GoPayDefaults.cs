@@ -92,6 +92,11 @@ public class GoPayDefaults
     public static string EventTypes => "payments.*,refunds.*";
 
     /// <summary>
+    /// Gets the type of nopCommerce's schedule task that cancels unpaid orders
+    /// </summary>
+    public static string AutoCancelTaskType => "Nop.Services.Orders.AutoCancelOrdersTask, Nop.Services";
+
+    /// <summary>
     /// Gets the longest order number GoPay takes (documentation release 5.2.0, Payment Create Request). The order number
     /// of a payment is cut to it before it is sent, and what was sent is stored and later compared with GoPay's answer
     /// </summary>
@@ -243,6 +248,22 @@ public class GoPayDefaults
     /// </summary>
     public static int ExchangeContentPruneBatchSize => 500;
 
+    /// <summary>
+    /// Gets the time after a check of the credentials with GoPay within which the checklist does not ask GoPay again
+    /// (the configuration page is shown right after its credentials were saved and checked)
+    /// </summary>
+    public static TimeSpan CredentialsCheckFreshness => TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// Gets the number of days the checklist looks back for alerts and refused webhooks
+    /// </summary>
+    public static int ChecklistAlertDays => 7;
+
+    /// <summary>
+    /// Gets the longest time GoPay waits for a bank transfer
+    /// </summary>
+    public static TimeSpan BankTransferWait => TimeSpan.FromDays(7);
+
     #endregion
 
     #region Claim keys
@@ -337,6 +358,103 @@ public class GoPayDefaults
         /// Gets the name of the route that starts paying an order again
         /// </summary>
         public static string PayAgain => "Plugin.Payments.GoPay.PayAgain";
+    }
+
+    /// <summary>
+    /// Represents the scopes of GoPay's access token
+    /// </summary>
+    public class Scope
+    {
+        /// <summary>
+        /// Reading payments and refunds
+        /// </summary>
+        public const string PAYMENT_READ = "payment:read";
+
+        /// <summary>
+        /// Creating, cancelling and refunding payments
+        /// </summary>
+        public const string PAYMENT_WRITE = "payment:write";
+
+        /// <summary>
+        /// Reading the event log
+        /// </summary>
+        public const string EVENT_READ = "event:read";
+
+        /// <summary>
+        /// Reading the keys webhooks are signed with
+        /// </summary>
+        public const string SHARED_READ = "shared:read";
+    }
+
+    /// <summary>
+    /// Represents the addresses of the admin pages the checklist sends the merchant to, relative to the application
+    /// </summary>
+    public class AdminPath
+    {
+        /// <summary>
+        /// Gets the configuration page of the plugin
+        /// </summary>
+        public static string Configuration => "~/Admin/GoPay/Configure";
+
+        /// <summary>
+        /// Gets the list of payment methods
+        /// </summary>
+        public static string PaymentMethods => "~/Admin/Payment/Methods";
+
+        /// <summary>
+        /// Gets the country restrictions of payment methods
+        /// </summary>
+        public static string PaymentRestrictions => "~/Admin/Payment/MethodRestrictions";
+
+        /// <summary>
+        /// Gets the list of plugins, where a plugin is limited to stores and customer roles
+        /// </summary>
+        public static string Plugins => "~/Admin/Plugin/List";
+
+        /// <summary>
+        /// Gets the catalog settings, where access control is switched on
+        /// </summary>
+        public static string CatalogSettings => "~/Admin/Setting/Catalog";
+
+        /// <summary>
+        /// Gets the order settings, where the auto-cancel of unpaid orders is set
+        /// </summary>
+        public static string OrderSettings => "~/Admin/Setting/Order";
+
+        /// <summary>
+        /// Gets the setting that lets customers pay an order again
+        /// </summary>
+        public static string RePostSetting => "~/Admin/Setting/AllSettings?settingName=AllowRePostingPayments";
+
+        /// <summary>
+        /// Gets the list of currencies
+        /// </summary>
+        public static string Currencies => "~/Admin/Currency/List";
+
+        /// <summary>
+        /// Gets the list of stores
+        /// </summary>
+        public static string Stores => "~/Admin/Store/List";
+
+        /// <summary>
+        /// Gets the list of schedule tasks
+        /// </summary>
+        public static string ScheduleTasks => "~/Admin/ScheduleTask/List";
+
+        /// <summary>
+        /// Gets the system log
+        /// </summary>
+        public static string Log => "~/Admin/Log/List";
+
+        /// <summary>
+        /// Gets the list of message templates
+        /// </summary>
+        public static string MessageTemplates => "~/Admin/MessageTemplate/List";
+
+        /// <summary>
+        /// Gets the list of SMS providers
+        /// </summary>
+        public static string SmsProviders => "~/Admin/Sms/Providers";
     }
 
     /// <summary>

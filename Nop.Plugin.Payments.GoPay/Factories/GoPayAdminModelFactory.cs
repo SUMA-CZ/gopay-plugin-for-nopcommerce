@@ -19,6 +19,7 @@ public class GoPayAdminModelFactory
 {
     #region Fields
 
+    private readonly GoPayChecklistService _checklistService;
     private readonly GoPayCurrencyService _currencyService;
     private readonly GoPayPaymentRecordService _paymentRecordService;
     private readonly GoPayRefundRecordService _refundRecordService;
@@ -33,7 +34,8 @@ public class GoPayAdminModelFactory
 
     #region Ctor
 
-    public GoPayAdminModelFactory(GoPayCurrencyService currencyService,
+    public GoPayAdminModelFactory(GoPayChecklistService checklistService,
+        GoPayCurrencyService currencyService,
         GoPayPaymentRecordService paymentRecordService,
         GoPayRefundRecordService refundRecordService,
         GoPaySettingsProvider settingsProvider,
@@ -43,6 +45,7 @@ public class GoPayAdminModelFactory
         ISettingService settingService,
         IStoreContext storeContext)
     {
+        _checklistService = checklistService;
         _currencyService = currencyService;
         _paymentRecordService = paymentRecordService;
         _refundRecordService = refundRecordService;
@@ -179,6 +182,9 @@ public class GoPayAdminModelFactory
         var storeScope = await _storeContext.GetActiveStoreScopeConfigurationAsync();
         var settings = await _settingsProvider.GetSettingsAsync(storeScope);
         var model = await PrepareConfigurationModelAsync(settings, settings, storeScope);
+
+        //the checklist is evaluated when the page opens; "Check again" opens the page again
+        model.Checklist = await PrepareChecklistModelAsync(storeScope, true);
         if (storeScope == 0)
             return model;
 
@@ -305,6 +311,25 @@ public class GoPayAdminModelFactory
     }
 
     /// <summary>
+    /// Prepare the model of the checklist for a store scope
+    /// </summary>
+    /// <param name="storeScope">Store scope selected in admin; 0 for all stores</param>
+    /// <param name="contactGoPay">Whether GoPay may be contacted now</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains the model
+    /// </returns>
+    public virtual async Task<ChecklistModel> PrepareChecklistModelAsync(int storeScope, bool contactGoPay)
+    {
+        return new ChecklistModel
+        {
+            Items = (await _checklistService.EvaluateAsync(storeScope, contactGoPay))
+                .Select(result => new ChecklistModel.ChecklistItemModel { Status = result.Status, Message = result.Message, Url = result.Url })
+                .ToList()
+        };
+    }
+
+    /// <summary>
     /// Prepare the model of the GoPay block of the admin order page: every GoPay payment made for the order with its
     /// identifier, date, amount, current state and refunds, and the data GoPay returned for it
     /// </summary>
@@ -327,7 +352,7 @@ public class GoPayAdminModelFactory
         var model = new OrderBlockModel
         {
             OrderId = orderId,
-            CanCheckStatus = await _permissionService.AuthorizeAsync(StandardPermission.Orders.ORDERS_CREATE_EDIT_DELETE)
+            CanCheckStatus = await _permissionService.AuthorizeAsync(StandardPermission.Configuration.MANAGE_PAYMENT_METHODS)
         };
 
         foreach (var payment in payments)

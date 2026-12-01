@@ -15,7 +15,8 @@ public record OrderBlockModel : BaseNopModel
     public int OrderId { get; set; }
 
     /// <summary>
-    /// Gets or sets a value indicating whether the current admin may use the button "Check status with GoPay now"
+    /// Gets or sets a value indicating whether the current admin may use the button "Check status with GoPay now":
+    /// as every admin function of the plugin it takes the permission to manage payment methods
     /// </summary>
     public bool CanCheckStatus { get; set; }
 

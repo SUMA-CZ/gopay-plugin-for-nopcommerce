@@ -121,6 +121,18 @@ public class GoPayController : BasePaymentController
             return;
         }
 
+        //only a refusal of GoPay is a rejection. New credentials GoPay could not be asked about are not known to work:
+        //the payment option is not offered with them, and they are checked again when this page is opened
+        if (noVerdict)
+        {
+            await _accountStateService.SetCredentialsNotCheckedAsync(isProduction, credentials.GoId, goPayDetails);
+            _notificationService.WarningNotification(string.Format(await _localizationService.GetResourceAsync(error is { NoAnswer: true }
+                ? "Plugins.Payments.GoPay.Configuration.Credentials.Unreachable"
+                : "Plugins.Payments.GoPay.Configuration.Credentials.Failed"), environment, goPayDetails));
+
+            return;
+        }
+
         await _accountStateService.SetCredentialsRejectedAsync(isProduction, credentials.GoId, goPayDetails);
 
         //the client tells when GoPay accepted the Client ID and the Client Secret and refused them for the GoID
@@ -215,7 +227,7 @@ public class GoPayController : BasePaymentController
     /// The task result contains the JSON result; the page shows the queued notifications when it is loaded again
     /// </returns>
     [HttpPost]
-    [CheckPermission(StandardPermission.Orders.ORDERS_CREATE_EDIT_DELETE)]
+    [CheckPermission(StandardPermission.Configuration.MANAGE_PAYMENT_METHODS)]
     public async Task<IActionResult> CheckStatus(int orderId)
     {
         var payments = (await _paymentRecordService.GetByOrderIdAsync(orderId))

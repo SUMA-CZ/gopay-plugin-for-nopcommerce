@@ -172,6 +172,24 @@ public class GoPayAccountStateService
     }
 
     /// <summary>
+    /// Record that it is not known whether GoPay accepts the credentials: they were changed and GoPay did not answer.
+    /// The payment option is not offered with them, and nothing treats them as rejected; the next successful call tells
+    /// </summary>
+    /// <param name="isProduction">Whether it is an account of the production environment; otherwise of the test environment</param>
+    /// <param name="goId">GoID</param>
+    /// <param name="error">Why GoPay could not be asked</param>
+    /// <returns>A task that represents the asynchronous operation</returns>
+    public virtual async Task SetCredentialsNotCheckedAsync(bool isProduction, string goId, string error)
+    {
+        await UpdateAsync(isProduction, goId, accountState =>
+        {
+            accountState.CredentialsAccepted = false;
+            accountState.CredentialsCheckedOnUtc = null;
+            accountState.CredentialsError = error;
+        });
+    }
+
+    /// <summary>
     /// Get a value indicating whether the credentials of an account were not accepted when they were last checked.
     /// No call to GoPay is made. Credentials that were never checked are neither accepted nor rejected
     /// </summary>
