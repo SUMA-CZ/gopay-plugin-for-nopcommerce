@@ -1,0 +1,45 @@
+@model PaymentResultModel
+
+@{
+    Layout = "_ColumnsOne";
+
+    //title
+    NopHtml.AddTitleParts(Model.Title);
+    //page class
+    NopHtml.AppendPageCssClassParts("html-checkout-page");
+    NopHtml.AppendPageCssClassParts("html-order-completed-page");
+}
+
+@*the markup of nopCommerce's "order completed" page (Views/Checkout/Completed.cshtml), so that every theme styles it the same way*@
+<div class="page checkout-page order-completed-page payment-result-page payment-result-@Model.Page.ToString().ToLowerInvariant()">
+    <div class="page-title">
+        <h1>@Model.Title</h1>
+    </div>
+    <div class="page-body checkout-data">
+        <div class="section order-completed">
+            <h2 class="title">
+                @Model.Text
+            </h2>
+            @if (Model.ShowOrder)
+            {
+                <div class="details">
+                    <div class="order-number">
+                        <strong>@T("Checkout.OrderNumber"): @Model.CustomOrderNumber</strong>
+                    </div>
+                    <div class="details-link">
+                        <a href="@Url.RouteUrl(NopRouteNames.Standard.ORDER_DETAILS, new { orderId = Model.OrderId })">@T("Checkout.PlacedOrderDetails")</a>
+                    </div>
+                </div>
+            }
+            <div class="buttons">
+                @if (Model.CanPayAgain)
+                {
+                    <form asp-route="@GoPayDefaults.Route.PayAgain" asp-route-orderId="@Model.OrderId" method="post" class="pay-again-form">
+                        <button type="submit" class="button-1 pay-again-button">@Model.PayAgainText</button>
+                    </form>
+                }
+                <button type="button" class="@(Model.CanPayAgain ? "button-2" : "button-1") order-completed-continue-button" onclick="setLocation('@Url.RouteUrl(NopRouteNames.General.HOMEPAGE)')">@T("Checkout.ThankYou.Continue")</button>
+            </div>
+        </div>
+    </div>
+</div>
