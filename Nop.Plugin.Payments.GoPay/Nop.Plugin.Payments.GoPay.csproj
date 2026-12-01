@@ -5,7 +5,7 @@
     <Copyright>Copyright © SUMA</Copyright>
     <Company>SUMA</Company>
     <Authors>SUMA</Authors>
-    <Version>0.7.0</Version>
+    <Version>0.9.0</Version>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <RepositoryType>Git</RepositoryType>
     <ImplicitUsings>enable</ImplicitUsings>

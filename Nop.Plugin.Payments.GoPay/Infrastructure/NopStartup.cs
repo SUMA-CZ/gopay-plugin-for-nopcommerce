@@ -25,6 +25,7 @@ public class NopStartup : INopStartup
         //GoPay client
         services.AddHttpClient<GoPayHttpClient>().WithProxy();
         services.AddSingleton<GoPayTokenCache>();
+        services.AddSingleton<GoPayWebhookKeyCache>();
         services.AddScoped<GoPayExchangeRecorder>();
         services.AddScoped<IGoPayExchangeRecorder>(provider => provider.GetRequiredService<GoPayExchangeRecorder>());
 
@@ -51,6 +52,7 @@ public class NopStartup : INopStartup
         services.AddScoped<GoPayRefundService>();
         services.AddScoped<GoPaySettingsProvider>();
         services.AddScoped<GoPaySynchronizer>();
+        services.AddScoped<GoPayWebhookService>();
 
         //checklist: every known way to set the plugin or the shop up wrongly is an item
         services.AddScoped<IGoPayChecklistItem, AdditionalFeeChecklistItem>();

@@ -25,6 +25,7 @@ public class GoPayNotificationController : Controller
     private readonly GoPayPaymentRecordService _paymentRecordService;
     private readonly GoPaySettingsProvider _settingsProvider;
     private readonly GoPaySynchronizer _synchronizer;
+    private readonly GoPayWebhookService _webhookService;
     private readonly ICustomerService _customerService;
     private readonly IGoPayExchangeRecorder _exchangeRecorder;
     private readonly ILogger _logger;
@@ -39,6 +40,7 @@ public class GoPayNotificationController : Controller
         GoPayPaymentRecordService paymentRecordService,
         GoPaySettingsProvider settingsProvider,
         GoPaySynchronizer synchronizer,
+        GoPayWebhookService webhookService,
         ICustomerService customerService,
         IGoPayExchangeRecorder exchangeRecorder,
         ILogger logger,
@@ -49,6 +51,7 @@ public class GoPayNotificationController : Controller
         _paymentRecordService = paymentRecordService;
         _settingsProvider = settingsProvider;
         _synchronizer = synchronizer;
+        _webhookService = webhookService;
         _customerService = customerService;
         _exchangeRecorder = exchangeRecorder;
         _logger = logger;
@@ -157,7 +160,8 @@ public class GoPayNotificationController : Controller
 
             //a refusal to act (a payment that does not match its order) will not change by another call, so only a check that was not made asks for one
             var result = await _synchronizer.SynchronizeAsync(payment.GoPayPaymentId, GoPayDefaults.SignalSource.NOTIFICATION);
-            if (result is null || result.Outcome == GoPaySyncOutcome.NotChecked)
+            //and a check that can never be made (GoPay does not know the payment, its credentials are gone) is not worth repeating
+            if (result is null || (result.Outcome == GoPaySyncOutcome.NotChecked && !result.IsPermanentFailure))
             {
                 statusCode = StatusCodes.Status503ServiceUnavailable;
                 error = await _localeService.GetMerchantTextAsync("Plugins.Payments.GoPay.Events.Notification.NotChecked", payment.StoreId);
@@ -183,6 +187,86 @@ public class GoPayNotificationController : Controller
         {
             if (payment is not null)
                 await RecordAsync(payment, createdOnUtc, statusCode, (int)stopwatch.ElapsedMilliseconds, error);
+        }
+        catch
+        {
+            //a failure to record must not change the answer
+        }
+
+        return StatusCode(statusCode);
+    }
+
+    /// <summary>
+    /// Receive a webhook of GoPay: a signed event. See <see cref="GoPayWebhookService.ReceiveAsync"/>
+    /// </summary>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains 200 once the event is stored, 401 for a signature that was not accepted,
+    /// 400 for a body that is not an event, 500 when the event could not be stored
+    /// </returns>
+    [HttpPost]
+    public async Task<IActionResult> Webhook()
+    {
+        var createdOnUtc = DateTime.UtcNow;
+        var stopwatch = Stopwatch.StartNew();
+        var statusCode = StatusCodes.Status500InternalServerError;
+        GoPayCredentials account = null;
+        string reason = null;
+        byte[] body = [];
+        try
+        {
+            await SetBackgroundTaskCustomerAsync();
+
+            //the exact bytes: the signature is made over them
+            using var buffer = new MemoryStream();
+            var chunk = new byte[8192];
+            int read;
+            while ((read = await Request.Body.ReadAsync(chunk)) > 0)
+            {
+                buffer.Write(chunk, 0, read);
+                if (buffer.Length > GoPayDefaults.WebhookBodyLimit)
+                    return BadRequest();
+            }
+
+            body = buffer.ToArray();
+            (statusCode, account, reason) = await _webhookService.ReceiveAsync(body, Request.Headers[GoPayDefaults.WebhookSignatureHeader].ToString());
+        }
+        catch (Exception exception)
+        {
+            reason = exception.Message;
+            try
+            {
+                await _logger.ErrorAsync($"{GoPayDefaults.LogPrefix}: A webhook could not be received. {exception.Message}", exception);
+            }
+            catch
+            {
+                //GoPay is still told to send it again
+            }
+        }
+
+        try
+        {
+            //a webhook nobody could check is not recorded: anybody can send one
+            if (account is not null)
+            {
+                var record = new GoPayExchangeRecord
+                {
+                    CreatedOnUtc = createdOnUtc,
+                    Direction = GoPayExchangeDirection.Webhook,
+                    IsProduction = account.IsProduction,
+                    GoId = account.GoId,
+                    Method = Request.Method,
+                    Path = $"{Request.PathBase}{Request.Path}",
+                    StatusCode = statusCode,
+                    DurationMilliseconds = (int)stopwatch.ElapsedMilliseconds,
+                    Error = reason,
+                    RecordContent = account.RecordContent
+                };
+                if (record.RecordContent)
+                    record.RequestContent = $"{Request.Method} {record.Path}\r\n\r\n{Encoding.UTF8.GetString(body)}";
+
+                await _exchangeRecorder.RecordAsync(record);
+            }
         }
         catch
         {

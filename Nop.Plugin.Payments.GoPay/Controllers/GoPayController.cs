@@ -28,6 +28,7 @@ public class GoPayController : BasePaymentController
 
     private readonly GoPayAccountStateService _accountStateService;
     private readonly GoPayAdminModelFactory _modelFactory;
+    private readonly GoPayEventService _eventService;
     private readonly GoPayHttpClient _goPayHttpClient;
     private readonly GoPayPaymentRecordService _paymentRecordService;
     private readonly GoPaySettingsProvider _settingsProvider;
@@ -43,6 +44,7 @@ public class GoPayController : BasePaymentController
 
     public GoPayController(GoPayAccountStateService accountStateService,
         GoPayAdminModelFactory modelFactory,
+        GoPayEventService eventService,
         GoPayHttpClient goPayHttpClient,
         GoPayPaymentRecordService paymentRecordService,
         GoPaySettingsProvider settingsProvider,
@@ -54,6 +56,7 @@ public class GoPayController : BasePaymentController
     {
         _accountStateService = accountStateService;
         _modelFactory = modelFactory;
+        _eventService = eventService;
         _goPayHttpClient = goPayHttpClient;
         _paymentRecordService = paymentRecordService;
         _settingsProvider = settingsProvider;
@@ -284,6 +287,60 @@ public class GoPayController : BasePaymentController
         }
 
         return RedirectToAction("QuickSetup", new { step = Math.Min(step + 1, GoPayDefaults.QuickSetupSteps) });
+    }
+
+    [CheckPermission(StandardPermission.Configuration.MANAGE_PAYMENT_METHODS)]
+    public async Task<IActionResult> TechnicalDetails()
+    {
+        return View("~/Plugins/Payments.GoPay/Views/Admin/TechnicalDetails.cshtml", await _modelFactory.PrepareTechnicalDetailsModelAsync());
+    }
+
+    /// <summary>
+    /// Check the saved credentials of both environments with GoPay now and tell the outcome, as saving the configuration does
+    /// </summary>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains a redirect to the page
+    /// </returns>
+    [HttpPost, ActionName("TechnicalDetails")]
+    [FormValueRequired("test-connection")]
+    [CheckPermission(StandardPermission.Configuration.MANAGE_PAYMENT_METHODS)]
+    public async Task<IActionResult> TestConnection()
+    {
+        var storeScope = await _storeContext.GetActiveStoreScopeConfigurationAsync();
+        var settings = await _settingsProvider.GetSettingsAsync(storeScope);
+        if (_settingsProvider.GetCredentials(settings, false) is null && _settingsProvider.GetCredentials(settings, true) is null)
+            _notificationService.WarningNotification(await _localizationService.GetResourceAsync("Plugins.Payments.GoPay.TechnicalDetails.NothingToTest"));
+
+        await CheckCredentialsAsync(settings, settings, false);
+        await CheckCredentialsAsync(settings, settings, true);
+
+        return RedirectToAction("TechnicalDetails");
+    }
+
+    /// <summary>
+    /// Read GoPay's event log now, as the schedule task does, and tell how it ended
+    /// </summary>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains a redirect to the page
+    /// </returns>
+    [HttpPost, ActionName("TechnicalDetails")]
+    [FormValueRequired("read-event-log")]
+    [CheckPermission(StandardPermission.Configuration.MANAGE_PAYMENT_METHODS)]
+    public async Task<IActionResult> ReadEventLog()
+    {
+        try
+        {
+            await _eventService.ReadEventLogAsync();
+            _notificationService.SuccessNotification(await _localizationService.GetResourceAsync("Plugins.Payments.GoPay.TechnicalDetails.EventLogRead"));
+        }
+        catch (Exception exception)
+        {
+            _notificationService.ErrorNotification(exception.Message);
+        }
+
+        return RedirectToAction("TechnicalDetails");
     }
 
     /// <summary>

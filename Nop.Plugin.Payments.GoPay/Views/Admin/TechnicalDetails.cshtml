@@ -1,0 +1,143 @@
+@model TechnicalDetailsModel
+
+@{
+    Layout = "_AdminLayout";
+    ViewBag.PageTitle = T("Plugins.Payments.GoPay.TechnicalDetails.Title").Text;
+    NopHtml.SetActiveMenuItemSystemName("Payment methods");
+}
+
+<form asp-controller="GoPay" asp-action="TechnicalDetails" method="post">
+    <div class="content-header clearfix">
+        <h1 class="float-left">
+            @T("Plugins.Payments.GoPay.TechnicalDetails.Title")
+            <small>
+                <i class="fas fa-arrow-circle-left"></i>
+                <a href="@Url.RouteUrl(GoPayDefaults.Route.Configuration)">@T("Plugins.Payments.GoPay.QuickSetup.BackToConfiguration")</a>
+            </small>
+        </h1>
+        <div class="float-right">
+            <button type="submit" name="test-connection" class="btn btn-primary">@T("Plugins.Payments.GoPay.TechnicalDetails.TestConnection")</button>
+            <button type="submit" name="read-event-log" class="btn btn-primary">@T("Plugins.Payments.GoPay.TechnicalDetails.ReadEventLog")</button>
+            <button type="button" id="gopay-copy-details" class="btn btn-default">@T("Plugins.Payments.GoPay.TechnicalDetails.Copy")</button>
+        </div>
+    </div>
+    <section class="content">
+        <div class="container-fluid">
+            @await Component.InvokeAsync(typeof(StoreScopeConfigurationViewComponent))
+            <div class="card card-default" id="gopay-technical-general">
+                <div class="card-body">
+                    <table class="table table-sm">
+                        <tr><th>@T("Plugins.Payments.GoPay.TechnicalDetails.PluginVersion")</th><td>@Model.PluginVersion</td></tr>
+                        <tr><th>@T("Plugins.Payments.GoPay.TechnicalDetails.DocumentationRelease")</th><td>@Model.DocumentationRelease</td></tr>
+                        <tr><th>@T("Plugins.Payments.GoPay.TechnicalDetails.NopVersion")</th><td>@Model.NopVersion</td></tr>
+                        <tr><th>@T("Plugins.Payments.GoPay.TechnicalDetails.EventLogTask")</th><td>@Model.EventLogTask</td></tr>
+                    </table>
+                </div>
+            </div>
+            @if (!Model.Environments.Any())
+            {
+                <div class="callout callout-info">@T("Plugins.Payments.GoPay.TechnicalDetails.NotConfigured")</div>
+            }
+            @foreach (var environment in Model.Environments)
+            {
+                <div class="card card-default" id="gopay-technical-@(environment.IsProduction ? "production" : "test")">
+                    <div class="card-header">
+                        @T(environment.IsProduction ? "Plugins.Payments.GoPay.Configuration.Connection.Production" : "Plugins.Payments.GoPay.Configuration.Connection.Test")
+                        @if (environment.IsActive)
+                        {
+                            <span class="badge badge-success">@T("Plugins.Payments.GoPay.TechnicalDetails.InUse")</span>
+                        }
+                    </div>
+                    <div class="card-body">
+                        <table class="table table-sm">
+                            <tr><th>@T("Plugins.Payments.GoPay.TechnicalDetails.ApiUrl")</th><td>@environment.ApiUrl</td></tr>
+                            <tr><th>GoID</th><td>@environment.GoId</td></tr>
+                            <tr><th>Client ID</th><td>@environment.ClientId</td></tr>
+                            <tr><th>Client Secret</th><td>@T(environment.ClientSecretStored ? "Plugins.Payments.GoPay.Fields.ClientSecret.Stored" : "Plugins.Payments.GoPay.Fields.ClientSecret.NotStored")</td></tr>
+                            @foreach (var (name, value) in environment.Values)
+                            {
+                                <tr><th>@name</th><td>@value</td></tr>
+                            }
+                        </table>
+                    </div>
+                </div>
+            }
+            <div class="card card-default" id="gopay-technical-addresses">
+                <div class="card-header">@T("Plugins.Payments.GoPay.TechnicalDetails.Addresses")</div>
+                <div class="card-body">
+                    <table class="table table-sm">
+                        <thead>
+                            <tr>
+                                <th>@T("Plugins.Payments.GoPay.TechnicalDetails.Store")</th>
+                                <th>@T("Plugins.Payments.GoPay.TechnicalDetails.ReturnUrl")</th>
+                                <th>@T("Plugins.Payments.GoPay.TechnicalDetails.NotificationUrl")</th>
+                                <th>@T("Plugins.Payments.GoPay.TechnicalDetails.WebhookUrl")</th>
+                            </tr>
+                        </thead>
+                        @foreach (var addresses in Model.Addresses)
+                        {
+                            <tr><td>@addresses.StoreName</td><td>@addresses.ReturnUrl</td><td>@addresses.NotificationUrl</td><td>@addresses.WebhookUrl</td></tr>
+                        }
+                    </table>
+                </div>
+            </div>
+            <div class="card card-default" id="gopay-technical-exchanges">
+                <div class="card-header">@T("Plugins.Payments.GoPay.TechnicalDetails.Exchanges", Model.Exchanges.Count)</div>
+                <div class="card-body">
+                    <p>@T("Plugins.Payments.GoPay.TechnicalDetails.Exchanges.Hint")</p>
+                    <table class="table table-sm table-bordered">
+                        <thead>
+                            <tr>
+                                <th>@T("Plugins.Payments.GoPay.TechnicalDetails.Exchange.Time")</th>
+                                <th>@T("Plugins.Payments.GoPay.TechnicalDetails.Exchange.Direction")</th>
+                                <th>@T("Plugins.Payments.GoPay.TechnicalDetails.Exchange.Environment")</th>
+                                <th>@T("Plugins.Payments.GoPay.TechnicalDetails.Exchange.Request")</th>
+                                <th>@T("Plugins.Payments.GoPay.TechnicalDetails.Exchange.Status")</th>
+                                <th>@T("Plugins.Payments.GoPay.TechnicalDetails.Exchange.Duration")</th>
+                                <th>@T("Plugins.Payments.GoPay.TechnicalDetails.Exchange.Error")</th>
+                            </tr>
+                        </thead>
+                        @foreach (var exchange in Model.Exchanges)
+                        {
+                            <tr>
+                                <td>@exchange.CreatedOnUtc</td>
+                                <td>@exchange.Direction</td>
+                                <td>@exchange.Environment</td>
+                                <td>@exchange.Request</td>
+                                <td>@exchange.StatusCode</td>
+                                <td>@exchange.DurationMilliseconds ms</td>
+                                <td>@exchange.Error</td>
+                            </tr>
+                            @if (!string.IsNullOrEmpty(exchange.RequestContent) || !string.IsNullOrEmpty(exchange.ResponseContent))
+                            {
+                                <tr>
+                                    <td colspan="7">
+                                        <details>
+                                            <summary>@T("Plugins.Payments.GoPay.TechnicalDetails.Exchange.Content")</summary>
+                                            <pre>@exchange.RequestContent</pre>
+                                            <pre>@exchange.ResponseContent</pre>
+                                        </details>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </table>
+                </div>
+            </div>
+            <textarea id="gopay-details-text" class="form-control" rows="6" readonly="readonly">@Model.Text</textarea>
+        </div>
+    </section>
+</form>
+<script asp-location="Footer">
+    $(function () {
+        $('#gopay-copy-details').on('click', function () {
+            var text = document.getElementById('gopay-details-text');
+            text.select();
+            if (navigator.clipboard) {
+                navigator.clipboard.writeText(text.value);
+            } else {
+                document.execCommand('copy');
+            }
+        });
+    });
+</script>

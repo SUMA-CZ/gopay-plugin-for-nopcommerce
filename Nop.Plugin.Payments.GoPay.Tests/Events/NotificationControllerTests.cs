@@ -174,10 +174,21 @@ public class NotificationControllerTests : EventsTest
     }
 
     [TestCase(GoPaySyncFailure.CredentialsMissing)]
+    [TestCase(GoPaySyncFailure.PaymentNotFound)]
+    public async Task CheckThatRepeatingCannotCureIsAnswered200(GoPaySyncFailure failure)
+    {
+        //GoPay does not know the payment, or its credentials are gone: another call would end the same way
+        await InsertPaymentAsync();
+        CannotBeChecked(PAYMENT_ID, failure);
+
+        (await NotifyAsync()).Should().Be(StatusCodes.Status200OK);
+
+        (await Exchanges.Table.SingleAsync()).StatusCode.Should().Be(StatusCodes.Status200OK);
+    }
+
     [TestCase(GoPaySyncFailure.CredentialsRejected)]
     [TestCase(GoPaySyncFailure.NoAnswer)]
     [TestCase(GoPaySyncFailure.GoPayError)]
-    [TestCase(GoPaySyncFailure.PaymentNotFound)]
     [TestCase(GoPaySyncFailure.EffectInProgress)]
     [TestCase(GoPaySyncFailure.Error)]
     public async Task CheckThatWasNotMadeIsAnswered503WhateverTheReason(GoPaySyncFailure failure)

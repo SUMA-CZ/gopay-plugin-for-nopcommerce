@@ -86,6 +86,16 @@ public record ConfigurationModel : BaseNopModel
     public IList<SelectListItem> AvailableLogos { get; set; }
 
     /// <summary>
+    /// Gets or sets the addresses webhooks are received at, one per store of the scope, for the request to GoPay
+    /// </summary>
+    public IList<string> WebhookUrls { get; set; } = new List<string>();
+
+    /// <summary>
+    /// Gets or sets the event types to ask GoPay for
+    /// </summary>
+    public IList<string> WebhookEventTypes { get; set; } = new List<string>();
+
+    /// <summary>
     /// Gets or sets a value indicating whether the "Advanced" part of the page is folded away
     /// </summary>
     public bool HideAdvancedBlock { get; set; }

@@ -27,11 +27,15 @@ public class RouteProvider : BaseRouteProvider, IRouteProvider
             pattern: "Admin/GoPay/QuickSetup",
             defaults: new { controller = "GoPay", action = "QuickSetup", area = AreaNames.ADMIN });
 
+        endpointRouteBuilder.MapControllerRoute(name: GoPayDefaults.Route.TechnicalDetails,
+            pattern: "Admin/GoPay/TechnicalDetails",
+            defaults: new { controller = "GoPay", action = "TechnicalDetails", area = AreaNames.ADMIN });
+
         endpointRouteBuilder.MapControllerRoute(name: GoPayDefaults.Route.CheckStatus,
             pattern: "Admin/GoPay/CheckStatus",
             defaults: new { controller = "GoPay", action = "CheckStatus", area = AreaNames.ADMIN });
 
-        //the two addresses given to GoPay carry no language: GoPay calls them as they are
+        //the addresses given to GoPay carry no language: GoPay calls them as they are
         endpointRouteBuilder.MapControllerRoute(name: GoPayDefaults.Route.Return,
             pattern: GoPayDefaults.ReturnPath,
             defaults: new { controller = "GoPayPublic", action = "Return" });
@@ -39,6 +43,10 @@ public class RouteProvider : BaseRouteProvider, IRouteProvider
         endpointRouteBuilder.MapControllerRoute(name: GoPayDefaults.Route.Notification,
             pattern: GoPayDefaults.NotificationPath,
             defaults: new { controller = "GoPayNotification", action = "Notification" });
+
+        endpointRouteBuilder.MapControllerRoute(name: GoPayDefaults.WebhookRouteName,
+            pattern: GoPayDefaults.WebhookPath,
+            defaults: new { controller = "GoPayNotification", action = "Webhook" });
 
         endpointRouteBuilder.MapControllerRoute(name: GoPayDefaults.Route.PaymentFailed,
             pattern: $"{lang}/gopay/payment-failed/{{orderId:min(0)}}",

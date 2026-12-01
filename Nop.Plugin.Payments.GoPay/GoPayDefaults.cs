@@ -136,6 +136,32 @@ public class GoPayDefaults
     public static string WebhookPath => "Plugins/GoPay/Webhook";
 
     /// <summary>
+    /// Gets the number of exchanges with GoPay the "Technical details" page shows
+    /// </summary>
+    public static int TechnicalDetailsExchanges => 50;
+
+    /// <summary>
+    /// Gets the name of the header a webhook carries its signature in
+    /// </summary>
+    public static string WebhookSignatureHeader => "X-GoPay-Signature";
+
+    /// <summary>
+    /// Gets the largest body of a webhook that is read, in bytes (an event carries identifiers only)
+    /// </summary>
+    public static int WebhookBodyLimit => 64 * 1024;
+
+    /// <summary>
+    /// Gets the shortest time between two requests for GoPay's signing keys of one account: a signature that names
+    /// a key the plugin does not hold makes it ask again, and nobody should be able to make it ask without end
+    /// </summary>
+    public static TimeSpan WebhookKeyRefetchInterval => TimeSpan.FromMinutes(1);
+
+    /// <summary>
+    /// Gets the name of the route webhooks are received at
+    /// </summary>
+    public static string WebhookRouteName => "Plugin.Payments.GoPay.Webhook";
+
+    /// <summary>
     /// Gets the number of steps of the quick setup
     /// </summary>
     public static int QuickSetupSteps => 6;
@@ -381,6 +407,11 @@ public class GoPayDefaults
         /// Gets the name of the route of the quick setup
         /// </summary>
         public static string QuickSetup => "Plugin.Payments.GoPay.QuickSetup";
+
+        /// <summary>
+        /// Gets the name of the route of the "Technical details" page
+        /// </summary>
+        public static string TechnicalDetails => "Plugin.Payments.GoPay.TechnicalDetails";
 
         /// <summary>
         /// Gets the name of the route of the button "Check status with GoPay now" of the admin order page

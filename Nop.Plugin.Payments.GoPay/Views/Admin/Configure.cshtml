@@ -300,6 +300,22 @@
                         <span asp-validation-for="DebugLog"></span>
                     </div>
                 </div>
+                <div class="form-group row">
+                    <div class="col-md-3"><label class="col-form-label">@T("Plugins.Payments.GoPay.QuickSetup.Step5.WebhookAddress")</label></div>
+                    <div class="col-md-9" id="gopay-webhook">
+                        @foreach (var url in Model.WebhookUrls)
+                        {
+                            <div><code>@url</code></div>
+                        }
+                        <div><code>@string.Join(", ", Model.WebhookEventTypes)</code></div>
+                        <p>@T("Plugins.Payments.GoPay.Configuration.Webhooks")</p>
+                    </div>
+                </div>
+                <div class="form-group row">
+                    <div class="col-md-9 offset-md-3">
+                        <a id="gopay-technical-details" href="@Url.RouteUrl(GoPayDefaults.Route.TechnicalDetails)">@T("Plugins.Payments.GoPay.Configuration.TechnicalDetails")</a>
+                    </div>
+                </div>
             </div>
         </nop-card>
         <div class="card card-default">

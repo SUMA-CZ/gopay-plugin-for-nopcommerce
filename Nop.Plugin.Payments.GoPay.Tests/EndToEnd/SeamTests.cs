@@ -187,8 +187,9 @@ public class SeamTests : EndToEndTest
         GoPay.Pay(payment.GoPayPaymentId);
         GoPay.Forget(payment.GoPayPaymentId);
 
-        //GoPay answers 404 for the payment: the notification asks for another call, the event stays for the next run
-        (await NotifyAsync(payment.GoPayPaymentId)).Should().Be(StatusCodes.Status503ServiceUnavailable);
+        //GoPay answers 404 for the payment: another notification would end the same way, so GoPay is not asked to repeat it;
+        //the event stays for the next run
+        (await NotifyAsync(payment.GoPayPaymentId)).Should().Be(StatusCodes.Status200OK);
         await RunEventLogTaskAsync();
         await RunEventLogTaskAsync();
 

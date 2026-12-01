@@ -829,6 +829,26 @@ public class GoPayHttpClient
     }
 
     /// <summary>
+    /// Get the public keys GoPay signs webhooks with
+    /// </summary>
+    /// <param name="credentials">Credentials</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains the keys
+    /// </returns>
+    public virtual async Task<IList<SigningKey>> GetWebhookKeysAsync(GoPayCredentials credentials)
+    {
+        EnsureComplete(credentials);
+
+        var response = await SendAuthorizedAsync(credentials, HttpMethod.Get, GetUri(credentials, "webhooks/public-keys"));
+        var keySet = Read<SigningKeySet>(response).Value;
+        if (keySet.Keys is null)
+            throw CreateUnreadableException(response, "it has no list of keys");
+
+        return keySet.Keys.Where(key => !string.IsNullOrWhiteSpace(key?.KeyId)).ToList();
+    }
+
+    /// <summary>
     /// Get the events of the GoID that occurred at or after the passed time. All pages are read (next_page_url is followed to the end);
     /// when any page fails the method throws and returns nothing
     /// </summary>

@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Nop.Core;
+using Nop.Data;
 using Nop.Plugin.Payments.GoPay.Domain;
 using Nop.Plugin.Payments.GoPay.Models.Admin;
 using Nop.Plugin.Payments.GoPay.Services;
@@ -9,6 +10,7 @@ using Nop.Services.Common;
 using Nop.Services.Configuration;
 using Nop.Services.Helpers;
 using Nop.Services.Orders;
+using Nop.Services.ScheduleTasks;
 using Nop.Services.Security;
 using Nop.Services.Stores;
 
@@ -21,15 +23,19 @@ public class GoPayAdminModelFactory
 {
     #region Fields
 
+    private readonly GoPayAccountStateService _accountStateService;
     private readonly GoPayChecklistService _checklistService;
     private readonly GoPayCurrencyService _currencyService;
     private readonly GoPayPaymentRecordService _paymentRecordService;
     private readonly GoPayRefundRecordService _refundRecordService;
     private readonly GoPaySettingsProvider _settingsProvider;
+    private readonly GoPayWebhookKeyCache _webhookKeyCache;
     private readonly IDateTimeHelper _dateTimeHelper;
     private readonly IGenericAttributeService _genericAttributeService;
     private readonly IOrderService _orderService;
     private readonly IPermissionService _permissionService;
+    private readonly IRepository<GoPayExchange> _exchangeRepository;
+    private readonly IScheduleTaskService _scheduleTaskService;
     private readonly ISettingService _settingService;
     private readonly IStoreContext _storeContext;
     private readonly IStoreService _storeService;
@@ -39,29 +45,37 @@ public class GoPayAdminModelFactory
 
     #region Ctor
 
-    public GoPayAdminModelFactory(GoPayChecklistService checklistService,
+    public GoPayAdminModelFactory(GoPayAccountStateService accountStateService,
+        GoPayChecklistService checklistService,
         GoPayCurrencyService currencyService,
         GoPayPaymentRecordService paymentRecordService,
         GoPayRefundRecordService refundRecordService,
         GoPaySettingsProvider settingsProvider,
+        GoPayWebhookKeyCache webhookKeyCache,
         IDateTimeHelper dateTimeHelper,
         IGenericAttributeService genericAttributeService,
         IOrderService orderService,
         IPermissionService permissionService,
+        IRepository<GoPayExchange> exchangeRepository,
+        IScheduleTaskService scheduleTaskService,
         ISettingService settingService,
         IStoreContext storeContext,
         IStoreService storeService,
         IWorkContext workContext)
     {
+        _accountStateService = accountStateService;
         _checklistService = checklistService;
         _currencyService = currencyService;
         _paymentRecordService = paymentRecordService;
         _refundRecordService = refundRecordService;
         _settingsProvider = settingsProvider;
+        _webhookKeyCache = webhookKeyCache;
         _dateTimeHelper = dateTimeHelper;
         _genericAttributeService = genericAttributeService;
         _orderService = orderService;
         _permissionService = permissionService;
+        _exchangeRepository = exchangeRepository;
+        _scheduleTaskService = scheduleTaskService;
         _settingService = settingService;
         _storeContext = storeContext;
         _storeService = storeService;
@@ -198,6 +212,23 @@ public class GoPayAdminModelFactory
         return !bool.TryParse(hidden, out var value) || value;
     }
 
+    /// <summary>
+    /// Get the addresses webhooks are received at, one per store of a scope
+    /// </summary>
+    /// <param name="storeScope">Store scope selected in admin; 0 for all stores</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains the addresses
+    /// </returns>
+    private async Task<IList<string>> GetWebhookUrlsAsync(int storeScope)
+    {
+        return (await _storeService.GetAllStoresAsync())
+            .Where(store => storeScope == 0 || store.Id == storeScope)
+            .Select(store => $"{store.Url?.TrimEnd('/')}/{GoPayDefaults.WebhookPath}")
+            .Distinct()
+            .ToList();
+    }
+
     #endregion
 
     #region Methods
@@ -231,6 +262,8 @@ public class GoPayAdminModelFactory
         model.HideAdvancedBlock = await IsAdvancedBlockHiddenAsync();
 
         model.IsConfigured = _settingsProvider.GetActiveCredentials(settings) is not null;
+        model.WebhookUrls = await GetWebhookUrlsAsync(storeScope);
+        model.WebhookEventTypes = GoPayDefaults.EventType.Checked.ToList();
 
         //the checklist is evaluated when the page opens; "Check again" opens the page again
         if (evaluateChecklist)
@@ -282,6 +315,8 @@ public class GoPayAdminModelFactory
         {
             HideAdvancedBlock = await IsAdvancedBlockHiddenAsync(),
             IsConfigured = _settingsProvider.GetActiveCredentials(storedSettings) is not null,
+            WebhookUrls = await GetWebhookUrlsAsync(storeScope),
+            WebhookEventTypes = GoPayDefaults.EventType.Checked.ToList(),
             UseProduction_OverrideForStore = model.UseProduction_OverrideForStore,
             TestGoId_OverrideForStore = model.TestGoId_OverrideForStore,
             TestClientId_OverrideForStore = model.TestClientId_OverrideForStore,
@@ -388,11 +423,7 @@ public class GoPayAdminModelFactory
         };
 
         var storeScope = await _storeContext.GetActiveStoreScopeConfigurationAsync();
-        model.WebhookUrls = (await _storeService.GetAllStoresAsync())
-            .Where(store => storeScope == 0 || store.Id == storeScope)
-            .Select(store => $"{store.Url?.TrimEnd('/')}/{GoPayDefaults.WebhookPath}")
-            .Distinct()
-            .ToList();
+        model.WebhookUrls = model.Configuration.WebhookUrls.Any() ? model.Configuration.WebhookUrls : await GetWebhookUrlsAsync(storeScope);
 
         //the result of the setup
         if (model.Step == GoPayDefaults.QuickSetupSteps)
@@ -468,6 +499,139 @@ public class GoPayAdminModelFactory
                 };
                 break;
         }
+
+        return model;
+    }
+
+    /// <summary>
+    /// Prepare the model of the "Technical details" page for the store scope selected in admin: versions, each configured
+    /// environment with what is known about its account, the addresses given to GoPay and the last exchanges with GoPay.
+    /// No secret is part of it: not a Client Secret, not an access token, not a payment secret
+    /// </summary>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains the model
+    /// </returns>
+    public virtual async Task<TechnicalDetailsModel> PrepareTechnicalDetailsModelAsync()
+    {
+        static string Time(DateTime? utc) => utc.HasValue ? $"{utc.Value:yyyy-MM-dd HH:mm:ss} UTC" : "-";
+
+        var storeScope = await _storeContext.GetActiveStoreScopeConfigurationAsync();
+        var settings = await _settingsProvider.GetSettingsAsync(storeScope);
+        var task = await _scheduleTaskService.GetTaskByTypeAsync(GoPayDefaults.EventLogTask.Type);
+        var model = new TechnicalDetailsModel
+        {
+            PluginVersion = GoPayDefaults.PluginVersion,
+            DocumentationRelease = GoPayDefaults.DocumentationRelease,
+            NopVersion = NopVersion.FULL_VERSION,
+            EventLogTask = task is null
+                ? "missing"
+                : $"{task.Name}: {(task.Enabled ? "on" : "off")}, every {task.Seconds} s, last start {Time(task.LastStartUtc)}, last end {Time(task.LastEndUtc)}, last success {Time(task.LastSuccessUtc)}"
+        };
+
+        foreach (var isProduction in new[] { false, true })
+        {
+            var credentials = _settingsProvider.GetCredentials(settings, isProduction);
+            if (credentials is null)
+                continue;
+
+            var state = await _accountStateService.GetAsync(isProduction, credentials.GoId);
+            model.Environments.Add(new TechnicalDetailsModel.EnvironmentModel
+            {
+                IsProduction = isProduction,
+                IsActive = settings.UseProduction == isProduction,
+                ApiUrl = credentials.ServiceUrl,
+                GoId = credentials.GoId,
+                ClientId = credentials.ClientId,
+                ClientSecretStored = !string.IsNullOrEmpty(credentials.ClientSecret),
+                Values = new List<(string, string)>
+                {
+                    ("Credentials accepted", state is null ? "not checked" : state.CredentialsAccepted ? "yes" : state.CredentialsCheckedOnUtc is null ? "not checked" : "no"),
+                    ("Credentials checked", Time(state?.CredentialsCheckedOnUtc)),
+                    ("Credentials error", state?.CredentialsError ?? "-"),
+                    ("Permissions granted", string.IsNullOrWhiteSpace(state?.GrantedScopes) ? "-" : state.GrantedScopes),
+                    ("Access obtained", Time(state?.TokenObtainedOnUtc)),
+                    ("Access runs out", Time(state?.TokenExpiresOnUtc)),
+                    ("Event log read", Time(state?.EventLogReadOnUtc)),
+                    ("Event log read successfully", Time(state?.EventLogSucceededOnUtc)),
+                    ("Event log error", state?.EventLogError ?? "-"),
+                    ("Last event read (cursor)", Time(state?.EventLogCursorUtc)),
+                    ("Events processed", (state?.EventsProcessed ?? 0).ToString()),
+                    ("Last notification", Time(state?.LastNotificationOnUtc)),
+                    ("Last webhook", Time(state?.LastWebhookOnUtc)),
+                    ("Webhook signing keys known", _webhookKeyCache.Get(credentials.AccountKey) is { FetchedOnUtc: not null } held
+                        ? $"{(held.Keys.Any() ? string.Join(", ", held.Keys.Select(key => key.KeyId)) : "none")} (fetched {Time(held.FetchedOnUtc)})"
+                        : "not fetched yet"),
+                    ("Last refused webhook", state?.LastRefusedWebhookOnUtc is null ? "-" : $"{Time(state.LastRefusedWebhookOnUtc)}: {state.LastRefusedWebhookReason}")
+                }
+            });
+        }
+
+        foreach (var store in (await _storeService.GetAllStoresAsync()).Where(store => storeScope == 0 || store.Id == storeScope))
+        {
+            var storeUrl = $"{store.Url?.TrimEnd('/')}/";
+            model.Addresses.Add(new TechnicalDetailsModel.AddressesModel
+            {
+                StoreName = store.Name,
+                ReturnUrl = $"{storeUrl}{GoPayDefaults.ReturnPath}",
+                NotificationUrl = $"{storeUrl}{GoPayDefaults.NotificationPath}",
+                WebhookUrl = $"{storeUrl}{GoPayDefaults.WebhookPath}"
+            });
+        }
+
+        //what was recorded was redacted when it was recorded
+        model.Exchanges = (await _exchangeRepository.Table.OrderByDescending(exchange => exchange.Id).Take(GoPayDefaults.TechnicalDetailsExchanges).ToListAsync())
+            .Select(exchange => new TechnicalDetailsModel.ExchangeModel
+            {
+                CreatedOnUtc = Time(exchange.CreatedOnUtc),
+                Direction = exchange.Direction.ToString(),
+                Environment = $"{(exchange.IsProduction ? "production" : "test")} {exchange.GoId}".Trim(),
+                Request = $"{exchange.Method} {exchange.Path}".Trim(),
+                StatusCode = exchange.StatusCode,
+                DurationMilliseconds = exchange.DurationMilliseconds,
+                Error = GoPayRedactor.RemoveSecrets(exchange.Error),
+                RequestContent = GoPayRedactor.RemoveSecrets(exchange.RequestContent),
+                ResponseContent = GoPayRedactor.RemoveSecrets(exchange.ResponseContent)
+            })
+            .ToList();
+
+        //the same as plain text, for a bug report
+        var text = new System.Text.StringBuilder();
+        text.AppendLine($"GoPay plugin {model.PluginVersion}, GoPay documentation {model.DocumentationRelease}, nopCommerce {model.NopVersion}");
+        text.AppendLine($"Event log task: {model.EventLogTask}");
+        foreach (var environment in model.Environments)
+        {
+            text.AppendLine();
+            text.AppendLine($"{(environment.IsProduction ? "Production" : "Test")} environment{(environment.IsActive ? " (in use)" : string.Empty)}");
+            text.AppendLine($"API address: {environment.ApiUrl}");
+            text.AppendLine($"GoID: {environment.GoId}");
+            text.AppendLine($"Client ID: {environment.ClientId}");
+            text.AppendLine($"Client Secret stored: {(environment.ClientSecretStored ? "yes" : "no")}");
+            foreach (var (name, value) in environment.Values)
+                text.AppendLine($"{name}: {value}");
+        }
+
+        foreach (var addresses in model.Addresses)
+        {
+            text.AppendLine();
+            text.AppendLine($"Store: {addresses.StoreName}");
+            text.AppendLine($"Return address: {addresses.ReturnUrl}");
+            text.AppendLine($"Notification address: {addresses.NotificationUrl}");
+            text.AppendLine($"Webhook address: {addresses.WebhookUrl}");
+        }
+
+        text.AppendLine();
+        text.AppendLine($"Last {model.Exchanges.Count} exchanges with GoPay (newest first)");
+        foreach (var exchange in model.Exchanges)
+        {
+            text.AppendLine($"{exchange.CreatedOnUtc} | {exchange.Direction} | {exchange.Environment} | {exchange.Request} | {exchange.StatusCode?.ToString() ?? "-"} | {exchange.DurationMilliseconds} ms | {exchange.Error ?? "-"}");
+            if (!string.IsNullOrEmpty(exchange.RequestContent))
+                text.AppendLine(exchange.RequestContent);
+            if (!string.IsNullOrEmpty(exchange.ResponseContent))
+                text.AppendLine(exchange.ResponseContent);
+        }
+
+        model.Text = text.ToString();
 
         return model;
     }
