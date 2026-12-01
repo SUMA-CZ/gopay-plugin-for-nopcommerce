@@ -88,6 +88,22 @@ public record ConfigurationModel : BaseNopModel
     public bool FallbackCurrencyCode_OverrideForStore { get; set; }
     public IList<SelectListItem> AvailableFallbackCurrencies { get; set; }
 
+    [NopResourceDisplayName("Plugins.Payments.GoPay.Fields.AlertEmailEnabled")]
+    public bool AlertEmailEnabled { get; set; }
+    public bool AlertEmailEnabled_OverrideForStore { get; set; }
+
+    [NopResourceDisplayName("Plugins.Payments.GoPay.Fields.AlertEmailAddress")]
+    public string AlertEmailAddress { get; set; }
+    public bool AlertEmailAddress_OverrideForStore { get; set; }
+
+    [NopResourceDisplayName("Plugins.Payments.GoPay.Fields.AlertSmsEnabled")]
+    public bool AlertSmsEnabled { get; set; }
+    public bool AlertSmsEnabled_OverrideForStore { get; set; }
+
+    [NopResourceDisplayName("Plugins.Payments.GoPay.Fields.AlertSmsPhoneNumber")]
+    public string AlertSmsPhoneNumber { get; set; }
+    public bool AlertSmsPhoneNumber_OverrideForStore { get; set; }
+
     [NopResourceDisplayName("Plugins.Payments.GoPay.Fields.AdditionalFee")]
     public decimal AdditionalFee { get; set; }
     public bool AdditionalFee_OverrideForStore { get; set; }

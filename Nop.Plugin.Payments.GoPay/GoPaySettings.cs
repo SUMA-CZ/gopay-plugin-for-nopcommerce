@@ -71,6 +71,26 @@ public class GoPaySettings : ISettings
     public bool AdditionalFeePercentage { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether alerts are sent by e-mail
+    /// </summary>
+    public bool AlertEmailEnabled { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets the address the alert e-mails go to; when empty, the address of the store's default e-mail account
+    /// </summary>
+    public string AlertEmailAddress { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether alerts are sent by SMS, through the SMS provider active in the shop
+    /// </summary>
+    public bool AlertSmsEnabled { get; set; }
+
+    /// <summary>
+    /// Gets or sets the phone number the alert SMS go to
+    /// </summary>
+    public string AlertSmsPhoneNumber { get; set; }
+
+    /// <summary>
     /// Gets or sets a value indicating whether the content of the requests to GoPay, of its answers
     /// and of the received notifications is recorded
     /// </summary>

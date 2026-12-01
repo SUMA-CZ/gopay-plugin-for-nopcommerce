@@ -22,6 +22,7 @@ public class GoPayPaymentMethod : BasePlugin, IPaymentMethod, IWidgetPlugin
 {
     #region Fields
 
+    private readonly GoPayAlertMessageService _alertMessageService;
     private readonly GoPayCheckoutService _checkoutService;
     private readonly GoPayLocaleService _localeService;
     private readonly GoPayPayAgainService _payAgainService;
@@ -39,7 +40,8 @@ public class GoPayPaymentMethod : BasePlugin, IPaymentMethod, IWidgetPlugin
 
     #region Ctor
 
-    public GoPayPaymentMethod(GoPayCheckoutService checkoutService,
+    public GoPayPaymentMethod(GoPayAlertMessageService alertMessageService,
+        GoPayCheckoutService checkoutService,
         GoPayLocaleService localeService,
         GoPayPayAgainService payAgainService,
         GoPayPaymentService paymentService,
@@ -52,6 +54,7 @@ public class GoPayPaymentMethod : BasePlugin, IPaymentMethod, IWidgetPlugin
         PaymentSettings paymentSettings,
         WidgetSettings widgetSettings)
     {
+        _alertMessageService = alertMessageService;
         _checkoutService = checkoutService;
         _localeService = localeService;
         _payAgainService = payAgainService;
@@ -339,6 +342,9 @@ public class GoPayPaymentMethod : BasePlugin, IPaymentMethod, IWidgetPlugin
         //texts
         await _localeService.InstallAsync();
 
+        //message template of the alert e-mails
+        await _alertMessageService.InstallTemplateAsync();
+
         //schedule task
         if (await _scheduleTaskService.GetTaskByTypeAsync(GoPayDefaults.EventLogTask.Type) is null)
         {
@@ -382,6 +388,9 @@ public class GoPayPaymentMethod : BasePlugin, IPaymentMethod, IWidgetPlugin
         //texts
         await _localeService.UninstallAsync();
 
+        //message template of the alert e-mails
+        await _alertMessageService.UninstallTemplateAsync();
+
         //schedule task
         var task = await _scheduleTaskService.GetTaskByTypeAsync(GoPayDefaults.EventLogTask.Type);
         if (task is not null)
@@ -400,6 +409,9 @@ public class GoPayPaymentMethod : BasePlugin, IPaymentMethod, IWidgetPlugin
     {
         //texts added by the new version; the existing ones stay as they are, with the merchant's edits
         await _localeService.AddMissingAsync();
+
+        //the message template of the alert e-mails came with version 0.3.0; an existing one stays as the merchant has it
+        await _alertMessageService.InstallTemplateAsync();
 
         await base.UpdateAsync(currentVersion, targetVersion);
     }

@@ -13,6 +13,13 @@ public class GoPayAlertContext
     public string Message { get; set; }
 
     /// <summary>
+    /// Gets or sets what tells this cause from others of the same alert code: the account, the currency, the refund.
+    /// When null, an alert about an order or a payment is told apart by the payment or the order; an alert whose cause is
+    /// a state of the shop or of the account (see <see cref="GoPayDefaults.AlertCode.CauseCodes"/>) by the store alone
+    /// </summary>
+    public string Key { get; set; }
+
+    /// <summary>
     /// Gets or sets the identifier of the store; when null the store of the order is used
     /// </summary>
     public int? StoreId { get; set; }

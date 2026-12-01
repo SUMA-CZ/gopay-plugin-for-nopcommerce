@@ -77,6 +77,10 @@ public class GoPayAdminModelFactory
                 .Select(code => new SelectListItem(code, code))
                 .Prepend(new SelectListItem(string.Empty, string.Empty))
                 .ToList(),
+            AlertEmailEnabled = settings.AlertEmailEnabled,
+            AlertEmailAddress = settings.AlertEmailAddress,
+            AlertSmsEnabled = settings.AlertSmsEnabled,
+            AlertSmsPhoneNumber = settings.AlertSmsPhoneNumber,
             AdditionalFee = settings.AdditionalFee,
             AdditionalFeePercentage = settings.AdditionalFeePercentage,
             DebugLog = settings.DebugLog
@@ -145,6 +149,10 @@ public class GoPayAdminModelFactory
         model.AcceptedCurrencyCodes_OverrideForStore = await _settingService.SettingExistsAsync(settings, x => x.AcceptedCurrencyCodes, storeScope);
         model.UnacceptedCurrencyBehaviorId_OverrideForStore = await _settingService.SettingExistsAsync(settings, x => x.UnacceptedCurrencyBehavior, storeScope);
         model.FallbackCurrencyCode_OverrideForStore = await _settingService.SettingExistsAsync(settings, x => x.FallbackCurrencyCode, storeScope);
+        model.AlertEmailEnabled_OverrideForStore = await _settingService.SettingExistsAsync(settings, x => x.AlertEmailEnabled, storeScope);
+        model.AlertEmailAddress_OverrideForStore = await _settingService.SettingExistsAsync(settings, x => x.AlertEmailAddress, storeScope);
+        model.AlertSmsEnabled_OverrideForStore = await _settingService.SettingExistsAsync(settings, x => x.AlertSmsEnabled, storeScope);
+        model.AlertSmsPhoneNumber_OverrideForStore = await _settingService.SettingExistsAsync(settings, x => x.AlertSmsPhoneNumber, storeScope);
         model.AdditionalFee_OverrideForStore = await _settingService.SettingExistsAsync(settings, x => x.AdditionalFee, storeScope);
         model.AdditionalFeePercentage_OverrideForStore = await _settingService.SettingExistsAsync(settings, x => x.AdditionalFeePercentage, storeScope);
         model.DebugLog_OverrideForStore = await _settingService.SettingExistsAsync(settings, x => x.DebugLog, storeScope);
@@ -182,6 +190,10 @@ public class GoPayAdminModelFactory
             AcceptedCurrencyCodes_OverrideForStore = model.AcceptedCurrencyCodes_OverrideForStore,
             UnacceptedCurrencyBehaviorId_OverrideForStore = model.UnacceptedCurrencyBehaviorId_OverrideForStore,
             FallbackCurrencyCode_OverrideForStore = model.FallbackCurrencyCode_OverrideForStore,
+            AlertEmailEnabled_OverrideForStore = model.AlertEmailEnabled_OverrideForStore,
+            AlertEmailAddress_OverrideForStore = model.AlertEmailAddress_OverrideForStore,
+            AlertSmsEnabled_OverrideForStore = model.AlertSmsEnabled_OverrideForStore,
+            AlertSmsPhoneNumber_OverrideForStore = model.AlertSmsPhoneNumber_OverrideForStore,
             AdditionalFee_OverrideForStore = model.AdditionalFee_OverrideForStore,
             AdditionalFeePercentage_OverrideForStore = model.AdditionalFeePercentage_OverrideForStore,
             DebugLog_OverrideForStore = model.DebugLog_OverrideForStore
@@ -234,6 +246,11 @@ public class GoPayAdminModelFactory
         settings.FallbackCurrencyCode = IsPosted(model.FallbackCurrencyCode_OverrideForStore)
             ? model.FallbackCurrencyCode?.Trim().ToUpperInvariant()
             : sharedSettings.FallbackCurrencyCode;
+
+        settings.AlertEmailEnabled = IsPosted(model.AlertEmailEnabled_OverrideForStore) ? model.AlertEmailEnabled : sharedSettings.AlertEmailEnabled;
+        settings.AlertEmailAddress = IsPosted(model.AlertEmailAddress_OverrideForStore) ? model.AlertEmailAddress?.Trim() : sharedSettings.AlertEmailAddress;
+        settings.AlertSmsEnabled = IsPosted(model.AlertSmsEnabled_OverrideForStore) ? model.AlertSmsEnabled : sharedSettings.AlertSmsEnabled;
+        settings.AlertSmsPhoneNumber = IsPosted(model.AlertSmsPhoneNumber_OverrideForStore) ? model.AlertSmsPhoneNumber?.Trim() : sharedSettings.AlertSmsPhoneNumber;
 
         settings.AdditionalFee = IsPosted(model.AdditionalFee_OverrideForStore) ? model.AdditionalFee : sharedSettings.AdditionalFee;
         settings.AdditionalFeePercentage = IsPosted(model.AdditionalFeePercentage_OverrideForStore)

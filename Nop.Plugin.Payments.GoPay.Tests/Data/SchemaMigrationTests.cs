@@ -96,6 +96,54 @@ public class SchemaMigrationTests : GoPayTest
         (await GetUniqueIndexSqlAsync(nameof(GoPayClaim))).Should().ContainSingle(sql => sql.Contains(nameof(GoPayClaim.ClaimKey)));
         (await GetUniqueIndexSqlAsync(nameof(GoPayEvent))).Should().ContainSingle(sql => sql.Contains(nameof(GoPayEvent.EventId)));
         (await GetUniqueIndexSqlAsync(nameof(GoPayAccountState))).Should().ContainSingle(sql => sql.Contains(nameof(GoPayAccountState.AccountKey)));
+        (await GetUniqueIndexSqlAsync(nameof(GoPayRefund))).Should().ContainSingle(sql => sql.Contains(nameof(GoPayRefund.GoPayRefundId)));
+        (await GetUniqueIndexSqlAsync(nameof(GoPayAlert))).Should().ContainSingle(sql => sql.Contains(nameof(GoPayAlert.AlertKey)));
+    }
+
+    [Test]
+    public async Task TablesAddedAfterTheFirstVersionExistAndStoreRows()
+    {
+        await GetService<IRepository<GoPayRefund>>().InsertAsync(new GoPayRefund
+        {
+            GoPayRefundId = "3050000001",
+            PaymentRecordId = 1,
+            GoPayPaymentId = "300000001",
+            OrderId = 1,
+            AmountInMinorUnits = 2500,
+            CurrencyCode = "CZK",
+            OrderAmount = 12.3456M,
+            State = GoPayDefaults.RefundState.REQUESTED,
+            Origin = GoPayRefundOrigin.GoPayAccount,
+            CreatedOnUtc = DateTime.UtcNow
+        });
+        await GetService<IRepository<GoPayAlert>>().InsertAsync(new GoPayAlert
+        {
+            AlertKey = "second-payment:1:300000001",
+            AlertCode = GoPayDefaults.AlertCode.SECOND_PAYMENT,
+            Message = new string('m', 5000),
+            LastOccurredOnUtc = DateTime.UtcNow
+        });
+
+        var refund = await GetService<IRepository<GoPayRefund>>().Table.SingleAsync();
+        refund.OrderAmount.Should().Be(12.3456M);
+        refund.Origin.Should().Be(GoPayRefundOrigin.GoPayAccount);
+        refund.BookedOnUtc.Should().BeNull();
+        (await GetService<IRepository<GoPayAlert>>().Table.SingleAsync()).Message.Should().HaveLength(5000);
+    }
+
+    [Test]
+    public void EveryTableOfAnUpdateIsAlsoCreatedByTheInstallation()
+    {
+        //on a reinstall nopCommerce does not run Update migrations, so the installation migration has to create every table
+        var migrationsFolder = Path.Combine(PluginSource.Directory, "Data");
+        var installation = File.ReadAllText(Path.Combine(migrationsFolder, "SchemaMigration.cs"));
+        var created = Directory.GetFiles(migrationsFolder, "*Migration.cs")
+            .SelectMany(file => System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(file), @"CreateTableIfNotExists<(\w+)>").Select(match => match.Groups[1].Value))
+            .Distinct()
+            .ToList();
+
+        created.Should().HaveCountGreaterThan(5);
+        created.Should().OnlyContain(table => installation.Contains($"CreateTableIfNotExists<{table}>"));
     }
 
     [Test]

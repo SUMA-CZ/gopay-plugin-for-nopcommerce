@@ -1,4 +1,5 @@
 using FluentValidation;
+using Nop.Core;
 using Nop.Plugin.Payments.GoPay.Domain;
 using Nop.Plugin.Payments.GoPay.Factories;
 using Nop.Plugin.Payments.GoPay.Models.Admin;
@@ -50,6 +51,18 @@ public class ConfigurationValidator : BaseNopValidator<ConfigurationModel>
 
                 if (string.IsNullOrEmpty(clientSecret))
                     context.AddFailure(clientSecretName, await localizationService.GetResourceAsync("Plugins.Payments.GoPay.Fields.ClientSecret.Required"));
+            }
+
+            if (!string.IsNullOrEmpty(settings.AlertEmailAddress) && !CommonHelper.IsValidEmail(settings.AlertEmailAddress))
+            {
+                context.AddFailure(nameof(ConfigurationModel.AlertEmailAddress),
+                    await localizationService.GetResourceAsync("Plugins.Payments.GoPay.Fields.AlertEmailAddress.Invalid"));
+            }
+
+            if (settings.AlertSmsEnabled && string.IsNullOrEmpty(settings.AlertSmsPhoneNumber))
+            {
+                context.AddFailure(nameof(ConfigurationModel.AlertSmsPhoneNumber),
+                    await localizationService.GetResourceAsync("Plugins.Payments.GoPay.Fields.AlertSmsPhoneNumber.Required"));
             }
 
             if (settings.UnacceptedCurrencyBehavior != UnacceptedCurrencyBehavior.ChargeFallbackCurrency)

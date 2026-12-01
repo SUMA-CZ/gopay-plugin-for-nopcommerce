@@ -356,7 +356,8 @@ public class GoPayPaymentService
 
     /// <summary>
     /// Record that the payment of an order could not be created: one note on the order with the plain sentence followed by
-    /// GoPay's own values, one alert for the merchant. The order is not changed otherwise. This method never throws
+    /// GoPay's own values, and the alert service is told (it alerts the merchant once per cause, and about payments that
+    /// cannot be created only when that repeats). The order is not changed otherwise. This method never throws
     /// </summary>
     /// <param name="order">Order</param>
     /// <param name="alertCode">Alert code; null when the merchant was alerted about the cause before: the system log then gets an ordinary entry</param>
@@ -398,6 +399,8 @@ public class GoPayPaymentService
         {
             await _alertService.RaiseAsync(alertCode, new GoPayAlertContext
             {
+                //a refused currency is one cause per currency, whatever number of customers meet it
+                Key = alertCode == GoPayDefaults.AlertCode.CURRENCY_REFUSED ? arguments?.FirstOrDefault()?.ToString() : null,
                 Message = sentence,
                 Order = order,
                 GoPayPaymentId = goPayPaymentId,

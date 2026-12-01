@@ -51,6 +51,9 @@ public abstract class PaymentTest : GoPayTest
         urlHelper.Setup(helper => helper.RouteUrl(GoPayDefaults.Route.PaymentFailed, It.IsAny<object>(), null, null, null))
             .Returns((string _, object values, string _, string _, string _) => GetFailedPageUrl((int)values.GetType().GetProperty("orderId").GetValue(values)));
         Context.Use(urlHelper.Object);
+
+        //the merchant is alerted about the first occurrence; the thresholds have tests of their own (AlertThresholdTests)
+        Context.Substitute<GoPayAlertService, ImmediateAlertService>();
     }
 
     [TearDown]

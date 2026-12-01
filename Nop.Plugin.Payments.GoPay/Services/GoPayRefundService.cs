@@ -454,6 +454,7 @@ public class GoPayRefundService
         var (written, _) = await _noteService.WriteOnceAsync(GoPayDefaults.GetRefundFailedClaimKey(refund.GoPayRefundId), payment, sentence, goPayValues,
             async _ => await _alertService.RaiseAsync(GoPayDefaults.AlertCode.REFUND_FAILED, new GoPayAlertContext
             {
+                Key = refund.GoPayRefundId,
                 Message = sentence,
                 StoreId = payment.StoreId,
                 Order = await GetOrderAsync(payment.OrderId),

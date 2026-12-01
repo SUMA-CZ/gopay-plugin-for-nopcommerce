@@ -56,6 +56,36 @@ public class ConfigurationValidatorTests : ConfigurationTest
         result.IsValid.Should().BeTrue();
     }
 
+    #region Alerts
+
+    [TestCase("alerts@example.com")]
+    [TestCase(null)]
+    [TestCase("")]
+    public async Task AlertEmailAddressIsAnAddressOrEmpty(string address)
+    {
+        (await ValidateAsync(new ConfigurationModel { AlertEmailEnabled = true, AlertEmailAddress = address })).IsValid.Should().BeTrue();
+    }
+
+    [Test]
+    public async Task AlertEmailAddressThatIsNotAnAddressIsRefused()
+    {
+        var result = await ValidateAsync(new ConfigurationModel { AlertEmailAddress = "alerts at example" });
+
+        ShouldFail(result, (nameof(ConfigurationModel.AlertEmailAddress), Text("AlertEmailAddress.Invalid")));
+    }
+
+    [Test]
+    public async Task SmsAlertsNeedAPhoneNumber()
+    {
+        ShouldFail(await ValidateAsync(new ConfigurationModel { AlertSmsEnabled = true }),
+            (nameof(ConfigurationModel.AlertSmsPhoneNumber), Text("AlertSmsPhoneNumber.Required")));
+
+        (await ValidateAsync(new ConfigurationModel { AlertSmsEnabled = true, AlertSmsPhoneNumber = "+420123456789" })).IsValid.Should().BeTrue();
+        (await ValidateAsync(new ConfigurationModel { AlertSmsEnabled = false })).IsValid.Should().BeTrue();
+    }
+
+    #endregion
+
     #region Additional fee
 
     [TestCase(0)]

@@ -29,12 +29,14 @@ public class NopStartup : INopStartup
 
         //storage
         services.AddScoped<GoPayAccountStateService>();
+        services.AddScoped<GoPayAlertRecordService>();
         services.AddScoped<GoPayClaimService>();
         services.AddScoped<GoPayEventRecordService>();
         services.AddScoped<GoPayPaymentRecordService>();
         services.AddScoped<GoPayRefundRecordService>();
 
         //order sync
+        services.AddScoped<GoPayAlertMessageService>();
         services.AddScoped<GoPayAlertService>();
         services.AddScoped<GoPayCheckoutService>();
         services.AddScoped<GoPayCurrencyService>();

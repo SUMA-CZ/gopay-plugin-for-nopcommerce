@@ -165,7 +165,7 @@ public class AlertServiceTests : PaymentTest
 
         await Get<GoPayAlertService>().RaiseAsync(GoPayDefaults.AlertCode.REFUND_FAILED, new GoPayAlertContext { Message = SENTENCE, StoreId = 7 });
 
-        (await GetLogAsync()).Should().ContainSingle().Which.ShortMessage.Should().Be($"GoPay alert [refund-failed]: {SENTENCE} Store: ID 7 Order: - GoPay payment: - GoPay: -");
+        (await GetAlertsAsync()).Should().ContainSingle().Which.ShortMessage.Should().Be($"GoPay alert [refund-failed]: {SENTENCE} Store: ID 7 Order: - GoPay payment: - GoPay: -");
     }
 
     [Test]

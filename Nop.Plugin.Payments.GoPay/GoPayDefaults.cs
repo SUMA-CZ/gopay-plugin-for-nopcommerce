@@ -56,6 +56,17 @@ public class GoPayDefaults
     /// </summary>
     public static string LogPrefix => SystemName;
 
+    /// <summary>
+    /// Gets the name of the message template the alert e-mails are made from
+    /// </summary>
+    public static string AlertMessageTemplateName => "GoPay.Alert";
+
+    /// <summary>
+    /// Gets the tokens of the alert message template
+    /// </summary>
+    public static (string Code, string Message, string Store, string Order, string PaymentId, string Details) AlertToken =>
+        ("GoPay.AlertCode", "GoPay.AlertMessage", "GoPay.AlertStore", "GoPay.AlertOrder", "GoPay.AlertPaymentId", "GoPay.AlertDetails");
+
     #endregion
 
     #region GoPay
@@ -371,6 +382,12 @@ public class GoPayDefaults
         public const string EVENT_LOG_UNREADABLE = "event-log-unreadable";
 
         /// <summary>
+        /// Gets the codes whose cause is a state of the shop or of the GoPay account, not one order or payment:
+        /// such an alert is not raised again for every customer who meets the same cause
+        /// </summary>
+        public static IReadOnlyList<string> CauseCodes => [CREDENTIALS_REJECTED, PAYMENT_CREATE_FAILING, CURRENCY_REFUSED, EVENT_LOG_UNREADABLE];
+
+        /// <summary>
         /// Gets the codes logged as a warning; every other code is logged as an error
         /// </summary>
         public static IReadOnlyList<string> WarningCodes => [EVENT_LOG_UNREADABLE];
@@ -546,6 +563,16 @@ public class GoPayDefaults
         /// Gets the length of a GoPay event type
         /// </summary>
         public static int EventType => 100;
+
+        /// <summary>
+        /// Gets the length of the key of the cause of an alert
+        /// </summary>
+        public static int AlertKey => 200;
+
+        /// <summary>
+        /// Gets the length of an alert code
+        /// </summary>
+        public static int AlertCode => 50;
 
         /// <summary>
         /// Gets the length of an HTTP method

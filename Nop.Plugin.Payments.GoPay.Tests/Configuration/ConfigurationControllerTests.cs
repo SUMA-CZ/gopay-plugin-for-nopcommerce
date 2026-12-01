@@ -135,6 +135,10 @@ public class ConfigurationControllerTests : ConfigurationTest
             AcceptedCurrencyCodes = ["EUR", "CZK", "XXX"],
             UnacceptedCurrencyBehaviorId = (int)UnacceptedCurrencyBehavior.ChargeFallbackCurrency,
             FallbackCurrencyCode = "EUR",
+            AlertEmailEnabled = true,
+            AlertEmailAddress = " alerts@example.com ",
+            AlertSmsEnabled = true,
+            AlertSmsPhoneNumber = " +420123456789 ",
             AdditionalFee = 2.5M,
             AdditionalFeePercentage = true,
             DebugLog = true
@@ -154,9 +158,31 @@ public class ConfigurationControllerTests : ConfigurationTest
         settings.AcceptedCurrencyCodes.Should().Equal(new[] { "CZK", "EUR" }, "only GoPay's currencies are kept, in GoPay's order");
         settings.UnacceptedCurrencyBehavior.Should().Be(UnacceptedCurrencyBehavior.ChargeFallbackCurrency);
         settings.FallbackCurrencyCode.Should().Be("EUR");
+        settings.AlertEmailEnabled.Should().BeTrue();
+        settings.AlertEmailAddress.Should().Be("alerts@example.com");
+        settings.AlertSmsEnabled.Should().BeTrue();
+        settings.AlertSmsPhoneNumber.Should().Be("+420123456789");
         settings.AdditionalFee.Should().Be(2.5M);
         settings.AdditionalFeePercentage.Should().BeTrue();
         settings.DebugLog.Should().BeTrue();
+    }
+
+    [Test]
+    public async Task AlertSettingsAreShownAsStoredAndEmailAlertsAreOnUntilSwitchedOff()
+    {
+        //nothing saved yet: e-mail alerts are on by default, SMS alerts are off
+        var fresh = (ConfigurationModel)(await GetAsync()).Model;
+        fresh.AlertEmailEnabled.Should().BeTrue();
+        fresh.AlertEmailAddress.Should().BeNullOrEmpty();
+        fresh.AlertSmsEnabled.Should().BeFalse();
+
+        await PostAsync(new ConfigurationModel { AlertEmailEnabled = false, AlertEmailAddress = "alerts@example.com", AlertSmsEnabled = true, AlertSmsPhoneNumber = "+420123456789" });
+
+        var model = (ConfigurationModel)(await GetAsync()).Model;
+        model.AlertEmailEnabled.Should().BeFalse();
+        model.AlertEmailAddress.Should().Be("alerts@example.com");
+        model.AlertSmsEnabled.Should().BeTrue();
+        model.AlertSmsPhoneNumber.Should().Be("+420123456789");
     }
 
     [Test]

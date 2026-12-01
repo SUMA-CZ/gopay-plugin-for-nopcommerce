@@ -106,6 +106,30 @@ public class InstallationTests : GoPayTest
     }
 
     [Test]
+    public async Task MessageTemplateOfTheAlertsComesWithInstallAndUpdateAndGoesWithUninstall()
+    {
+        var messageTemplateService = GetService<Nop.Services.Messages.IMessageTemplateService>();
+
+        await NewPlugin().InstallAsync();
+        var template = (await messageTemplateService.GetMessageTemplatesByNameAsync(GoPayDefaults.AlertMessageTemplateName)).Should().ContainSingle().Subject;
+        template.IsActive.Should().BeTrue();
+        (await GetService<ILocalizationService>().GetLocalizedAsync(template, entity => entity.Subject, _czech.Id)).Should().Contain("Upozornění GoPay");
+
+        //a shop that has an older version gets the template with the update; an edited one stays
+        await messageTemplateService.DeleteMessageTemplateAsync(template);
+        await NewPlugin().UpdateAsync("0.2.0", "0.3.0");
+        template = (await messageTemplateService.GetMessageTemplatesByNameAsync(GoPayDefaults.AlertMessageTemplateName)).Should().ContainSingle().Subject;
+        template.Subject = "My own subject";
+        await messageTemplateService.UpdateMessageTemplateAsync(template);
+        await NewPlugin().UpdateAsync("0.3.0", "0.4.0");
+        (await messageTemplateService.GetMessageTemplatesByNameAsync(GoPayDefaults.AlertMessageTemplateName)).Should().ContainSingle()
+            .Which.Subject.Should().Be("My own subject");
+
+        await NewPlugin().UninstallAsync();
+        (await messageTemplateService.GetMessageTemplatesByNameAsync(GoPayDefaults.AlertMessageTemplateName)).Should().BeEmpty();
+    }
+
+    [Test]
     public async Task InstallNamesThePaymentOptionInEnglishAndInCzech()
     {
         await NewPlugin().InstallAsync();

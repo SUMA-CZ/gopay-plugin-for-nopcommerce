@@ -15,6 +15,7 @@ public class GoPayTestContext
 {
     private readonly IServiceProvider _serviceProvider;
     private readonly Dictionary<Type, object> _instances = new();
+    private readonly Dictionary<Type, Type> _substitutes = new();
 
     public GoPayTestContext(IServiceProvider serviceProvider)
     {
@@ -49,6 +50,9 @@ public class GoPayTestContext
         if (type == typeof(IGoPayExchangeRecorder))
             return _instances[type] = Get(typeof(GoPayExchangeRecorder));
 
+        if (_substitutes.TryGetValue(type, out var substitute))
+            return _instances[type] = Create(substitute);
+
         if (type.Assembly != typeof(GoPayDefaults).Assembly)
             return _serviceProvider.GetRequiredService(type);
 
@@ -64,6 +68,16 @@ public class GoPayTestContext
     public GoPayTestContext Use<T>(T instance)
     {
         _instances[typeof(T)] = instance;
+
+        return this;
+    }
+
+    /// <summary>
+    /// Use a subclass wherever a class of the plugin is asked for. It is built on first use, from what the context has by then
+    /// </summary>
+    public GoPayTestContext Substitute<T, TSubstitute>() where TSubstitute : T
+    {
+        _substitutes[typeof(T)] = typeof(TSubstitute);
 
         return this;
     }

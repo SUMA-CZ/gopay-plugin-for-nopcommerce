@@ -220,11 +220,16 @@ public class GoPayEventService
             state.EventLogSucceededOnUtc = utcNow;
             state.EventLogError = null;
         });
+
+        //the log can be read: a later failure counts from its own start
+        await _alertService.ResolveAsync(GoPayDefaults.AlertCode.EVENT_LOG_UNREADABLE, key: credentials.AccountKey);
     }
 
     /// <summary>
     /// Keep on the account state that its event log could not be read or its events could not be processed.
-    /// Credentials that GoPay rejected are marked as not accepted; the merchant is alerted when that is news
+    /// Credentials that GoPay rejected are marked as not accepted; the merchant is alerted when that is news.
+    /// Any other failure is reported to the alert service, which alerts once the log has been unreadable for
+    /// <see cref="GoPayDefaults.EventLogUnreadableAfter"/>
     /// </summary>
     /// <param name="credentials">Credentials of the account</param>
     /// <param name="message">What failed, with GoPay's own answer</param>
@@ -239,7 +244,17 @@ public class GoPayEventService
         });
 
         if (exception is not GoPayApiException { CredentialsRejected: true } apiException)
+        {
+            //the alert service raises it once the failures have lasted long enough, and not again while they go on
+            await _alertService.RaiseAsync(GoPayDefaults.AlertCode.EVENT_LOG_UNREADABLE, new GoPayAlertContext
+            {
+                Key = credentials.AccountKey,
+                Message = await _localeService.GetMerchantTextAsync("Plugins.Payments.GoPay.Events.Unreadable", 0, await GetAccountNameAsync(credentials)),
+                GoPayDetails = (exception as GoPayApiException)?.GoPayDetails ?? exception.Message
+            });
+
             return;
+        }
 
         //an account with rejected credentials is not read again until the configuration page is saved, so this is once per rejection
         if (!await _accountStateService.SetCredentialsRejectedAsync(credentials.IsProduction, credentials.GoId, apiException.GoPayDetails))
@@ -247,6 +262,7 @@ public class GoPayEventService
 
         await _alertService.RaiseAsync(GoPayDefaults.AlertCode.CREDENTIALS_REJECTED, new GoPayAlertContext
         {
+            Key = credentials.AccountKey,
             Message = await _localeService.GetMerchantTextAsync("Plugins.Payments.GoPay.Events.CredentialsRejected", 0, await GetAccountNameAsync(credentials)),
             GoPayDetails = apiException.GoPayDetails
         });

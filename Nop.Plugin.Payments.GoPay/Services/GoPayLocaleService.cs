@@ -137,6 +137,25 @@ public class GoPayLocaleService
     }
 
     /// <summary>
+    /// Get the language the merchant of a store is written to: the default language of the store,
+    /// otherwise the first language of the store
+    /// </summary>
+    /// <param name="storeId">Store identifier</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains the language identifier; 0 when the shop has no language
+    /// </returns>
+    public virtual async Task<int> GetMerchantLanguageIdAsync(int storeId)
+    {
+        var languageId = (await _storeService.GetStoreByIdAsync(storeId))?.DefaultLanguageId ?? 0;
+        var languages = await _languageService.GetAllLanguagesAsync(storeId: storeId);
+        if (languages.All(language => language.Id != languageId))
+            languageId = languages.FirstOrDefault()?.Id ?? 0;
+
+        return languageId;
+    }
+
+    /// <summary>
     /// Get a text meant for the merchant (an order note, an alert, a system log entry). Such a text is written
     /// in the default language of the store it concerns, never in the language of the customer whose request triggered it
     /// </summary>
@@ -149,11 +168,7 @@ public class GoPayLocaleService
     /// </returns>
     public virtual async Task<string> GetMerchantTextAsync(string resourceName, int storeId, params object[] arguments)
     {
-        var languageId = (await _storeService.GetStoreByIdAsync(storeId))?.DefaultLanguageId ?? 0;
-        var languages = await _languageService.GetAllLanguagesAsync(storeId: storeId);
-        if (languages.All(language => language.Id != languageId))
-            languageId = languages.FirstOrDefault()?.Id ?? 0;
-
+        var languageId = await GetMerchantLanguageIdAsync(storeId);
         var text = await _localizationService.GetResourceAsync(resourceName, languageId, false, resourceName);
 
         return arguments is { Length: > 0 } ? string.Format(text, arguments) : text;

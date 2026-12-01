@@ -30,6 +30,7 @@ public class EventServiceTests : EventsTest
     private static readonly TimeSpan _precision = TimeSpan.FromMilliseconds(1);
 
     private List<(string Code, GoPayAlertContext Context)> _alerts;
+    private List<GoPayAlertContext> _unreadable;
     private Dictionary<string, List<EventDetails>> _events;
     private Dictionary<string, Exception> _readFailures;
     private List<string> _warnings;
@@ -40,6 +41,7 @@ public class EventServiceTests : EventsTest
     public void SetUp()
     {
         _alerts = new List<(string, GoPayAlertContext)>();
+        _unreadable = new List<GoPayAlertContext>();
         _events = new Dictionary<string, List<EventDetails>>();
         _readFailures = new Dictionary<string, Exception>();
         _warnings = new List<string>();
@@ -67,7 +69,11 @@ public class EventServiceTests : EventsTest
             .Setup(service => service.RaiseAsync(It.IsAny<string>(), It.IsAny<GoPayAlertContext>()))
             .Returns((string code, GoPayAlertContext context) =>
             {
-                _alerts.Add((code, context));
+                //every failed read is reported; the alert service decides when it has lasted long enough to alert
+                if (code == GoPayDefaults.AlertCode.EVENT_LOG_UNREADABLE)
+                    _unreadable.Add(context);
+                else
+                    _alerts.Add((code, context));
 
                 return Task.CompletedTask;
             });
@@ -564,6 +570,34 @@ public class EventServiceTests : EventsTest
         (await GetEventAsync("01A")).ProcessedOnUtc.Should().BeNull();
         (await GetAccountStateAsync()).CredentialsAccepted.Should().BeTrue();
         _alerts.Should().BeEmpty();
+    }
+
+    [Test]
+    public async Task EveryFailedReadIsReportedToTheAlertServiceAndASuccessfulOneEndsTheCause()
+    {
+        UseEventLogStub();
+        await SaveSettingsAsync(NewSettings());
+        var resolved = new List<(string Code, string Key)>();
+        Moq.Mock.Get(Get<GoPayAlertService>())
+            .Setup(service => service.ResolveAsync(It.IsAny<string>(), It.IsAny<int?>(), It.IsAny<string>()))
+            .Callback((string code, int? _, string key) => resolved.Add((code, key)))
+            .Returns(Task.CompletedTask);
+        _readFailures[AccountKey()] = new GoPayApiException("GoPay answered HTTP 500", 500, "INTERNAL_SERVER_ERROR", "Something failed");
+
+        await ((Func<Task>)RunAsync).Should().ThrowAsync<NopException>();
+        await ((Func<Task>)RunAsync).Should().ThrowAsync<NopException>();
+
+        _unreadable.Should().HaveCount(2);
+        _unreadable.Should().OnlyContain(context => context.Key == AccountKey() && context.GoPayDetails.Contains("HTTP 500"));
+        _unreadable[0].Message.Should().Contain("Plugins.Payments.GoPay.Events.Unreadable");
+        resolved.Should().BeEmpty();
+        _alerts.Should().BeEmpty();
+
+        _readFailures.Clear();
+        await RunAsync();
+
+        resolved.Should().Equal((GoPayDefaults.AlertCode.EVENT_LOG_UNREADABLE, AccountKey()));
+        _unreadable.Should().HaveCount(2);
     }
 
     [Test]

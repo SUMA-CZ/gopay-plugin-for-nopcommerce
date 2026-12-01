@@ -173,6 +173,7 @@ public abstract class GoPayTest : BaseNopTest
         await GetService<IRepository<GoPayAccountState>>().TruncateAsync();
         await GetService<IRepository<GoPayExchange>>().TruncateAsync();
         await GetService<IRepository<GoPayRefund>>().TruncateAsync();
+        await GetService<IRepository<GoPayAlert>>().TruncateAsync();
 
         await GetService<ISettingService>().DeleteSettingAsync<GoPaySettings>();
     }

@@ -177,6 +177,10 @@ public class GoPayController : BasePaymentController
         await _settingService.SaveSettingOverridablePerStoreAsync(settings, x => x.AcceptedCurrencyCodes, model.AcceptedCurrencyCodes_OverrideForStore, storeScope, false);
         await _settingService.SaveSettingOverridablePerStoreAsync(settings, x => x.UnacceptedCurrencyBehavior, model.UnacceptedCurrencyBehaviorId_OverrideForStore, storeScope, false);
         await _settingService.SaveSettingOverridablePerStoreAsync(settings, x => x.FallbackCurrencyCode, model.FallbackCurrencyCode_OverrideForStore, storeScope, false);
+        await _settingService.SaveSettingOverridablePerStoreAsync(settings, x => x.AlertEmailEnabled, model.AlertEmailEnabled_OverrideForStore, storeScope, false);
+        await _settingService.SaveSettingOverridablePerStoreAsync(settings, x => x.AlertEmailAddress, model.AlertEmailAddress_OverrideForStore, storeScope, false);
+        await _settingService.SaveSettingOverridablePerStoreAsync(settings, x => x.AlertSmsEnabled, model.AlertSmsEnabled_OverrideForStore, storeScope, false);
+        await _settingService.SaveSettingOverridablePerStoreAsync(settings, x => x.AlertSmsPhoneNumber, model.AlertSmsPhoneNumber_OverrideForStore, storeScope, false);
         await _settingService.SaveSettingOverridablePerStoreAsync(settings, x => x.AdditionalFee, model.AdditionalFee_OverrideForStore, storeScope, false);
         await _settingService.SaveSettingOverridablePerStoreAsync(settings, x => x.AdditionalFeePercentage, model.AdditionalFeePercentage_OverrideForStore, storeScope, false);
         await _settingService.SaveSettingOverridablePerStoreAsync(settings, x => x.DebugLog, model.DebugLog_OverrideForStore, storeScope, false);
