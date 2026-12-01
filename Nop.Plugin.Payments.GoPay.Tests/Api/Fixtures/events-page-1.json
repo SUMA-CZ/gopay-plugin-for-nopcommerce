@@ -1,0 +1,23 @@
+{
+  "items": [
+    {
+      "id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      "type": "payments.paid",
+      "occurred_at": "2026-07-08T12:04:39.123Z",
+      "data": {
+        "payment_id": "300000001",
+        "charge_id": "9123456789"
+      }
+    },
+    {
+      "id": "01ARZ3NDEKTSV4RRFFQ69G5FAU",
+      "type": "refunds.succeeded",
+      "occurred_at": "2026-07-08T12:03:10Z",
+      "data": {
+        "payment_id": "300000002",
+        "refund_id": "700000001"
+      }
+    }
+  ],
+  "next_page_url": "https://gate.gopay.com/gp-gw/api/4.0/eshops/8123456789/events?type=payments.*,refunds.*&occurred_after=2026-07-08T12%3A00%3A00.000Z&max_items=100&prev_item=01ARZ3NDEKTSV4RRFFQ69G5FAU"
+}

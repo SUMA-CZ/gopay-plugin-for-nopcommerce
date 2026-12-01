@@ -1,0 +1,22 @@
+{
+  "items": [
+    {
+      "id": "01ARZ3NDEKTSV4RRFFQ69G5FAT",
+      "type": "payments.disputed",
+      "occurred_at": "2026-07-08T12:02:00.5Z",
+      "data": {
+        "payment_id": "300000003",
+        "dispute_id": "900000001"
+      },
+      "origin": "acquirer"
+    },
+    {
+      "id": "01ARZ3NDEKTSV4RRFFQ69G5FAS",
+      "type": "payments.canceled",
+      "occurred_at": "2026-07-08T12:01:00Z",
+      "data": {
+        "payment_id": "300000004"
+      }
+    }
+  ]
+}

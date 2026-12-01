@@ -9,12 +9,13 @@ public class GoPayApiException : Exception
     #region Ctor
 
     public GoPayApiException(string message, int? statusCode = null, string error = null, string goPayMessage = null, string detail = null,
-        Exception innerException = null) : base(message, innerException)
+        Exception innerException = null, string path = null) : base(message, innerException)
     {
         StatusCode = statusCode;
         Error = error;
         GoPayMessage = goPayMessage;
         Detail = detail;
+        Path = path;
     }
 
     #endregion
@@ -40,6 +41,11 @@ public class GoPayApiException : Exception
     /// Gets the error detail GoPay sent
     /// </summary>
     public string Detail { get; }
+
+    /// <summary>
+    /// Gets the request path GoPay named in its error answer
+    /// </summary>
+    public string Path { get; }
 
     /// <summary>
     /// Gets a value indicating whether GoPay did not answer at all (unreachable or too slow)

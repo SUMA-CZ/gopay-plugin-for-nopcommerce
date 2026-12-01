@@ -1,0 +1,8 @@
+{
+  "code": 409,
+  "error": "CONFLICT",
+  "message": "Operation not allowed in the current state",
+  "detail": "the payment cannot be created now",
+  "path": "/eshops/8123456789/payments",
+  "timestamp": "2026-05-29T10:30:00Z"
+}

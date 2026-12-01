@@ -1,0 +1,8 @@
+{
+  "code": 400,
+  "error": "BAD_REQUEST",
+  "message": "Invalid request parameter",
+  "detail": "amount must be a positive integer",
+  "path": "/eshops/8123456789/payments",
+  "timestamp": "2026-05-29T10:30:00Z"
+}

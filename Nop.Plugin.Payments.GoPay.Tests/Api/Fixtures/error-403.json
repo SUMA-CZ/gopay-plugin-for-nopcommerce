@@ -1,0 +1,8 @@
+{
+  "code": 403,
+  "error": "FORBIDDEN",
+  "message": "Operation not allowed",
+  "detail": "return_url must be HTTPS",
+  "path": "/eshops/8123456789/payments",
+  "timestamp": "2026-05-29T10:30:00Z"
+}

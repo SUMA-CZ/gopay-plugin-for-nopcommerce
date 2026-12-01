@@ -1,0 +1,35 @@
+{
+  "id": "300000001",
+  "order_number": "2025010199",
+  "state": "PAID",
+  "amount": 100,
+  "currency": "CZK",
+  "customer": {
+    "email": "john.doe@example.com",
+    "first_name": "John",
+    "last_name": "Doe",
+    "phone_number": "+420123456789",
+    "city": "Testington",
+    "street": "Example st. 10",
+    "postal_code": "10000",
+    "country_code": "CZE",
+    "customer_id": "customer420"
+  },
+  "gw_url": "https://gate.gopay.com/gw/123456789",
+  "charge": {
+    "id": "9123456789",
+    "state": "SUCCEEDED",
+    "payment_instrument": {
+      "payment_instrument": "PAYMENT_CARD",
+      "details": {
+        "input_type": "CARD_TOKEN",
+        "masked_pan": "406821******1234",
+        "expiration_month": "01",
+        "expiration_year": "30",
+        "scheme": "VISA",
+        "fingerprint": "73c8d0a48d91def89761..."
+      }
+    }
+  },
+  "payment_secret": "ps_4d2f9a51b7e30c68a1c5e9f03b7d2e46"
+}

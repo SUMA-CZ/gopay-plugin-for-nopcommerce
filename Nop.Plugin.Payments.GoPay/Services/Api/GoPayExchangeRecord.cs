@@ -63,12 +63,12 @@ public class GoPayExchangeRecord
     public string Error { get; set; }
 
     /// <summary>
-    /// Gets or sets the content of the request
+    /// Gets or sets the content of the request: the first line, the headers, an empty line and the body
     /// </summary>
     public string RequestContent { get; set; }
 
     /// <summary>
-    /// Gets or sets the content of the answer
+    /// Gets or sets the content of the answer: the status line, the headers, an empty line and the body
     /// </summary>
     public string ResponseContent { get; set; }
 

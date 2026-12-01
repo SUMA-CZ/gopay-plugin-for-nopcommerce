@@ -1,0 +1,8 @@
+{
+  "code": 500,
+  "error": "INTERNAL_SERVER_ERROR",
+  "message": "Internal server error",
+  "detail": "unexpected condition",
+  "path": "/eshops/8123456789/payments",
+  "timestamp": "2026-05-29T10:30:00Z"
+}

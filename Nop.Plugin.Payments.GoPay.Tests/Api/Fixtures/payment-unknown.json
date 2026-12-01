@@ -1,0 +1,38 @@
+{
+  "id": "300000001",
+  "order_number": "2025010199",
+  "state": "ON_HOLD",
+  "amount": 100,
+  "currency": "CZK",
+  "customer": {
+    "email": "john.doe@example.com",
+    "first_name": "John",
+    "last_name": "Doe",
+    "phone_number": "+420123456789",
+    "city": "Testington",
+    "street": "Example st. 10",
+    "postal_code": "10000",
+    "country_code": "CZE",
+    "customer_id": "customer420"
+  },
+  "gw_url": "https://gate.gopay.com/gw/123456789",
+  "settled_at": "2026-07-08T12:04:39.123Z",
+  "risk": {
+    "score": 12,
+    "flags": [
+      "new"
+    ]
+  },
+  "charge": {
+    "id": "9123456789",
+    "state": "REVIEWING",
+    "payment_instrument": {
+      "payment_instrument": "BANK_ACCOUNT",
+      "details": {
+        "bank": "GIBACZPX"
+      }
+    },
+    "attempt": 2
+  },
+  "payment_secret": "ps_4d2f9a51b7e30c68a1c5e9f03b7d2e46"
+}

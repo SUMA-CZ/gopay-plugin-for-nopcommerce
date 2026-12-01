@@ -1,15 +1,52 @@
+using System.Collections.Concurrent;
+using System.Security.Cryptography;
+using System.Text;
 using Nop.Plugin.Payments.GoPay.Services.Api.Models;
 
 namespace Nop.Plugin.Payments.GoPay.Services.Api;
 
 /// <summary>
-/// Represents the access tokens held in the memory of this application instance. Tokens are never stored anywhere else
+/// Represents the access tokens held in the memory of this application instance. Tokens are never stored anywhere else.
+/// A token is held per environment and Client ID
 /// </summary>
 /// <remarks>
 /// This class is registered as a singleton
 /// </remarks>
 public class GoPayTokenCache
 {
+    #region Fields
+
+    private readonly ConcurrentDictionary<string, SemaphoreSlim> _locks = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, (AccessToken AccessToken, string SecretHash)> _tokens = new(StringComparer.Ordinal);
+
+    #endregion
+
+    #region Utilities
+
+    /// <summary>
+    /// Get the key the token of the credentials is held under
+    /// </summary>
+    /// <param name="credentials">Credentials</param>
+    /// <returns>Key</returns>
+    private static string GetKey(GoPayCredentials credentials)
+    {
+        ArgumentNullException.ThrowIfNull(credentials);
+
+        return $"{(credentials.IsProduction ? "production" : "test")}:{credentials.ClientId?.Trim()}";
+    }
+
+    /// <summary>
+    /// Get the fingerprint of the Client Secret. A token obtained with another secret is not handed out
+    /// </summary>
+    /// <param name="credentials">Credentials</param>
+    /// <returns>Fingerprint</returns>
+    private static string GetSecretHash(GoPayCredentials credentials)
+    {
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(credentials.ClientSecret ?? string.Empty)));
+    }
+
+    #endregion
+
     #region Methods
 
     /// <summary>
@@ -19,7 +56,9 @@ public class GoPayTokenCache
     /// <returns>Access token; null when none is held</returns>
     public virtual AccessToken Get(GoPayCredentials credentials)
     {
-        throw new NotImplementedException();
+        return _tokens.TryGetValue(GetKey(credentials), out var held) && held.SecretHash == GetSecretHash(credentials)
+            ? held.AccessToken
+            : null;
     }
 
     /// <summary>
@@ -29,7 +68,13 @@ public class GoPayTokenCache
     /// <param name="accessToken">Access token</param>
     public virtual void Set(GoPayCredentials credentials, AccessToken accessToken)
     {
-        throw new NotImplementedException();
+        if (accessToken is null)
+        {
+            Remove(credentials);
+            return;
+        }
+
+        _tokens[GetKey(credentials)] = (accessToken, GetSecretHash(credentials));
     }
 
     /// <summary>
@@ -38,7 +83,46 @@ public class GoPayTokenCache
     /// <param name="credentials">Credentials</param>
     public virtual void Remove(GoPayCredentials credentials)
     {
-        throw new NotImplementedException();
+        _tokens.TryRemove(GetKey(credentials), out _);
+    }
+
+    /// <summary>
+    /// Wait for the right to request a new access token for the credentials, so that callers who need one at the
+    /// same moment make one request to GoPay
+    /// </summary>
+    /// <param name="credentials">Credentials</param>
+    /// <param name="timeout">The longest time to wait</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains the right, to be disposed of when done; null when the wait took too long
+    /// </returns>
+    public virtual async Task<IDisposable> LockAsync(GoPayCredentials credentials, TimeSpan timeout)
+    {
+        var semaphore = _locks.GetOrAdd(GetKey(credentials), _ => new SemaphoreSlim(1, 1));
+
+        return await semaphore.WaitAsync(timeout) ? new Releaser(semaphore) : null;
+    }
+
+    #endregion
+
+    #region Nested classes
+
+    /// <summary>
+    /// Represents the right to request a new access token
+    /// </summary>
+    private sealed class Releaser : IDisposable
+    {
+        private SemaphoreSlim _semaphore;
+
+        public Releaser(SemaphoreSlim semaphore)
+        {
+            _semaphore = semaphore;
+        }
+
+        public void Dispose()
+        {
+            Interlocked.Exchange(ref _semaphore, null)?.Release();
+        }
     }
 
     #endregion

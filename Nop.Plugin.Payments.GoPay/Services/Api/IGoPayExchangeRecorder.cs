@@ -11,7 +11,10 @@ public interface IGoPayExchangeRecorder
     /// Record an exchange. The implementation passes the content and the error through <see cref="GoPayRedactor.Redact"/>
     /// and keeps the content only when <see cref="GoPayExchangeRecord.RecordContent"/> is set
     /// </summary>
-    /// <param name="record">Exchange; with the content as it was sent and received</param>
+    /// <param name="record">
+    /// Exchange. The GoPay client hands over what it sent and received already redacted (redacting again changes nothing)
+    /// and without the content when it is not to be kept; the endpoints hand over what they received as it came
+    /// </param>
     /// <returns>A task that represents the asynchronous operation</returns>
     Task RecordAsync(GoPayExchangeRecord record);
 
