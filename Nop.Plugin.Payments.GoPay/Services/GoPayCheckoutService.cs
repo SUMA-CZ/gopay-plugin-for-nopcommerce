@@ -1,5 +1,11 @@
+using Nop.Core;
+using Nop.Core.Domain.Customers;
 using Nop.Core.Domain.Orders;
+using Nop.Services.Catalog;
+using Nop.Services.Common;
 using Nop.Services.Localization;
+using Nop.Services.Logging;
+using Nop.Services.Orders;
 
 namespace Nop.Plugin.Payments.GoPay.Services;
 
@@ -11,15 +17,100 @@ public class GoPayCheckoutService
 {
     #region Fields
 
+    private readonly GoPayAccountStateService _accountStateService;
+    private readonly GoPayCurrencyService _currencyService;
+    private readonly GoPaySettingsProvider _settingsProvider;
+    private readonly IGenericAttributeService _genericAttributeService;
     private readonly ILocalizationService _localizationService;
+    private readonly ILogger _logger;
+    private readonly IOrderTotalCalculationService _orderTotalCalculationService;
+    private readonly IPriceFormatter _priceFormatter;
+    private readonly IShoppingCartService _shoppingCartService;
+    private readonly IStoreContext _storeContext;
+    private readonly IWorkContext _workContext;
 
     #endregion
 
     #region Ctor
 
-    public GoPayCheckoutService(ILocalizationService localizationService)
+    public GoPayCheckoutService(GoPayAccountStateService accountStateService,
+        GoPayCurrencyService currencyService,
+        GoPaySettingsProvider settingsProvider,
+        IGenericAttributeService genericAttributeService,
+        ILocalizationService localizationService,
+        ILogger logger,
+        IOrderTotalCalculationService orderTotalCalculationService,
+        IPriceFormatter priceFormatter,
+        IShoppingCartService shoppingCartService,
+        IStoreContext storeContext,
+        IWorkContext workContext)
     {
+        _accountStateService = accountStateService;
+        _currencyService = currencyService;
+        _settingsProvider = settingsProvider;
+        _genericAttributeService = genericAttributeService;
         _localizationService = localizationService;
+        _logger = logger;
+        _orderTotalCalculationService = orderTotalCalculationService;
+        _priceFormatter = priceFormatter;
+        _shoppingCartService = shoppingCartService;
+        _storeContext = storeContext;
+        _workContext = workContext;
+    }
+
+    #endregion
+
+    #region Utilities
+
+    /// <summary>
+    /// Write an error to the system log; a failure to write it is ignored
+    /// </summary>
+    /// <param name="message">Message</param>
+    /// <param name="exception">Exception</param>
+    /// <returns>A task that represents the asynchronous operation</returns>
+    private async Task LogErrorAsync(string message, Exception exception)
+    {
+        try
+        {
+            await _logger.ErrorAsync($"{GoPayDefaults.LogPrefix}: {message} {exception.Message}", exception);
+        }
+        catch
+        {
+            //ignored
+        }
+    }
+
+    /// <summary>
+    /// Get the sentence that tells the current customer the currency and the amount charged for the current cart,
+    /// when it is the fallback currency
+    /// </summary>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains the sentence; null when the customer is charged in the currency they shop in, or not at all
+    /// </returns>
+    private async Task<string> PrepareFallbackCurrencyTextAsync()
+    {
+        var store = await _storeContext.GetCurrentStoreAsync();
+        var settings = await _settingsProvider.GetSettingsAsync(store.Id);
+        var customerCurrency = await _workContext.GetWorkingCurrencyAsync();
+
+        var chargeCurrencyCode = await _currencyService.GetChargeCurrencyCodeAsync(settings, customerCurrency?.CurrencyCode);
+        if (chargeCurrencyCode is null || chargeCurrencyCode.Equals(customerCurrency?.CurrencyCode, StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        //the amount is known once the total of the cart is
+        var customer = await _workContext.GetCurrentCustomerAsync();
+        var cart = await _shoppingCartService.GetShoppingCartAsync(customer, ShoppingCartType.ShoppingCart, store.Id);
+        var charge = cart.Any() && customerCurrency is not null
+            ? await _currencyService.GetCartChargeAsync(cart, customerCurrency, settings)
+            : null;
+        if (charge is null)
+            return string.Format(await _localizationService.GetResourceAsync("Plugins.Payments.GoPay.Checkout.FallbackCurrency.AmountUnknown"), chargeCurrencyCode);
+
+        var language = await _workContext.GetWorkingLanguageAsync();
+        var amount = await _priceFormatter.FormatPriceAsync(charge.Amount, true, charge.CurrencyCode, false, language.Id);
+
+        return string.Format(await _localizationService.GetResourceAsync("Plugins.Payments.GoPay.Checkout.FallbackCurrency"), charge.CurrencyCode, amount);
     }
 
     #endregion
@@ -36,10 +127,37 @@ public class GoPayCheckoutService
     /// A task that represents the asynchronous operation
     /// The task result contains true - hide; false - display
     /// </returns>
-    public virtual Task<bool> HidePaymentMethodAsync(IList<ShoppingCartItem> cart)
+    public virtual async Task<bool> HidePaymentMethodAsync(IList<ShoppingCartItem> cart)
     {
-        //the option is not offered until package 1.5 implements the rule
-        return Task.FromResult(true);
+        try
+        {
+            //configured for the active environment of the current store
+            var store = await _storeContext.GetCurrentStoreAsync();
+            var settings = await _settingsProvider.GetSettingsAsync(store.Id);
+            var credentials = _settingsProvider.GetActiveCredentials(settings);
+            if (credentials is null)
+                return true;
+
+            //a currency to charge for the currency the customer shops in
+            var customerCurrency = await _workContext.GetWorkingCurrencyAsync();
+            if (await _currencyService.GetChargeCurrencyCodeAsync(settings, customerCurrency?.CurrencyCode) is null)
+                return true;
+
+            //no recurring product
+            if (cart is not null && await _shoppingCartService.ShoppingCartIsRecurringAsync(cart))
+                return true;
+
+            //credentials accepted by GoPay when they were last checked
+            return !await _accountStateService.AreCredentialsAcceptedAsync(credentials.IsProduction, credentials.GoId);
+        }
+        catch (Exception exception)
+        {
+            //nopCommerce asks every payment method while it prepares the cart page and the checkout;
+            //an exception here would break them for all payment methods
+            await LogErrorAsync("It could not be decided whether the payment option is offered, so it is not.", exception);
+
+            return true;
+        }
     }
 
     /// <summary>
@@ -50,14 +168,17 @@ public class GoPayCheckoutService
     /// A task that represents the asynchronous operation
     /// The task result contains the additional handling fee
     /// </returns>
-    public virtual Task<decimal> GetAdditionalHandlingFeeAsync(IList<ShoppingCartItem> cart)
+    public virtual async Task<decimal> GetAdditionalHandlingFeeAsync(IList<ShoppingCartItem> cart)
     {
-        //no fee until package 1.5 implements it
-        return Task.FromResult(decimal.Zero);
+        var store = await _storeContext.GetCurrentStoreAsync();
+        var settings = await _settingsProvider.GetSettingsAsync(store.Id);
+
+        return await _orderTotalCalculationService.CalculatePaymentAdditionalFeeAsync(cart, settings.AdditionalFee, settings.AdditionalFeePercentage);
     }
 
     /// <summary>
-    /// Get the description of the payment option shown in checkout
+    /// Get the description of the payment option shown in checkout. When the customer is charged in the fallback currency,
+    /// the description also states the currency and the amount
     /// </summary>
     /// <returns>
     /// A task that represents the asynchronous operation
@@ -65,7 +186,50 @@ public class GoPayCheckoutService
     /// </returns>
     public virtual async Task<string> GetPaymentMethodDescriptionAsync()
     {
-        return await _localizationService.GetResourceAsync("Plugins.Payments.GoPay.PaymentMethodDescription");
+        var description = await _localizationService.GetResourceAsync("Plugins.Payments.GoPay.PaymentMethodDescription");
+
+        try
+        {
+            var fallbackCurrencyText = await PrepareFallbackCurrencyTextAsync();
+            if (!string.IsNullOrEmpty(fallbackCurrencyText))
+                description = $"{description} {fallbackCurrencyText}";
+        }
+        catch (Exception exception)
+        {
+            await LogErrorAsync("The charged currency and amount could not be added to the description of the payment option.", exception);
+        }
+
+        return description;
+    }
+
+    /// <summary>
+    /// Get the notice for the confirm step of checkout: the currency and the amount the current customer will be charged,
+    /// when this payment option is the selected one and the fallback currency is charged
+    /// </summary>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains the notice; null when there is nothing to tell
+    /// </returns>
+    public virtual async Task<string> GetFallbackCurrencyNoticeAsync()
+    {
+        try
+        {
+            var customer = await _workContext.GetCurrentCustomerAsync();
+            var store = await _storeContext.GetCurrentStoreAsync();
+            var selectedPaymentMethod = await _genericAttributeService
+                .GetAttributeAsync<string>(customer, NopCustomerDefaults.SelectedPaymentMethodAttribute, store.Id);
+            if (!GoPayDefaults.SystemName.Equals(selectedPaymentMethod, StringComparison.InvariantCultureIgnoreCase))
+                return null;
+
+            return await PrepareFallbackCurrencyTextAsync();
+        }
+        catch (Exception exception)
+        {
+            //the notice is rendered inside the confirm step of every customer; an exception here would break the step
+            await LogErrorAsync("The notice about the charged currency and amount could not be prepared.", exception);
+
+            return null;
+        }
     }
 
     #endregion

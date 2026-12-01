@@ -1,5 +1,8 @@
 using Microsoft.AspNetCore.Mvc;
+using Nop.Plugin.Payments.GoPay.Services;
 using Nop.Web.Framework.Components;
+using Nop.Web.Framework.Infrastructure;
+using Nop.Web.Models.ShoppingCart;
 
 namespace Nop.Plugin.Payments.GoPay.Components;
 
@@ -10,6 +13,21 @@ namespace Nop.Plugin.Payments.GoPay.Components;
 /// </summary>
 public class FallbackCurrencyNoticeViewComponent : NopViewComponent
 {
+    #region Fields
+
+    private readonly GoPayCheckoutService _checkoutService;
+
+    #endregion
+
+    #region Ctor
+
+    public FallbackCurrencyNoticeViewComponent(GoPayCheckoutService checkoutService)
+    {
+        _checkoutService = checkoutService;
+    }
+
+    #endregion
+
     #region Methods
 
     /// <summary>
@@ -21,10 +39,20 @@ public class FallbackCurrencyNoticeViewComponent : NopViewComponent
     /// A task that represents the asynchronous operation
     /// The task result contains the view component result
     /// </returns>
-    public Task<IViewComponentResult> InvokeAsync(string widgetZone, object additionalData)
+    public async Task<IViewComponentResult> InvokeAsync(string widgetZone, object additionalData)
     {
-        //nothing is shown until package 1.5 implements the notice
-        return Task.FromResult<IViewComponentResult>(Content(string.Empty));
+        if (!PublicWidgetZones.OrderSummaryPaymentMethodInfo.Equals(widgetZone))
+            return Content(string.Empty);
+
+        //nopCommerce renders the zone inside the order review data, which it displays on the confirm step only
+        if (additionalData is ShoppingCartModel.OrderReviewDataModel { Display: false })
+            return Content(string.Empty);
+
+        var notice = await _checkoutService.GetFallbackCurrencyNoticeAsync();
+        if (string.IsNullOrEmpty(notice))
+            return Content(string.Empty);
+
+        return View("~/Plugins/Payments.GoPay/Views/Public/_FallbackCurrencyNotice.cshtml", notice);
     }
 
     #endregion
