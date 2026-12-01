@@ -18,11 +18,11 @@ public class GoPayEventBuilder : NopEntityBuilder<GoPayEvent>
     public override void MapEntity(CreateTableExpressionBuilder table)
     {
         table
-            .WithColumn(nameof(GoPayEvent.EventId)).AsString(100).NotNullable().Unique("AK_GoPayEvent_EventId")
-            .WithColumn(nameof(GoPayEvent.Type)).AsString(100).NotNullable()
-            .WithColumn(nameof(GoPayEvent.GoPayPaymentId)).AsString(100).Nullable()
-            .WithColumn(nameof(GoPayEvent.GoPayRefundId)).AsString(100).Nullable()
-            .WithColumn(nameof(GoPayEvent.GoId)).AsString(50).NotNullable();
+            .WithColumn(nameof(GoPayEvent.EventId)).AsString(GoPayDefaults.ColumnLength.EventId).NotNullable().Unique("AK_GoPayEvent_EventId")
+            .WithColumn(nameof(GoPayEvent.Type)).AsString(GoPayDefaults.ColumnLength.EventType).NotNullable()
+            .WithColumn(nameof(GoPayEvent.GoPayPaymentId)).AsString(GoPayDefaults.ColumnLength.GoPayPaymentId).Nullable()
+            .WithColumn(nameof(GoPayEvent.GoPayRefundId)).AsString(GoPayDefaults.ColumnLength.GoPayRefundId).Nullable()
+            .WithColumn(nameof(GoPayEvent.GoId)).AsString(GoPayDefaults.ColumnLength.GoId).NotNullable();
     }
 
     #endregion

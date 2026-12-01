@@ -20,9 +20,6 @@ public class GoPayNotificationController : Controller
 {
     #region Fields
 
-    //length of the payment identifier column, see GoPayPaymentBuilder; nothing longer can be a payment of the shop
-    private const int PAYMENT_ID_LENGTH = 100;
-
     private readonly GoPayAccountStateService _accountStateService;
     private readonly GoPayLocaleService _localeService;
     private readonly GoPayPaymentRecordService _paymentRecordService;
@@ -143,8 +140,9 @@ public class GoPayNotificationController : Controller
         string error = null;
 
         //anybody can call this address with anything: what is not a payment of the shop changes nothing and is not recorded (NOT-6)
+        //(nothing longer than the column of the payment identifier can be a payment of the shop)
         id = id?.Trim();
-        if (string.IsNullOrEmpty(id) || id.Length > PAYMENT_ID_LENGTH)
+        if (string.IsNullOrEmpty(id) || id.Length > GoPayDefaults.ColumnLength.GoPayPaymentId)
             return Ok();
 
         try

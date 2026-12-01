@@ -52,9 +52,23 @@ public abstract class GoPayTest : BaseNopTest
     public async Task GoPaySetUpAsync()
     {
         await ClearPluginDataAsync();
+        await ResetCurrentCustomerAsync();
         EventRecorder.Reset();
         Context = new GoPayTestContext(ServiceProvider);
         RegisterPlugin();
+    }
+
+    /// <summary>
+    /// Make the administrator the current customer again. The work context of the test container is one instance for the whole
+    /// run and keeps the customer it was given last: the notification and the event-log task of the plugin set the built-in
+    /// customer of background tasks, and a test that runs them with this work context would leave it to every later test
+    /// </summary>
+    private static async Task ResetCurrentCustomerAsync()
+    {
+        var workContext = GetService<IWorkContext>();
+        var administrator = await GetService<ICustomerService>().GetCustomerByEmailAsync(NopTestsDefaults.AdminEmail);
+        if ((await workContext.GetCurrentCustomerAsync())?.Id != administrator.Id)
+            await workContext.SetCurrentCustomerAsync(administrator);
     }
 
     /// <summary>

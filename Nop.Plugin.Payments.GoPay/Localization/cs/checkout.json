@@ -1,5 +1,0 @@
-{
-  "Plugins.Payments.GoPay.PaymentMethodDescription": "Po potvrzení objednávky budete přesměrováni na zabezpečenou platební stránku, kde zaplatíte kartou, bankovním převodem nebo jinou online metodou.",
-  "Plugins.Payments.GoPay.Checkout.FallbackCurrency": "Tato platba proběhne v měně {0}. Zaplatíte {1}.",
-  "Plugins.Payments.GoPay.Checkout.FallbackCurrency.AmountUnknown": "Tato platba proběhne v měně {0}."
-}

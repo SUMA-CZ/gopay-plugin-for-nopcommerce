@@ -19,7 +19,7 @@ public class GoPayClaimBuilder : NopEntityBuilder<GoPayClaim>
     {
         //the unique index is what makes an effect happen once: only one insert of a key gets through
         table
-            .WithColumn(nameof(GoPayClaim.ClaimKey)).AsString(200).NotNullable().Unique("AK_GoPayClaim_ClaimKey");
+            .WithColumn(nameof(GoPayClaim.ClaimKey)).AsString(GoPayDefaults.ColumnLength.ClaimKey).NotNullable().Unique("AK_GoPayClaim_ClaimKey");
     }
 
     #endregion

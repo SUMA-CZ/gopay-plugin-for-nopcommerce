@@ -9,6 +9,7 @@ using Nop.Plugin.Payments.GoPay.Services;
 using Nop.Plugin.Payments.GoPay.Tests.Infrastructure;
 using Nop.Services.Configuration;
 using Nop.Services.Localization;
+using Nop.Services.Payments;
 using Nop.Services.ScheduleTasks;
 using Nop.Services.Stores;
 using NUnit.Framework;
@@ -61,9 +62,11 @@ public class InstallationTests : GoPayTest
     {
         var prefix = $"{GoPayDefaults.LocaleResourcePrefix}.".ToLowerInvariant();
         var enumPrefix = $"{GoPayDefaults.EnumLocaleResourcePrefix}.".ToLowerInvariant();
+        var friendlyName = GoPayDefaults.FriendlyNameLocaleResource.ToLowerInvariant();
 
         return await GetService<IRepository<LocaleStringResource>>().Table
-            .Where(resource => resource.ResourceName.ToLower().StartsWith(prefix) || resource.ResourceName.ToLower().StartsWith(enumPrefix))
+            .Where(resource => resource.ResourceName.ToLower().StartsWith(prefix) || resource.ResourceName.ToLower().StartsWith(enumPrefix) ||
+                resource.ResourceName.ToLower() == friendlyName)
             .Where(resource => languageId == null || resource.LanguageId == languageId)
             .ToListAsync();
     }
@@ -100,6 +103,57 @@ public class InstallationTests : GoPayTest
         (await localizationService.GetResourceAsync(DESCRIPTION_NAME, _english.Id)).Should().Be(english[DESCRIPTION_NAME]);
         (await localizationService.GetResourceAsync(DESCRIPTION_NAME, _czech.Id)).Should().Be(czech[DESCRIPTION_NAME]);
         czech[DESCRIPTION_NAME].Should().NotBe(english[DESCRIPTION_NAME]);
+    }
+
+    [Test]
+    public async Task InstallNamesThePaymentOptionInEnglishAndInCzech()
+    {
+        await NewPlugin().InstallAsync();
+
+        //nopCommerce reads the name of a payment option the way its checkout, order page and e-mails do
+        var localizationService = GetService<ILocalizationService>();
+        var plugin = await GetService<IPaymentPluginManager>().LoadPluginBySystemNameAsync(GoPayDefaults.SystemName);
+        (await localizationService.GetLocalizedFriendlyNameAsync(plugin, _english.Id, false)).Should().Be("Online payment");
+        (await localizationService.GetLocalizedFriendlyNameAsync(plugin, _czech.Id, false)).Should().Be("Platba online");
+    }
+
+    [Test]
+    public async Task UninstallRemovesTheNameOfThePaymentOptionAndNoNameOfAnotherPlugin()
+    {
+        var localizationService = GetService<ILocalizationService>();
+        var otherName = $"{GoPayDefaults.FriendlyNameLocaleResource}Other";
+        await localizationService.AddOrUpdateLocaleResourceAsync(new Dictionary<string, string> { [otherName] = "Other payment" }, _english.Id);
+        try
+        {
+            await NewPlugin().InstallAsync();
+
+            await NewPlugin().UninstallAsync();
+
+            var plugin = await GetService<IPaymentPluginManager>().LoadPluginBySystemNameAsync(GoPayDefaults.SystemName);
+            (await localizationService.GetLocalizedFriendlyNameAsync(plugin, _english.Id, false)).Should().BeEmpty();
+            (await localizationService.GetLocalizedFriendlyNameAsync(plugin, _czech.Id, false)).Should().BeEmpty();
+            (await localizationService.GetLocaleStringResourceByNameAsync(otherName, _english.Id, false)).Should().NotBeNull();
+        }
+        finally
+        {
+            await localizationService.DeleteLocaleResourceAsync(otherName);
+        }
+    }
+
+    [Test]
+    public async Task UpdateDoesNotBringBackANameOfThePaymentOptionTheMerchantRemoved()
+    {
+        await NewPlugin().InstallAsync();
+
+        //the "Edit" window of the plugin deletes the name of a language when its field is left empty
+        var localizationService = GetService<ILocalizationService>();
+        var plugin = await GetService<IPaymentPluginManager>().LoadPluginBySystemNameAsync(GoPayDefaults.SystemName);
+        await localizationService.SaveLocalizedFriendlyNameAsync(plugin, _czech.Id, null);
+
+        await NewPlugin().UpdateAsync("0.1.0", "0.2.0");
+
+        (await localizationService.GetLocalizedFriendlyNameAsync(plugin, _czech.Id, false)).Should().BeEmpty();
+        (await localizationService.GetLocalizedFriendlyNameAsync(plugin, _czech.Id)).Should().Be("Online payment", "the name of plugin.json is shown");
     }
 
     [Test]

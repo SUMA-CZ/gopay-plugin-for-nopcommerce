@@ -35,8 +35,8 @@
     <Content Include="plugin.json;logo.*;Views\**\*.cshtml;Content\**\*.*">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
-    <!--Texts: Localization\<language>\<area>.json, read by GoPayLocaleService from the assembly-->
-    <EmbeddedResource Include="Localization\**\*.json" LogicalName="Localization/%(RecursiveDir)%(Filename)%(Extension)" />
+    <!--Texts: Localization\en.json and Localization\cs.json, read by GoPayLocaleService from the assembly-->
+    <EmbeddedResource Include="Localization\*.json" LogicalName="Localization/%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

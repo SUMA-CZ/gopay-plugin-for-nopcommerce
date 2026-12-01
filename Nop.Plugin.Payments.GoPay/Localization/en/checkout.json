@@ -1,5 +1,0 @@
-{
-  "Plugins.Payments.GoPay.PaymentMethodDescription": "After you confirm the order you will be taken to a secure payment page to pay by card, bank transfer or another online method.",
-  "Plugins.Payments.GoPay.Checkout.FallbackCurrency": "This payment is charged in {0}. You will pay {1}.",
-  "Plugins.Payments.GoPay.Checkout.FallbackCurrency.AmountUnknown": "This payment is charged in {0}."
-}

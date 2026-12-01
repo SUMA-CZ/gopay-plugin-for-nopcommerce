@@ -136,7 +136,7 @@ public class AlertServiceTests : PaymentTest
     {
         foreach (var languageCode in new[] { "en", "cs" })
         {
-            var resources = GoPayLocaleService.LoadResources(languageCode, "payment");
+            var resources = GoPayLocaleService.LoadResources(languageCode);
             resources.Keys.Where(name => name.StartsWith("Plugins.Payments.GoPay.Alerts.", StringComparison.Ordinal))
                 .Should().BeEquivalentTo(_documented.Keys.Select(code => $"Plugins.Payments.GoPay.Alerts.{code}"));
         }

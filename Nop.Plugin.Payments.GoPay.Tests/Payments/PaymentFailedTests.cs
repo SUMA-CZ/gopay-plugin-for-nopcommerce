@@ -99,7 +99,8 @@ public class PaymentFailedTests : PaymentTest
         var (note, alert) = await ShouldHaveFailedAsync(result, order, GoPayDefaults.AlertCode.CREDENTIALS_REJECTED);
         var sentence = "The payment could not be created because GoPay rejected the credentials. The payment option is not offered in checkout until GoPay accepts them. " +
             "Check the GoID, the Client ID and the Client Secret on the configuration page of the plugin.";
-        var goPayDetails = "HTTP 401, UNAUTHORIZED, Invalid client credentials, client_secret does not match client_id";
+        //the words of the recorded answer "error-401"
+        var goPayDetails = "HTTP 401, UNAUTHORIZED, Invalid client_id or client_secret";
 
         note.Should().Be($"{sentence} GoPay: {goPayDetails}");
         alert.ShortMessage.Should().Be(await GetAlertTextAsync(order, "credentials-rejected", sentence, "-", goPayDetails));

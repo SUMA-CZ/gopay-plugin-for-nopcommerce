@@ -20,7 +20,10 @@ namespace Nop.Plugin.Payments.GoPay.Tests.Payments;
 [TestFixture]
 public class PaymentCreatedTests : PaymentTest
 {
-    private const string GATEWAY_URL = "https://gate.gopay.com/gw/123456789";
+    /// <summary>
+    /// Gets the gateway address of the recorded answer to a created payment
+    /// </summary>
+    private static string GatewayUrl => CreatedPayment.Value<string>("gw_url");
 
     [Test]
     public async Task StoresTheRecordWritesOneHiddenNoteAndSendsTheCustomerToTheGateway()
@@ -33,10 +36,10 @@ public class PaymentCreatedTests : PaymentTest
 
         var result = await StartAsync(order);
 
-        CreatedPayment.Value<string>("gw_url").Should().Be(GATEWAY_URL);
+        GatewayUrl.Should().StartWith("https://gw.sandbox.gopay.com/", "the recorded answer is the sandbox's");
         result.Success.Should().BeTrue();
         result.Continued.Should().BeFalse();
-        result.RedirectUrl.Should().Be(GATEWAY_URL);
+        result.RedirectUrl.Should().Be(GatewayUrl);
 
         var record = (await GetPaymentRecordsAsync()).Should().ContainSingle().Subject;
         result.Payment.Id.Should().Be(record.Id);
@@ -50,7 +53,7 @@ public class PaymentCreatedTests : PaymentTest
         record.Rate.Should().Be(1M);
         record.OrderNumber.Should().Be($"N-{order.Id}");
         record.State.Should().Be(GoPayDefaults.PaymentState.CREATED);
-        record.GatewayUrl.Should().Be(GATEWAY_URL);
+        record.GatewayUrl.Should().Be(GatewayUrl);
         record.PaymentInstrument.Should().BeNull();
         record.FailReason.Should().BeNull();
         record.CreatedOnUtc.Should().BeOnOrAfter(before).And.BeOnOrBefore(DateTime.UtcNow.AddSeconds(1));
@@ -189,7 +192,7 @@ public class PaymentCreatedTests : PaymentTest
         var result = await StartAsync(order);
 
         result.Success.Should().BeTrue();
-        result.RedirectUrl.Should().Be(GATEWAY_URL);
+        result.RedirectUrl.Should().Be(GatewayUrl);
         (await GetPaymentRecordsAsync()).Should().ContainSingle("the record is what later marks the order as paid");
         (await GetAlertsAsync()).Should().BeEmpty();
     }

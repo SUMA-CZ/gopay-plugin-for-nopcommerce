@@ -22,16 +22,6 @@ public class GoPayHttpClient
     #region Constants
 
     /// <summary>
-    /// The number of events asked for in one page of the event log (the highest GoPay allows)
-    /// </summary>
-    private const int EVENT_PAGE_SIZE = 100;
-
-    /// <summary>
-    /// The number of pages of the event log after which one read gives up
-    /// </summary>
-    private const int EVENT_PAGE_LIMIT = 1000;
-
-    /// <summary>
     /// The scope the event log is read with
     /// </summary>
     private const string EVENT_SCOPE = "event:read";
@@ -813,7 +803,7 @@ public class GoPayHttpClient
 
             visited.Add(uri.AbsoluteUri);
             uri = GetNextPageUri(credentials, response, uri, page.NextPageUrl);
-            if (uri is not null && (visited.Contains(uri.AbsoluteUri) || visited.Count >= EVENT_PAGE_LIMIT))
+            if (uri is not null && (visited.Contains(uri.AbsoluteUri) || visited.Count >= GoPayDefaults.EventPageLimit))
                 throw CreateUnreadableException(response, $"the pages of the event log do not end (stopped after {visited.Count})");
         }
 
@@ -832,7 +822,7 @@ public class GoPayHttpClient
     /// <summary>
     /// Gets the number of events asked for in one page of the event log
     /// </summary>
-    protected virtual int EventPageSize => EVENT_PAGE_SIZE;
+    protected virtual int EventPageSize => GoPayDefaults.EventPageSize;
 
     /// <summary>
     /// Gets the time limit of one call to GoPay

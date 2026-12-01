@@ -46,9 +46,9 @@ public class GoPayPaymentService
     private const string DESCRIPTION_RESOURCE = "Plugins.Payments.GoPay.Payment.Description";
 
     /// <summary>
-    /// The longest values GoPay takes (documentation release 5.2.0: Payment Create Request, Customer)
+    /// The longest values GoPay takes (documentation release 5.2.0: Payment Create Request, Customer);
+    /// for the order number see <see cref="GoPayDefaults.OrderNumberLength"/>
     /// </summary>
-    private const int ORDER_NUMBER_LENGTH = 128;
     private const int ORDER_DESCRIPTION_LENGTH = 256;
     private const int CUSTOMER_NAME_LENGTH = 256;
     private const int CUSTOMER_VALUE_LENGTH = 128;
@@ -233,7 +233,7 @@ public class GoPayPaymentService
         if (string.IsNullOrEmpty(storeUrl))
             throw new NopException($"The store {order.StoreId} of the order has no URL");
 
-        var orderNumber = Clean(order.CustomOrderNumber, ORDER_NUMBER_LENGTH) ?? order.Id.ToString(CultureInfo.InvariantCulture);
+        var orderNumber = Clean(order.CustomOrderNumber, GoPayDefaults.OrderNumberLength) ?? order.Id.ToString(CultureInfo.InvariantCulture);
 
         return new PaymentCreateRequest
         {

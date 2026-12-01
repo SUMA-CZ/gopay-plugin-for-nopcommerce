@@ -18,8 +18,8 @@ public class GoPayAccountStateBuilder : NopEntityBuilder<GoPayAccountState>
     public override void MapEntity(CreateTableExpressionBuilder table)
     {
         table
-            .WithColumn(nameof(GoPayAccountState.AccountKey)).AsString(100).NotNullable().Unique("AK_GoPayAccountState_AccountKey")
-            .WithColumn(nameof(GoPayAccountState.GoId)).AsString(50).NotNullable();
+            .WithColumn(nameof(GoPayAccountState.AccountKey)).AsString(GoPayDefaults.ColumnLength.AccountKey).NotNullable().Unique("AK_GoPayAccountState_AccountKey")
+            .WithColumn(nameof(GoPayAccountState.GoId)).AsString(GoPayDefaults.ColumnLength.GoId).NotNullable();
     }
 
     #endregion

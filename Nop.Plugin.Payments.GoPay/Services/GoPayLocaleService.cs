@@ -1,4 +1,3 @@
-using System.Reflection;
 using Newtonsoft.Json.Linq;
 using Nop.Core.Domain.Localization;
 using Nop.Data;
@@ -8,8 +7,8 @@ using Nop.Services.Stores;
 namespace Nop.Plugin.Payments.GoPay.Services;
 
 /// <summary>
-/// Represents the service for the texts of the plugin. The texts are the files Localization/{language}/{area}.json,
-/// built into the assembly; all files of a language are merged. English is the base, Czech is used for Czech languages
+/// Represents the service for the texts of the plugin. The texts are the files Localization/en.json and Localization/cs.json,
+/// built into the assembly. English is the base, Czech is used for Czech languages
 /// </summary>
 public class GoPayLocaleService
 {
@@ -21,6 +20,7 @@ public class GoPayLocaleService
     private readonly IStoreService _storeService;
 
     private static readonly string _resourcePrefix = "Localization/";
+    private static readonly string _fileExtension = ".json";
     private static readonly string _englishLanguageCode = "en";
 
     #endregion
@@ -45,50 +45,28 @@ public class GoPayLocaleService
     /// <summary>
     /// Get the text files built into the assembly
     /// </summary>
-    /// <returns>Language code, area and resource name of each file</returns>
-    private static IList<(string LanguageCode, string Area, string ResourceName)> GetFiles()
+    /// <returns>Language code and resource name of each file</returns>
+    private static IList<(string LanguageCode, string ResourceName)> GetFiles()
     {
         return typeof(GoPayLocaleService).Assembly.GetManifestResourceNames()
             .Select(name => (Name: name, Path: name.Replace('\\', '/')))
-            .Where(file => file.Path.StartsWith(_resourcePrefix, StringComparison.Ordinal) && file.Path.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
-            .Select(file => (Name: file.Name, Parts: file.Path[_resourcePrefix.Length..^".json".Length].Split('/')))
-            .Where(file => file.Parts.Length == 2)
-            .Select(file => (file.Parts[0], file.Parts[1], file.Name))
+            .Where(file => file.Path.StartsWith(_resourcePrefix, StringComparison.Ordinal) && file.Path.EndsWith(_fileExtension, StringComparison.OrdinalIgnoreCase))
+            .Select(file => (LanguageCode: file.Path[_resourcePrefix.Length..^_fileExtension.Length], ResourceName: file.Name))
+            .Where(file => !file.LanguageCode.Contains('/'))
             .ToList();
     }
 
     /// <summary>
-    /// Read one text file
+    /// Get a value indicating whether a resource name may be in a text file: a text of the plugin, of one of its
+    /// enumerations, or the name nopCommerce shows the plugin under
     /// </summary>
-    /// <param name="assembly">Assembly</param>
-    /// <param name="resourceName">Resource name of the file</param>
-    /// <returns>Texts by resource name</returns>
-    private static Dictionary<string, string> ReadFile(Assembly assembly, string resourceName)
+    /// <param name="resourceName">Resource name</param>
+    /// <returns>True when the name belongs to the plugin</returns>
+    private static bool IsPluginResourceName(string resourceName)
     {
-        using var stream = assembly.GetManifestResourceStream(resourceName)
-            ?? throw new InvalidOperationException($"Text file '{resourceName}' not found in the plugin assembly");
-        using var reader = new StreamReader(stream);
-
-        //a resource name used twice in one file is an error, not a silent overwrite
-        var json = JObject.Parse(reader.ReadToEnd(), new JsonLoadSettings { DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error });
-        var resources = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var property in json.Properties())
-        {
-            if (property.Value.Type != JTokenType.String)
-                throw new InvalidOperationException($"Text file '{resourceName}': the value of '{property.Name}' is not a text");
-
-            if (!property.Name.StartsWith($"{GoPayDefaults.LocaleResourcePrefix}.", StringComparison.Ordinal) &&
-                !property.Name.StartsWith($"{GoPayDefaults.EnumLocaleResourcePrefix}.", StringComparison.Ordinal))
-            {
-                throw new InvalidOperationException($"Text file '{resourceName}': '{property.Name}' does not start with " +
-                    $"'{GoPayDefaults.LocaleResourcePrefix}.' or '{GoPayDefaults.EnumLocaleResourcePrefix}.'");
-            }
-
-            if (!resources.TryAdd(property.Name, property.Value.Value<string>()))
-                throw new InvalidOperationException($"Text file '{resourceName}': '{property.Name}' is there more than once");
-        }
-
-        return resources;
+        return resourceName.StartsWith($"{GoPayDefaults.LocaleResourcePrefix}.", StringComparison.Ordinal) ||
+            resourceName.StartsWith($"{GoPayDefaults.EnumLocaleResourcePrefix}.", StringComparison.Ordinal) ||
+            resourceName.Equals(GoPayDefaults.FriendlyNameLocaleResource, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -123,45 +101,36 @@ public class GoPayLocaleService
     }
 
     /// <summary>
-    /// Get the areas (text files) of a language
+    /// Load the texts of a language from its file Localization/{language code}.json
     /// </summary>
     /// <param name="languageCode">Language code</param>
-    /// <returns>Area names</returns>
-    public static IList<string> GetAreas(string languageCode)
-    {
-        return GetFiles().Where(file => file.LanguageCode == languageCode).Select(file => file.Area).OrderBy(area => area).ToList();
-    }
-
-    /// <summary>
-    /// Load the texts of one area of a language
-    /// </summary>
-    /// <param name="languageCode">Language code</param>
-    /// <param name="area">Area name</param>
-    /// <returns>Texts by resource name</returns>
-    public static IDictionary<string, string> LoadResources(string languageCode, string area)
-    {
-        var file = GetFiles().FirstOrDefault(file => file.LanguageCode == languageCode && file.Area == area);
-        if (file.ResourceName is null)
-            throw new InvalidOperationException($"Text file 'Localization/{languageCode}/{area}.json' not found in the plugin assembly");
-
-        return ReadFile(typeof(GoPayLocaleService).Assembly, file.ResourceName);
-    }
-
-    /// <summary>
-    /// Load all the texts of a language, merged from its areas. A resource name present in two areas is an error
-    /// </summary>
-    /// <param name="languageCode">Language code</param>
-    /// <returns>Texts by resource name</returns>
+    /// <returns>Texts by resource name, in the order of the file</returns>
     public static IDictionary<string, string> LoadResources(string languageCode)
     {
+        var file = GetFiles().FirstOrDefault(file => file.LanguageCode == languageCode);
+        if (file.ResourceName is null)
+            throw new InvalidOperationException($"Text file 'Localization/{languageCode}{_fileExtension}' not found in the plugin assembly");
+
+        using var stream = typeof(GoPayLocaleService).Assembly.GetManifestResourceStream(file.ResourceName)
+            ?? throw new InvalidOperationException($"Text file '{file.ResourceName}' not found in the plugin assembly");
+        using var reader = new StreamReader(stream);
+
+        //a resource name used twice is an error, not a silent overwrite
+        var json = JObject.Parse(reader.ReadToEnd(), new JsonLoadSettings { DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error });
         var resources = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var area in GetAreas(languageCode))
+        foreach (var property in json.Properties())
         {
-            foreach (var (name, value) in LoadResources(languageCode, area))
+            if (property.Value.Type != JTokenType.String)
+                throw new InvalidOperationException($"Text file '{file.ResourceName}': the value of '{property.Name}' is not a text");
+
+            if (!IsPluginResourceName(property.Name))
             {
-                if (!resources.TryAdd(name, value))
-                    throw new InvalidOperationException($"Texts of '{languageCode}': '{name}' is in more than one file");
+                throw new InvalidOperationException($"Text file '{file.ResourceName}': '{property.Name}' is not '{GoPayDefaults.FriendlyNameLocaleResource}' " +
+                    $"and does not start with '{GoPayDefaults.LocaleResourcePrefix}.' or '{GoPayDefaults.EnumLocaleResourcePrefix}.'");
             }
+
+            if (!resources.TryAdd(property.Name, property.Value.Value<string>()))
+                throw new InvalidOperationException($"Text file '{file.ResourceName}': '{property.Name}' is there more than once");
         }
 
         return resources;
@@ -191,7 +160,9 @@ public class GoPayLocaleService
     }
 
     /// <summary>
-    /// Add the texts when the plugin is installed: English to every language of the shop, Czech to the Czech languages
+    /// Add the texts when the plugin is installed: English to every language of the shop, Czech to the Czech languages.
+    /// Among them is the name nopCommerce shows the payment option under (<see cref="GoPayDefaults.FriendlyNameLocaleResource"/>),
+    /// which the merchant changes per language in the "Edit" window of the plugin
     /// </summary>
     /// <returns>A task that represents the asynchronous operation</returns>
     public virtual async Task InstallAsync()
@@ -219,8 +190,11 @@ public class GoPayLocaleService
                 .ToListAsync())
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
+            //the name of the payment option is written at installation only: without it nopCommerce shows the name
+            //of plugin.json, and that is how the merchant removes a name in the "Edit" window of the plugin
             var missingResources = GetResourcesFor(language)
-                .Where(resource => !existingNames.Contains(resource.Key))
+                .Where(resource => !existingNames.Contains(resource.Key) &&
+                    !resource.Key.Equals(GoPayDefaults.FriendlyNameLocaleResource, StringComparison.OrdinalIgnoreCase))
                 .ToDictionary(resource => resource.Key, resource => resource.Value);
 
             //nothing exists under these names, so this call only inserts
@@ -237,6 +211,9 @@ public class GoPayLocaleService
     {
         await _localizationService.DeleteLocaleResourcesAsync($"{GoPayDefaults.LocaleResourcePrefix}.");
         await _localizationService.DeleteLocaleResourcesAsync($"{GoPayDefaults.EnumLocaleResourcePrefix}.");
+
+        //nopCommerce keeps the localized name of a plugin when the plugin is uninstalled; this one came with the plugin
+        await _localizationService.DeleteLocaleResourceAsync(GoPayDefaults.FriendlyNameLocaleResource);
     }
 
     #endregion

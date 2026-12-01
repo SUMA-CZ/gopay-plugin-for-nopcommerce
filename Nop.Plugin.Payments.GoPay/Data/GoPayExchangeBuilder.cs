@@ -20,9 +20,9 @@ public class GoPayExchangeBuilder : NopEntityBuilder<GoPayExchange>
     {
         table
             .WithColumn(nameof(GoPayExchange.CreatedOnUtc)).AsNopDateTime2().NotNullable().Indexed("IX_GoPayExchange_CreatedOnUtc")
-            .WithColumn(nameof(GoPayExchange.GoId)).AsString(50).Nullable()
-            .WithColumn(nameof(GoPayExchange.Method)).AsString(10).Nullable()
-            .WithColumn(nameof(GoPayExchange.GoPayPaymentId)).AsString(100).Nullable();
+            .WithColumn(nameof(GoPayExchange.GoId)).AsString(GoPayDefaults.ColumnLength.GoId).Nullable()
+            .WithColumn(nameof(GoPayExchange.Method)).AsString(GoPayDefaults.ColumnLength.HttpMethod).Nullable()
+            .WithColumn(nameof(GoPayExchange.GoPayPaymentId)).AsString(GoPayDefaults.ColumnLength.GoPayPaymentId).Nullable();
     }
 
     #endregion

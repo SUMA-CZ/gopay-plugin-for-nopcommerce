@@ -1,12 +1,14 @@
 using System.Text.RegularExpressions;
 using AwesomeAssertions;
+using Newtonsoft.Json.Linq;
 using Nop.Plugin.Payments.GoPay.Services;
+using Nop.Plugin.Payments.GoPay.Tests.Infrastructure;
 using NUnit.Framework;
 
 namespace Nop.Plugin.Payments.GoPay.Tests.Localization;
 
 /// <summary>
-/// The text files Localization/{language}/{area}.json: English and Czech must stay in step
+/// The text files Localization/en.json and Localization/cs.json: English and Czech must stay in step
 /// </summary>
 [TestFixture]
 public class LocaleFilesTests
@@ -20,31 +22,54 @@ public class LocaleFilesTests
     }
 
     [Test]
-    public void BothLanguagesHaveTheSameAreas()
+    public void ThereIsOneTextFilePerLanguage()
     {
-        GoPayLocaleService.GetAreas("cs").Should().BeEquivalentTo(GoPayLocaleService.GetAreas("en"));
-        GoPayLocaleService.GetAreas("en").Should().NotBeEmpty();
+        var directory = Path.Combine(PluginSource.Directory, "Localization");
+
+        Directory.GetFileSystemEntries(directory).Select(Path.GetFileName).Should().BeEquivalentTo("cs.json", "en.json");
     }
 
     [Test]
-    public void EveryAreaHasTheSameResourceNamesInBothLanguages()
+    public void BothLanguagesHaveTheSameResourceNames()
     {
-        foreach (var area in GoPayLocaleService.GetAreas("en"))
-        {
-            var english = GoPayLocaleService.LoadResources("en", area).Keys;
-            var czech = GoPayLocaleService.LoadResources("cs", area).Keys;
+        var english = GoPayLocaleService.LoadResources("en").Keys;
+        var czech = GoPayLocaleService.LoadResources("cs").Keys;
 
-            czech.Except(english).Should().BeEmpty($"Localization/cs/{area}.json must not have resource names that Localization/en/{area}.json lacks");
-            english.Except(czech).Should().BeEmpty($"Localization/en/{area}.json must not have resource names that Localization/cs/{area}.json lacks");
+        english.Should().NotBeEmpty();
+        czech.Except(english).Should().BeEmpty("Localization/cs.json must not have resource names that Localization/en.json lacks");
+        english.Except(czech).Should().BeEmpty("Localization/en.json must not have resource names that Localization/cs.json lacks");
+    }
+
+    [Test]
+    public void ResourceNamesAreSorted()
+    {
+        foreach (var language in _languages)
+        {
+            var file = Path.Combine(PluginSource.Directory, "Localization", $"{language}.json");
+            var names = JObject.Parse(File.ReadAllText(file)).Properties().Select(property => property.Name).ToList();
+
+            names.Should().Equal(names.OrderBy(name => name, StringComparer.Ordinal), $"the names of Localization/{language}.json are kept sorted");
         }
     }
 
     [Test]
-    public void NoResourceNameIsInTwoAreas()
+    public void TextFilesLoad()
     {
-        //loading the merged texts throws when a name is in more than one file, when a name has a wrong prefix or a value is not a text
+        //loading throws when a name is there twice, when a name does not belong to the plugin or a value is not a text
         foreach (var language in _languages)
             FluentActions.Invoking(() => GoPayLocaleService.LoadResources(language)).Should().NotThrow();
+    }
+
+    [Test]
+    public void PaymentOptionHasANameInBothLanguages()
+    {
+        //the name nopCommerce shows in checkout, on the order and in e-mails; no customer text mentions GoPay (CHK-2)
+        GoPayDefaults.FriendlyNameLocaleResource.Should().Be("Plugins.FriendlyName.Payments.GoPay");
+        foreach (var language in _languages)
+        {
+            GoPayLocaleService.LoadResources(language)[GoPayDefaults.FriendlyNameLocaleResource]
+                .Should().NotBeNullOrWhiteSpace().And.NotContainEquivalentOf("gopay");
+        }
     }
 
     [Test]

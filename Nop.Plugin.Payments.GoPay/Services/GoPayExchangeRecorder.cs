@@ -12,14 +12,6 @@ public class GoPayExchangeRecorder : IGoPayExchangeRecorder
 {
     #region Fields
 
-    //lengths of the bounded columns, see GoPayExchangeBuilder; a longer value would make some databases refuse the row
-    private const int GO_ID_LENGTH = 50;
-    private const int METHOD_LENGTH = 10;
-    private const int PAYMENT_ID_LENGTH = 100;
-
-    //number of rows loaded and saved at once when the old content is removed
-    private const int CONTENT_PRUNE_BATCH_SIZE = 500;
-
     private readonly GoPayAccountStateService _accountStateService;
     private readonly ILogger _logger;
     private readonly IRepository<GoPayExchange> _exchangeRepository;
@@ -150,14 +142,14 @@ public class GoPayExchangeRecorder : IGoPayExchangeRecorder
 
         //nopCommerce has no update by a condition, so the rows are loaded and saved in batches.
         //The number of batches is bounded by the number of rows the table may hold
-        var batches = GoPayDefaults.ExchangeRetentionRows / CONTENT_PRUNE_BATCH_SIZE + 1;
+        var batches = GoPayDefaults.ExchangeRetentionRows / GoPayDefaults.ExchangeContentPruneBatchSize + 1;
         for (var batch = 0; batch < batches; batch++)
         {
             var exchanges = await _exchangeRepository.Table
                 .Where(exchange => exchange.CreatedOnUtc < createdBeforeUtc
                     && (exchange.RequestContent != null || exchange.ResponseContent != null))
                 .OrderBy(exchange => exchange.Id)
-                .Take(CONTENT_PRUNE_BATCH_SIZE)
+                .Take(GoPayDefaults.ExchangeContentPruneBatchSize)
                 .ToListAsync();
             if (!exchanges.Any())
                 return;
@@ -195,13 +187,13 @@ public class GoPayExchangeRecorder : IGoPayExchangeRecorder
                 CreatedOnUtc = record.CreatedOnUtc == default ? DateTime.UtcNow : record.CreatedOnUtc,
                 Direction = record.Direction,
                 IsProduction = record.IsProduction,
-                GoId = Fit(record.GoId?.Trim(), GO_ID_LENGTH),
-                Method = Fit(record.Method, METHOD_LENGTH),
+                GoId = Fit(record.GoId?.Trim(), GoPayDefaults.ColumnLength.GoId),
+                Method = Fit(record.Method, GoPayDefaults.ColumnLength.HttpMethod),
                 Path = string.IsNullOrEmpty(record.Path) ? null : record.Path,
                 StatusCode = record.StatusCode,
                 DurationMilliseconds = record.DurationMilliseconds,
                 OrderId = record.OrderId,
-                GoPayPaymentId = Fit(record.GoPayPaymentId, PAYMENT_ID_LENGTH),
+                GoPayPaymentId = Fit(record.GoPayPaymentId, GoPayDefaults.ColumnLength.GoPayPaymentId),
                 Error = RedactOrDrop(record.Error, ref redactionFailure),
 
                 //the content is not even redacted, let alone stored, while the debug log is off

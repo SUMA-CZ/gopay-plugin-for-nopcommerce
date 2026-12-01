@@ -73,7 +73,7 @@ public class LocaleUsageTests
                 missing.Add($"{name} ({string.Join(", ", files.Distinct())})");
         }
 
-        missing.Should().BeEmpty("every resource name used in the code and the views must be in Localization/en/*.json (and cs)");
+        missing.Should().BeEmpty("every resource name used in the code and the views must be in Localization/en.json (and cs.json)");
     }
 
     [Test]
@@ -92,6 +92,7 @@ public class LocaleUsageTests
     {
         var usedNames = FindUsedNames(_resourceNameRegex).Keys.ToList();
         var unused = GoPayLocaleService.LoadResources("en").Keys
+            .Where(name => !name.Equals(GoPayDefaults.FriendlyNameLocaleResource, StringComparison.OrdinalIgnoreCase))
             .Where(name => !usedNames.Any(usedName => IsNameStart(usedName)
                 ? name.StartsWith(usedName, StringComparison.OrdinalIgnoreCase)
                 : name.Equals(usedName, StringComparison.OrdinalIgnoreCase) || name.Equals($"{usedName}.Hint", StringComparison.OrdinalIgnoreCase)))

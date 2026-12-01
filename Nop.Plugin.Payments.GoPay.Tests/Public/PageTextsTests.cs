@@ -18,7 +18,9 @@ public class PageTextsTests
 
     private static IDictionary<string, string> LoadPageTexts(string language)
     {
-        return GoPayLocaleService.LoadResources(language, "pages");
+        return GoPayLocaleService.LoadResources(language)
+            .Where(text => text.Key.StartsWith(PREFIX, StringComparison.Ordinal))
+            .ToDictionary(text => text.Key, text => text.Value);
     }
 
     [Test]
@@ -38,7 +40,7 @@ public class PageTextsTests
     }
 
     [Test]
-    public void TextFileHasNothingButTheTextsOfThePages()
+    public void PagesHaveNoOtherTexts()
     {
         var expected = Enum.GetValues<PaymentResultPage>()
             .SelectMany(page => new[] { $"{PREFIX}{page}.Title", $"{PREFIX}{page}.Text" })

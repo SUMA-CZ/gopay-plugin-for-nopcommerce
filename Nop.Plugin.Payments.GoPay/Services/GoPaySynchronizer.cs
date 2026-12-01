@@ -24,12 +24,6 @@ public class GoPaySynchronizer
     /// </summary>
     private const string MISMATCH_NOTE = "payment-mismatch";
 
-    /// <summary>
-    /// The lengths of the columns the state and the payment instrument are stored in
-    /// </summary>
-    private const int STATE_LENGTH = 50;
-    private const int PAYMENT_INSTRUMENT_LENGTH = 100;
-
     #endregion
 
     #region Fields
@@ -293,7 +287,7 @@ public class GoPaySynchronizer
     {
         var current = await _paymentRecordService.GetByIdAsync(payment.Id) ?? payment;
         var previousState = current.State;
-        var state = Shorten(details.State, STATE_LENGTH);
+        var state = Shorten(details.State, GoPayDefaults.ColumnLength.State);
 
         var stored = !(GetStateOrder(state) < GetStateOrder(previousState));
         if (stored)
@@ -301,7 +295,7 @@ public class GoPaySynchronizer
             current.State = state;
             current.LastResponse = details.Json ?? current.LastResponse;
 
-            var paymentInstrument = Shorten(details.Charge?.PaymentInstrument?.PaymentInstrument, PAYMENT_INSTRUMENT_LENGTH);
+            var paymentInstrument = Shorten(details.Charge?.PaymentInstrument?.PaymentInstrument, GoPayDefaults.ColumnLength.PaymentInstrument);
             if (!string.IsNullOrEmpty(paymentInstrument))
                 current.PaymentInstrument = paymentInstrument;
             if (!string.IsNullOrWhiteSpace(details.Charge?.FailReason))
@@ -842,12 +836,12 @@ public class GoPaySynchronizer
     /// <summary>
     /// Gets the longest time a request waits for another request that is marking the same order as paid
     /// </summary>
-    protected virtual TimeSpan ClaimWaitTime => TimeSpan.FromSeconds(3);
+    protected virtual TimeSpan ClaimWaitTime => GoPayDefaults.ClaimWaitTime;
 
     /// <summary>
     /// Gets the time between two looks at whether the other request has finished
     /// </summary>
-    protected virtual TimeSpan ClaimWaitStep => TimeSpan.FromMilliseconds(100);
+    protected virtual TimeSpan ClaimWaitStep => GoPayDefaults.ClaimWaitStep;
 
     #endregion
 

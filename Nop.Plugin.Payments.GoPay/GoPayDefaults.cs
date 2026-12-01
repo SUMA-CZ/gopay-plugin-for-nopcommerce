@@ -1,4 +1,5 @@
 using Nop.Core;
+using Nop.Services.Localization;
 
 namespace Nop.Plugin.Payments.GoPay;
 
@@ -33,6 +34,12 @@ public class GoPayDefaults
     /// Gets the prefix of the locale resources of the plugin enumerations
     /// </summary>
     public static string EnumLocaleResourcePrefix => "Enums.Nop.Plugin.Payments.GoPay";
+
+    /// <summary>
+    /// Gets the name of the locale resource nopCommerce reads the name of the payment option from, per language
+    /// (see ILocalizationService.GetLocalizedFriendlyNameAsync); without it the name of plugin.json is shown
+    /// </summary>
+    public static string FriendlyNameLocaleResource => $"{NopLocalizationDefaults.PluginNameLocaleStringResourcesPrefix}{SystemName}";
 
     /// <summary>
     /// Gets the code of the language the Czech texts are installed for (compared with the unique SEO code of a language)
@@ -72,6 +79,12 @@ public class GoPayDefaults
     /// Gets the event types read from the event log (comma-separated)
     /// </summary>
     public static string EventTypes => "payments.*,refunds.*";
+
+    /// <summary>
+    /// Gets the longest order number GoPay takes (documentation release 5.2.0, Payment Create Request). The order number
+    /// of a payment is cut to it before it is sent, and what was sent is stored and later compared with GoPay's answer
+    /// </summary>
+    public static int OrderNumberLength => 128;
 
     /// <summary>
     /// Gets the currencies GoPay can charge
@@ -163,6 +176,54 @@ public class GoPayDefaults
     /// Gets the time without a successful read of the event log after which the alert "event log unreadable" is raised
     /// </summary>
     public static TimeSpan EventLogUnreadableAfter => TimeSpan.FromMinutes(60);
+
+    /// <summary>
+    /// Gets the time after which GoPay expires a payment nobody tried to pay (GoPay's default)
+    /// </summary>
+    public static TimeSpan PaymentLifetime => TimeSpan.FromHours(1);
+
+    /// <summary>
+    /// Gets the time before its expiration from which an untouched payment is no longer continued and a new one is created:
+    /// the customer needs time to pay
+    /// </summary>
+    public static TimeSpan PaymentReuseMargin => TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// Gets the longest time a status check waits for another request that is marking the same order as paid
+    /// </summary>
+    public static TimeSpan ClaimWaitTime => TimeSpan.FromSeconds(3);
+
+    /// <summary>
+    /// Gets the time between two looks of a waiting status check at whether the other request has finished
+    /// </summary>
+    public static TimeSpan ClaimWaitStep => TimeSpan.FromMilliseconds(100);
+
+    /// <summary>
+    /// Gets the number of days GoPay keeps an event in its event log; nothing older is asked for
+    /// </summary>
+    public static int EventRetentionDays => 30;
+
+    /// <summary>
+    /// Gets the number of events asked for in one page of the event log (the highest GoPay allows)
+    /// </summary>
+    public static int EventPageSize => 100;
+
+    /// <summary>
+    /// Gets the number of pages of the event log after which one read gives up
+    /// </summary>
+    public static int EventPageLimit => 1000;
+
+    /// <summary>
+    /// Gets the time after its receipt at which a stored event is given up (marked as processed, with one log entry) when the
+    /// status check of its payment cannot succeed by repeating it: GoPay does not know the payment, or the credentials
+    /// the payment was created with are no longer stored
+    /// </summary>
+    public static TimeSpan UnprocessableEventAge => TimeSpan.FromHours(24);
+
+    /// <summary>
+    /// Gets the number of rows of the exchange log loaded and saved at once when old content is removed
+    /// </summary>
+    public static int ExchangeContentPruneBatchSize => 500;
 
     #endregion
 
@@ -347,6 +408,110 @@ public class GoPayDefaults
         /// Gets the states in which a payment can no longer become paid
         /// </summary>
         public static IReadOnlyList<string> Closed => [PAID, CANCELED, TIMEOUTED, PARTIALLY_REFUNDED, REFUNDED];
+    }
+
+    /// <summary>
+    /// Represents the GoPay event types the plugin knows. Types are kept as the strings GoPay sent;
+    /// an event of a type that is not listed here is stored and asks for nothing
+    /// </summary>
+    public class EventType
+    {
+        /// <summary>
+        /// A payment was paid
+        /// </summary>
+        public const string PAYMENTS_PAID = "payments.paid";
+
+        /// <summary>
+        /// A payment was cancelled or declined
+        /// </summary>
+        public const string PAYMENTS_CANCELED = "payments.canceled";
+
+        /// <summary>
+        /// A payment expired
+        /// </summary>
+        public const string PAYMENTS_TIMEOUTED = "payments.timeouted";
+
+        /// <summary>
+        /// A refund was carried out
+        /// </summary>
+        public const string REFUNDS_SUCCEEDED = "refunds.succeeded";
+
+        /// <summary>
+        /// A refund failed
+        /// </summary>
+        public const string REFUNDS_FAILED = "refunds.failed";
+
+        /// <summary>
+        /// Gets the event types that lead to a status check of their payment
+        /// </summary>
+        public static IReadOnlyList<string> Checked => [PAYMENTS_PAID, PAYMENTS_CANCELED, PAYMENTS_TIMEOUTED, REFUNDS_SUCCEEDED, REFUNDS_FAILED];
+    }
+
+    /// <summary>
+    /// Represents the lengths of the bounded text columns of the plugin tables. The table builders create the columns with them
+    /// and the services cut or refuse longer values with them, because some databases refuse a row with a longer value
+    /// </summary>
+    public class ColumnLength
+    {
+        /// <summary>
+        /// Gets the length of a GoPay payment identifier
+        /// </summary>
+        public static int GoPayPaymentId => 100;
+
+        /// <summary>
+        /// Gets the length of a GoPay refund identifier
+        /// </summary>
+        public static int GoPayRefundId => 100;
+
+        /// <summary>
+        /// Gets the length of a GoID
+        /// </summary>
+        public static int GoId => 50;
+
+        /// <summary>
+        /// Gets the length of the key of an account (environment and GoID)
+        /// </summary>
+        public static int AccountKey => 100;
+
+        /// <summary>
+        /// Gets the length of a claim key
+        /// </summary>
+        public static int ClaimKey => 200;
+
+        /// <summary>
+        /// Gets the length of a currency code
+        /// </summary>
+        public static int CurrencyCode => 10;
+
+        /// <summary>
+        /// Gets the length of the order number sent to GoPay
+        /// </summary>
+        public static int OrderNumber => OrderNumberLength;
+
+        /// <summary>
+        /// Gets the length of a GoPay payment state
+        /// </summary>
+        public static int State => 50;
+
+        /// <summary>
+        /// Gets the length of the name of the payment instrument GoPay reports
+        /// </summary>
+        public static int PaymentInstrument => 100;
+
+        /// <summary>
+        /// Gets the length of a GoPay event identifier
+        /// </summary>
+        public static int EventId => 100;
+
+        /// <summary>
+        /// Gets the length of a GoPay event type
+        /// </summary>
+        public static int EventType => 100;
+
+        /// <summary>
+        /// Gets the length of an HTTP method
+        /// </summary>
+        public static int HttpMethod => 10;
     }
 
     /// <summary>
