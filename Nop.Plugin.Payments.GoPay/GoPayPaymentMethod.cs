@@ -3,6 +3,7 @@ using Nop.Core.Domain.Cms;
 using Nop.Core.Domain.Orders;
 using Nop.Core.Domain.Payments;
 using Nop.Plugin.Payments.GoPay.Components;
+using Nop.Plugin.Payments.GoPay.Components.Admin;
 using Nop.Plugin.Payments.GoPay.Services;
 using Nop.Services.Cms;
 using Nop.Services.Configuration;
@@ -303,7 +304,8 @@ public class GoPayPaymentMethod : BasePlugin, IPaymentMethod, IWidgetPlugin
     {
         return Task.FromResult<IList<string>>(new List<string>
         {
-            PublicWidgetZones.OrderSummaryPaymentMethodInfo
+            PublicWidgetZones.OrderSummaryPaymentMethodInfo,
+            AdminWidgetZones.OrderDetailsBlock
         });
     }
 
@@ -318,6 +320,9 @@ public class GoPayPaymentMethod : BasePlugin, IPaymentMethod, IWidgetPlugin
 
         if (widgetZone.Equals(PublicWidgetZones.OrderSummaryPaymentMethodInfo))
             return typeof(FallbackCurrencyNoticeViewComponent);
+
+        if (widgetZone.Equals(AdminWidgetZones.OrderDetailsBlock))
+            return typeof(OrderBlockViewComponent);
 
         return null;
     }

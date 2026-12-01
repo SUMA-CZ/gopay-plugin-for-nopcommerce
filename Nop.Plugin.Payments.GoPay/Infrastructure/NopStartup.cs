@@ -38,11 +38,13 @@ public class NopStartup : INopStartup
         //order sync
         services.AddScoped<GoPayAlertMessageService>();
         services.AddScoped<GoPayAlertService>();
+        services.AddScoped<GoPayCancellationService>();
         services.AddScoped<GoPayCheckoutService>();
         services.AddScoped<GoPayCurrencyService>();
         services.AddScoped<GoPayEventService>();
         services.AddScoped<GoPayLocaleService>();
         services.AddScoped<GoPayNoteService>();
+        services.AddScoped<GoPayOrderOpenedService>();
         services.AddScoped<GoPayPayAgainService>();
         services.AddScoped<GoPayPaymentService>();
         services.AddScoped<GoPayRefundService>();

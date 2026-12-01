@@ -11,7 +11,7 @@ namespace Nop.Plugin.Payments.GoPay.Tests.Infrastructure;
 /// Each instance is created once per context, so services share their dependencies as in one request.
 /// Replace anything with <see cref="Use{T}"/> or <see cref="Mock{T}"/> before the first <see cref="Get{T}"/> that needs it
 /// </summary>
-public class GoPayTestContext
+public class GoPayTestContext : IServiceProvider
 {
     private readonly IServiceProvider _serviceProvider;
     private readonly Dictionary<Type, object> _instances = new();
@@ -36,12 +36,23 @@ public class GoPayTestContext
     }
 
     /// <summary>
+    /// Get an instance by type, for a class of the plugin that takes its services from the container itself
+    /// </summary>
+    public object GetService(Type serviceType)
+    {
+        return Get(serviceType);
+    }
+
+    /// <summary>
     /// Get an instance by type
     /// </summary>
     public object Get(Type type)
     {
         if (_instances.TryGetValue(type, out var instance))
             return instance;
+
+        if (type == typeof(IServiceProvider))
+            return this;
 
         if (type == typeof(HttpClient))
             return _instances[type] = new HttpClient(Http, false);

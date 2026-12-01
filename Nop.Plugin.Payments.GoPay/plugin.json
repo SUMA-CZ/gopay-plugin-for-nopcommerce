@@ -2,7 +2,7 @@
   "Group": "Payment methods",
   "FriendlyName": "Online payment",
   "SystemName": "Payments.GoPay",
-  "Version": "0.3.0",
+  "Version": "0.4.0",
   "SupportedVersions": [ "5.00" ],
   "Author": "SUMA",
   "DisplayOrder": 1,

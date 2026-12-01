@@ -1,0 +1,166 @@
+using System.Reflection;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using Nop.Core.Domain.Orders;
+using Nop.Data;
+using Nop.Services.Events;
+using Nop.Services.Logging;
+using Nop.Web.Areas.Admin.Models.Orders;
+using Nop.Web.Framework.Events;
+using Nop.Web.Framework.Models;
+using Nop.Web.Models.Order;
+
+namespace Nop.Plugin.Payments.GoPay.Services;
+
+/// <summary>
+/// Represents the plugin event consumer
+/// </summary>
+public class EventConsumer :
+    IConsumer<OrderStatusChangedEvent>,
+    IConsumer<ModelPreparedEvent<BaseNopModel>>
+{
+    #region Fields
+
+    private readonly IHttpContextAccessor _httpContextAccessor;
+    private readonly IServiceProvider _serviceProvider;
+
+    #endregion
+
+    #region Ctor
+
+    public EventConsumer(IHttpContextAccessor httpContextAccessor,
+        IServiceProvider serviceProvider)
+    {
+        //nopCommerce builds this class for every model it prepares and for every change of an order status, in every request.
+        //What the plugin needs for the rare case that concerns it is therefore taken from the container only then
+        _httpContextAccessor = httpContextAccessor;
+        _serviceProvider = serviceProvider;
+    }
+
+    #endregion
+
+    #region Utilities
+
+    /// <summary>
+    /// Get a value indicating whether the current request opens an order page: a GET of the passed action of an order controller
+    /// </summary>
+    /// <param name="action">Action name</param>
+    /// <returns>True when it does</returns>
+    private bool IsOrderPage(string action)
+    {
+        var httpContext = _httpContextAccessor.HttpContext;
+        if (httpContext is null || !HttpMethods.IsGet(httpContext.Request.Method))
+            return false;
+
+        var routeValues = httpContext.GetRouteData()?.Values;
+
+        return string.Equals(routeValues?["controller"]?.ToString(), "Order", StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(routeValues?["action"]?.ToString(), action, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Copy the plain values (texts, numbers, dates, flags) of a model to another one of the same type. Lists stay as they are
+    /// </summary>
+    /// <typeparam name="TModel">Type of the model</typeparam>
+    /// <param name="source">Model to take the values from</param>
+    /// <param name="target">Model to write the values to</param>
+    private static void CopyValues<TModel>(TModel source, TModel target)
+    {
+        foreach (var property in typeof(TModel).GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        {
+            if (!property.CanRead || !property.CanWrite || property.GetIndexParameters().Length > 0)
+                continue;
+
+            var type = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
+            if (type.IsPrimitive || type.IsEnum || type == typeof(string) || type == typeof(decimal) || type == typeof(DateTime) || type == typeof(Guid))
+                property.SetValue(target, property.GetValue(source));
+        }
+    }
+
+    /// <summary>
+    /// Check the payments of the order whose page is being opened; when that changed the order, get the order as it is now
+    /// </summary>
+    /// <param name="orderId">Order identifier</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains the order when the page model has to be corrected; otherwise null
+    /// </returns>
+    private async Task<Order> CheckOpenedOrderAsync(int orderId)
+    {
+        var orderRepository = _serviceProvider.GetRequiredService<IRepository<Order>>();
+        var order = await orderRepository.Table.FirstOrDefaultAsync(order => order.Id == orderId);
+        if (order is null || order.Deleted || !await _serviceProvider.GetRequiredService<GoPayOrderOpenedService>().CheckAsync(order))
+            return null;
+
+        return await orderRepository.Table.FirstOrDefaultAsync(order => order.Id == orderId);
+    }
+
+    #endregion
+
+    #region Methods
+
+    /// <summary>
+    /// Handle the order status changed event: the untouched GoPay payments of an order that became cancelled,
+    /// by anyone or by nopCommerce's auto-cancel, are cancelled at GoPay
+    /// </summary>
+    /// <param name="eventMessage">Event message</param>
+    /// <returns>A task that represents the asynchronous operation</returns>
+    public async Task HandleEventAsync(OrderStatusChangedEvent eventMessage)
+    {
+        if (eventMessage?.Order is null || eventMessage.Order.OrderStatus != OrderStatus.Cancelled ||
+            eventMessage.PreviousOrderStatus == OrderStatus.Cancelled)
+        {
+            return;
+        }
+
+        //an order of another payment method is none of the plugin's business
+        if (!string.Equals(eventMessage.Order.PaymentMethodSystemName, GoPayDefaults.SystemName, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        await _serviceProvider.GetRequiredService<GoPayCancellationService>().CancelPaymentsAsync(eventMessage.Order);
+    }
+
+    /// <summary>
+    /// Handle the model prepared event: when the merchant or the customer opens an order, its GoPay payments are checked
+    /// (see <see cref="GoPayOrderOpenedService"/>) and, after a change, the statuses the page shows are corrected.
+    /// The page is shown whatever happens here
+    /// </summary>
+    /// <param name="eventMessage">Event message</param>
+    /// <returns>A task that represents the asynchronous operation</returns>
+    public async Task HandleEventAsync(ModelPreparedEvent<BaseNopModel> eventMessage)
+    {
+        try
+        {
+            if (eventMessage?.Model is OrderModel adminModel && IsOrderPage("Edit"))
+            {
+                var order = await CheckOpenedOrderAsync(adminModel.Id);
+                if (order is not null)
+                {
+                    CopyValues(await _serviceProvider.GetRequiredService<Nop.Web.Areas.Admin.Factories.IOrderModelFactory>()
+                        .PrepareOrderModelAsync(null, order), adminModel);
+                }
+            }
+            else if (eventMessage?.Model is OrderDetailsModel publicModel && IsOrderPage("Details"))
+            {
+                var order = await CheckOpenedOrderAsync(publicModel.Id);
+                if (order is not null)
+                    CopyValues(await _serviceProvider.GetRequiredService<Nop.Web.Factories.IOrderModelFactory>().PrepareOrderDetailsModelAsync(order), publicModel);
+            }
+        }
+        catch (Exception exception)
+        {
+            try
+            {
+                await _serviceProvider.GetRequiredService<ILogger>()
+                    .WarningAsync($"{GoPayDefaults.LogPrefix}: The payments of an opened order could not be checked. {exception.Message}", exception);
+            }
+            catch
+            {
+                //nothing more can be done
+            }
+        }
+    }
+
+    #endregion
+}

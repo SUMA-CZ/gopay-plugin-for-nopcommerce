@@ -3,8 +3,12 @@ using Nop.Core;
 using Nop.Plugin.Payments.GoPay.Domain;
 using Nop.Plugin.Payments.GoPay.Models.Admin;
 using Nop.Plugin.Payments.GoPay.Services;
+using Nop.Plugin.Payments.GoPay.Services.Api;
 using Nop.Services;
 using Nop.Services.Configuration;
+using Nop.Services.Helpers;
+using Nop.Services.Orders;
+using Nop.Services.Security;
 
 namespace Nop.Plugin.Payments.GoPay.Factories;
 
@@ -15,7 +19,13 @@ public class GoPayAdminModelFactory
 {
     #region Fields
 
+    private readonly GoPayCurrencyService _currencyService;
+    private readonly GoPayPaymentRecordService _paymentRecordService;
+    private readonly GoPayRefundRecordService _refundRecordService;
     private readonly GoPaySettingsProvider _settingsProvider;
+    private readonly IDateTimeHelper _dateTimeHelper;
+    private readonly IOrderService _orderService;
+    private readonly IPermissionService _permissionService;
     private readonly ISettingService _settingService;
     private readonly IStoreContext _storeContext;
 
@@ -23,11 +33,23 @@ public class GoPayAdminModelFactory
 
     #region Ctor
 
-    public GoPayAdminModelFactory(GoPaySettingsProvider settingsProvider,
+    public GoPayAdminModelFactory(GoPayCurrencyService currencyService,
+        GoPayPaymentRecordService paymentRecordService,
+        GoPayRefundRecordService refundRecordService,
+        GoPaySettingsProvider settingsProvider,
+        IDateTimeHelper dateTimeHelper,
+        IOrderService orderService,
+        IPermissionService permissionService,
         ISettingService settingService,
         IStoreContext storeContext)
     {
+        _currencyService = currencyService;
+        _paymentRecordService = paymentRecordService;
+        _refundRecordService = refundRecordService;
         _settingsProvider = settingsProvider;
+        _dateTimeHelper = dateTimeHelper;
+        _orderService = orderService;
+        _permissionService = permissionService;
         _settingService = settingService;
         _storeContext = storeContext;
     }
@@ -118,6 +140,27 @@ public class GoPayAdminModelFactory
             return clientSecret.Trim();
 
         return string.IsNullOrEmpty(goId) && string.IsNullOrEmpty(clientId) ? null : storedClientSecret;
+    }
+
+    /// <summary>
+    /// Write an amount GoPay works with (in minor units) with its currency
+    /// </summary>
+    /// <param name="amountInMinorUnits">Amount in minor units</param>
+    /// <param name="currencyCode">Currency code</param>
+    /// <returns>Text</returns>
+    private string FormatAmount(long amountInMinorUnits, string currencyCode)
+    {
+        return $"{_currencyService.FromMinorUnits(amountInMinorUnits).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)} {currencyCode}";
+    }
+
+    /// <summary>
+    /// Write JSON so that it can be read; what is not JSON stays as it is
+    /// </summary>
+    /// <param name="json">JSON</param>
+    /// <returns>Text</returns>
+    private static string FormatJson(string json)
+    {
+        return GoPayJson.TryParse(json, out var token) ? token.ToString(Newtonsoft.Json.Formatting.Indented) : json;
     }
 
     #endregion
@@ -259,6 +302,69 @@ public class GoPayAdminModelFactory
         settings.DebugLog = IsPosted(model.DebugLog_OverrideForStore) ? model.DebugLog : sharedSettings.DebugLog;
 
         return settings;
+    }
+
+    /// <summary>
+    /// Prepare the model of the GoPay block of the admin order page: every GoPay payment made for the order with its
+    /// identifier, date, amount, current state and refunds, and the data GoPay returned for it
+    /// </summary>
+    /// <param name="orderId">Order identifier</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains the model; null when the order has no GoPay payment
+    /// </returns>
+    public virtual async Task<OrderBlockModel> PrepareOrderBlockModelAsync(int orderId)
+    {
+        var order = await _orderService.GetOrderByIdAsync(orderId);
+        if (order is null)
+            return null;
+
+        var payments = await _paymentRecordService.GetByOrderIdAsync(orderId);
+        if (!payments.Any())
+            return null;
+
+        var refunds = await _refundRecordService.GetByOrderIdAsync(orderId);
+        var model = new OrderBlockModel
+        {
+            OrderId = orderId,
+            CanCheckStatus = await _permissionService.AuthorizeAsync(StandardPermission.Orders.ORDERS_CREATE_EDIT_DELETE)
+        };
+
+        foreach (var payment in payments)
+        {
+            var paymentModel = new OrderBlockModel.PaymentModel
+            {
+                GoPayPaymentId = payment.GoPayPaymentId,
+                IsProduction = payment.IsProduction,
+                PaidTheOrder = string.Equals(order.CaptureTransactionId?.Trim(), payment.GoPayPaymentId, StringComparison.OrdinalIgnoreCase),
+                CreatedOn = await _dateTimeHelper.ConvertToUserTimeAsync(payment.CreatedOnUtc, DateTimeKind.Utc),
+                LastCheckedOn = payment.LastCheckedOnUtc.HasValue
+                    ? await _dateTimeHelper.ConvertToUserTimeAsync(payment.LastCheckedOnUtc.Value, DateTimeKind.Utc)
+                    : null,
+                Amount = FormatAmount(payment.AmountInMinorUnits, payment.CurrencyCode),
+                State = payment.State,
+                PaymentInstrument = payment.PaymentInstrument,
+                FailReason = payment.FailReason,
+                LastResponse = FormatJson(payment.LastResponse)
+            };
+
+            foreach (var refund in refunds.Where(refund => refund.PaymentRecordId == payment.Id))
+            {
+                paymentModel.Refunds.Add(new OrderBlockModel.RefundModel
+                {
+                    GoPayRefundId = refund.GoPayRefundId,
+                    CreatedOn = await _dateTimeHelper.ConvertToUserTimeAsync(refund.CreatedOnUtc, DateTimeKind.Utc),
+                    Amount = FormatAmount(refund.AmountInMinorUnits, refund.CurrencyCode),
+                    State = refund.State,
+                    IssuedAtGoPay = refund.Origin == GoPayRefundOrigin.GoPayAccount,
+                    Recorded = refund.BookedOnUtc.HasValue && refund.OrderRefundedAmountBefore.HasValue
+                });
+            }
+
+            model.Payments.Add(paymentModel);
+        }
+
+        return model;
     }
 
     #endregion

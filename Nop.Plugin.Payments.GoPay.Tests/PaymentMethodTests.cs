@@ -63,7 +63,7 @@ public class PaymentMethodTests : GoPayTest
     {
         var paymentMethod = Context.Create<GoPayPaymentMethod>();
 
-        (await paymentMethod.GetWidgetZonesAsync()).Should().Equal(PublicWidgetZones.OrderSummaryPaymentMethodInfo);
+        (await paymentMethod.GetWidgetZonesAsync()).Should().Contain(PublicWidgetZones.OrderSummaryPaymentMethodInfo);
         paymentMethod.GetWidgetViewComponent(PublicWidgetZones.OrderSummaryPaymentMethodInfo).Should().NotBeNull();
         paymentMethod.GetPublicViewComponent().Should().NotBeNull();
     }

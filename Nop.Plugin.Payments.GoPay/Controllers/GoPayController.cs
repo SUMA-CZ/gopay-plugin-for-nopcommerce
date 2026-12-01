@@ -28,7 +28,9 @@ public class GoPayController : BasePaymentController
     private readonly GoPayAccountStateService _accountStateService;
     private readonly GoPayAdminModelFactory _modelFactory;
     private readonly GoPayHttpClient _goPayHttpClient;
+    private readonly GoPayPaymentRecordService _paymentRecordService;
     private readonly GoPaySettingsProvider _settingsProvider;
+    private readonly GoPaySynchronizer _synchronizer;
     private readonly ILocalizationService _localizationService;
     private readonly INotificationService _notificationService;
     private readonly ISettingService _settingService;
@@ -41,7 +43,9 @@ public class GoPayController : BasePaymentController
     public GoPayController(GoPayAccountStateService accountStateService,
         GoPayAdminModelFactory modelFactory,
         GoPayHttpClient goPayHttpClient,
+        GoPayPaymentRecordService paymentRecordService,
         GoPaySettingsProvider settingsProvider,
+        GoPaySynchronizer synchronizer,
         ILocalizationService localizationService,
         INotificationService notificationService,
         ISettingService settingService,
@@ -50,7 +54,9 @@ public class GoPayController : BasePaymentController
         _accountStateService = accountStateService;
         _modelFactory = modelFactory;
         _goPayHttpClient = goPayHttpClient;
+        _paymentRecordService = paymentRecordService;
         _settingsProvider = settingsProvider;
+        _synchronizer = synchronizer;
         _localizationService = localizationService;
         _notificationService = notificationService;
         _settingService = settingService;
@@ -196,6 +202,52 @@ public class GoPayController : BasePaymentController
         await CheckCredentialsAsync(previousSettings, settings, true);
 
         return RedirectToAction("Configure");
+    }
+
+    /// <summary>
+    /// Check the payments of an order with GoPay now, for the button of the GoPay block of the admin order page.
+    /// A payment that ended unpaid (cancelled, expired) is not asked about. What GoPay refused or could not answer
+    /// is told to the admin as a message; nothing ends with an error page
+    /// </summary>
+    /// <param name="orderId">Order identifier</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains the JSON result; the page shows the queued notifications when it is loaded again
+    /// </returns>
+    [HttpPost]
+    [CheckPermission(StandardPermission.Orders.ORDERS_CREATE_EDIT_DELETE)]
+    public async Task<IActionResult> CheckStatus(int orderId)
+    {
+        var payments = (await _paymentRecordService.GetByOrderIdAsync(orderId))
+            .Where(payment => payment.State is not (GoPayDefaults.PaymentState.CANCELED or GoPayDefaults.PaymentState.TIMEOUTED))
+            .ToList();
+        if (!payments.Any())
+        {
+            _notificationService.WarningNotification(await _localizationService.GetResourceAsync("Plugins.Payments.GoPay.OrderBlock.CheckStatus.Nothing"));
+
+            return Json(new { Result = true });
+        }
+
+        var changed = false;
+        var checkedCount = 0;
+        foreach (var payment in payments)
+        {
+            var result = await _synchronizer.SynchronizeAsync(payment.GoPayPaymentId, GoPayDefaults.SignalSource.ADMIN);
+            changed |= result.Changed;
+            if (result.Outcome == GoPaySyncOutcome.Synchronized)
+                checkedCount++;
+            else if (!string.IsNullOrWhiteSpace(result.Message))
+                _notificationService.WarningNotification(result.Message);
+        }
+
+        if (checkedCount > 0)
+        {
+            _notificationService.SuccessNotification(string.Format(await _localizationService.GetResourceAsync(changed
+                ? "Plugins.Payments.GoPay.OrderBlock.CheckStatus.Changed"
+                : "Plugins.Payments.GoPay.OrderBlock.CheckStatus.Unchanged"), checkedCount));
+        }
+
+        return Json(new { Result = true });
     }
 
     #endregion

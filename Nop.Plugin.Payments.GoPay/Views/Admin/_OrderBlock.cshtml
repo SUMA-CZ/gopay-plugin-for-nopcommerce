@@ -1,0 +1,108 @@
+@model OrderBlockModel
+
+<nop-card asp-name="order-gopay" asp-icon="fas fa-credit-card" asp-title="@T("Plugins.Payments.GoPay.OrderBlock.Title")" asp-hide-block-attribute-name="GoPayOrderBlock.HideBlock" asp-hide="false">
+    <div class="card-body" id="gopay-order-block">
+        <table class="table table-hover table-bordered">
+            <thead>
+                <tr>
+                    <th>@T("Plugins.Payments.GoPay.OrderBlock.PaymentId")</th>
+                    <th>@T("Plugins.Payments.GoPay.OrderBlock.CreatedOn")</th>
+                    <th>@T("Plugins.Payments.GoPay.OrderBlock.Amount")</th>
+                    <th>@T("Plugins.Payments.GoPay.OrderBlock.State")</th>
+                    <th>@T("Plugins.Payments.GoPay.OrderBlock.Refunds")</th>
+                    <th>@T("Plugins.Payments.GoPay.OrderBlock.LastCheckedOn")</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var payment in Model.Payments)
+                {
+                    <tr>
+                        <td>
+                            @payment.GoPayPaymentId
+                            @if (payment.PaidTheOrder)
+                            {
+                                <span class="badge badge-success">@T("Plugins.Payments.GoPay.OrderBlock.PaidTheOrder")</span>
+                            }
+                            @if (!payment.IsProduction)
+                            {
+                                <span class="badge badge-warning">@T("Plugins.Payments.GoPay.OrderBlock.Test")</span>
+                            }
+                        </td>
+                        <td>@payment.CreatedOn.ToString("g")</td>
+                        <td>@payment.Amount</td>
+                        <td>
+                            @payment.State
+                            @if (!string.IsNullOrEmpty(payment.PaymentInstrument))
+                            {
+                                <br /><small>@payment.PaymentInstrument</small>
+                            }
+                            @if (!string.IsNullOrEmpty(payment.FailReason))
+                            {
+                                <br /><small>@payment.FailReason</small>
+                            }
+                        </td>
+                        <td>
+                            @if (!payment.Refunds.Any())
+                            {
+                                <text>@T("Plugins.Payments.GoPay.OrderBlock.NoRefunds")</text>
+                            }
+                            @foreach (var refund in payment.Refunds)
+                            {
+                                <div>
+                                    @refund.GoPayRefundId: @refund.Amount, @refund.State, @refund.CreatedOn.ToString("g")
+                                    @if (refund.IssuedAtGoPay)
+                                    {
+                                        <span class="badge badge-info">@T("Plugins.Payments.GoPay.OrderBlock.IssuedAtGoPay")</span>
+                                    }
+                                    @if (refund.Recorded)
+                                    {
+                                        <span class="badge badge-success">@T("Plugins.Payments.GoPay.OrderBlock.Recorded")</span>
+                                    }
+                                </div>
+                            }
+                        </td>
+                        <td>@(payment.LastCheckedOn?.ToString("g"))</td>
+                    </tr>
+                    @if (!string.IsNullOrEmpty(payment.LastResponse))
+                    {
+                        <tr>
+                            <td colspan="6">
+                                <details>
+                                    <summary>@T("Plugins.Payments.GoPay.OrderBlock.LastResponse")</summary>
+                                    <pre>@payment.LastResponse</pre>
+                                </details>
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+        @if (Model.CanCheckStatus)
+        {
+            <button type="button" id="gopay-check-status" class="btn btn-primary">
+                <i class="fas fa-sync-alt"></i>
+                @T("Plugins.Payments.GoPay.OrderBlock.CheckStatus")
+            </button>
+            <script asp-location="Footer">
+                $(function () {
+                    $('#gopay-check-status').on('click', function () {
+                        var button = $(this);
+                        button.prop('disabled', true);
+                        var postData = { orderId: @Model.OrderId };
+                        addAntiForgeryToken(postData);
+                        $.ajax({
+                            cache: false,
+                            type: 'POST',
+                            url: '@Url.RouteUrl(GoPayDefaults.Route.CheckStatus)',
+                            data: postData,
+                            complete: function () {
+                                //what the check found is shown by the reloaded page, as notifications
+                                location.reload();
+                            }
+                        });
+                    });
+                });
+            </script>
+        }
+    </div>
+</nop-card>

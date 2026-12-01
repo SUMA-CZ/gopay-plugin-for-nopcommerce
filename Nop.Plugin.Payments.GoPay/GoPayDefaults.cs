@@ -329,6 +329,11 @@ public class GoPayDefaults
         public static string PaymentFailed => "Plugin.Payments.GoPay.PaymentFailed";
 
         /// <summary>
+        /// Gets the name of the route of the button "Check status with GoPay now" of the admin order page
+        /// </summary>
+        public static string CheckStatus => "Plugin.Payments.GoPay.CheckStatus";
+
+        /// <summary>
         /// Gets the name of the route that starts paying an order again
         /// </summary>
         public static string PayAgain => "Plugin.Payments.GoPay.PayAgain";
@@ -609,6 +614,11 @@ public class GoPayDefaults
         /// The customer or the merchant opened the order
         /// </summary>
         public const string ORDER_OPENED = "order-opened";
+
+        /// <summary>
+        /// The order was cancelled and its untouched payment could not be cancelled at GoPay
+        /// </summary>
+        public const string ORDER_CANCELLED = "order-cancelled";
 
         /// <summary>
         /// The button "Check status with GoPay now" in admin
