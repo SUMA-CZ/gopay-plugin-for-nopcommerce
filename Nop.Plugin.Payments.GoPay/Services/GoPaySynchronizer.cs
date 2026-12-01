@@ -1,4 +1,13 @@
+using System.Globalization;
+using Nop.Core.Domain.Logging;
+using Nop.Core.Domain.Orders;
+using Nop.Core.Domain.Payments;
+using Nop.Data;
+using Nop.Plugin.Payments.GoPay.Domain;
 using Nop.Plugin.Payments.GoPay.Services.Api;
+using Nop.Plugin.Payments.GoPay.Services.Api.Models;
+using Nop.Services.Logging;
+using Nop.Services.Orders;
 
 namespace Nop.Plugin.Payments.GoPay.Services;
 
@@ -8,17 +17,772 @@ namespace Nop.Plugin.Payments.GoPay.Services;
 /// </summary>
 public class GoPaySynchronizer
 {
+    #region Constants
+
+    /// <summary>
+    /// What stands in place of the state in the claim of the note about a payment that does not match its order
+    /// </summary>
+    private const string MISMATCH_NOTE = "payment-mismatch";
+
+    /// <summary>
+    /// The lengths of the columns the state and the payment instrument are stored in
+    /// </summary>
+    private const int STATE_LENGTH = 50;
+    private const int PAYMENT_INSTRUMENT_LENGTH = 100;
+
+    #endregion
+
     #region Fields
 
+    private readonly GoPayAccountStateService _accountStateService;
+    private readonly GoPayAlertService _alertService;
+    private readonly GoPayClaimService _claimService;
     private readonly GoPayHttpClient _goPayHttpClient;
+    private readonly GoPayLocaleService _localeService;
+    private readonly GoPayPaymentRecordService _paymentRecordService;
+    private readonly GoPaySettingsProvider _settingsProvider;
+    private readonly ILogger _logger;
+    private readonly IOrderProcessingService _orderProcessingService;
+    private readonly IOrderService _orderService;
+    private readonly IRepository<Order> _orderRepository;
 
     #endregion
 
     #region Ctor
 
-    public GoPaySynchronizer(GoPayHttpClient goPayHttpClient)
+    public GoPaySynchronizer(GoPayAccountStateService accountStateService,
+        GoPayAlertService alertService,
+        GoPayClaimService claimService,
+        GoPayHttpClient goPayHttpClient,
+        GoPayLocaleService localeService,
+        GoPayPaymentRecordService paymentRecordService,
+        GoPaySettingsProvider settingsProvider,
+        ILogger logger,
+        IOrderProcessingService orderProcessingService,
+        IOrderService orderService,
+        IRepository<Order> orderRepository)
     {
+        _accountStateService = accountStateService;
+        _alertService = alertService;
+        _claimService = claimService;
         _goPayHttpClient = goPayHttpClient;
+        _localeService = localeService;
+        _paymentRecordService = paymentRecordService;
+        _settingsProvider = settingsProvider;
+        _logger = logger;
+        _orderProcessingService = orderProcessingService;
+        _orderService = orderService;
+        _orderRepository = orderRepository;
+    }
+
+    #endregion
+
+    #region Utilities
+
+    #region Texts and log
+
+    /// <summary>
+    /// Get a text for the merchant in the default language of the store of the payment
+    /// </summary>
+    /// <param name="payment">Payment record</param>
+    /// <param name="resourceName">Resource name</param>
+    /// <param name="arguments">Values for the placeholders of the text</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains the text
+    /// </returns>
+    private async Task<string> GetTextAsync(GoPayPayment payment, string resourceName, params object[] arguments)
+    {
+        return await _localeService.GetMerchantTextAsync(resourceName, payment.StoreId, arguments);
+    }
+
+    /// <summary>
+    /// Get the name of the environment a payment was created in
+    /// </summary>
+    /// <param name="payment">Payment record</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains the name of the environment
+    /// </returns>
+    private async Task<string> GetEnvironmentNameAsync(GoPayPayment payment)
+    {
+        return payment.IsProduction
+            ? await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.Environment.Production")
+            : await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.Environment.Test");
+    }
+
+    /// <summary>
+    /// Get GoPay's own values about the state of a payment, to be put after the plain sentence:
+    /// the state as GoPay sent it and, when GoPay gave them, the payment method used and the reason of a failure
+    /// </summary>
+    /// <param name="payment">Payment record with the state stored</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains the values
+    /// </returns>
+    private async Task<string> GetGoPayValuesAsync(GoPayPayment payment)
+    {
+        var values = new List<string> { await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.Values.State", payment.State) };
+        if (!string.IsNullOrWhiteSpace(payment.PaymentInstrument))
+            values.Add(await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.Values.Method", payment.PaymentInstrument));
+        if (!string.IsNullOrWhiteSpace(payment.FailReason))
+            values.Add(await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.Values.FailReason", payment.FailReason));
+
+        return string.Join(", ", values);
+    }
+
+    /// <summary>
+    /// Write an entry to the system log. A log that cannot be written must not change how the check ends
+    /// </summary>
+    /// <param name="level">Log level</param>
+    /// <param name="message">Sentence for the merchant</param>
+    /// <param name="payment">Payment record</param>
+    /// <param name="source">Where the signal came from</param>
+    /// <param name="exception">Exception, when there is one</param>
+    /// <returns>A task that represents the asynchronous operation</returns>
+    private async Task LogAsync(LogLevel level, string message, GoPayPayment payment, string source, Exception exception = null)
+    {
+        try
+        {
+            var text = $"{GoPayDefaults.LogPrefix}: {message} Order: {payment?.OrderId}. GoPay payment: {payment?.GoPayPaymentId}. Signal: {source}.";
+            switch (level)
+            {
+                case LogLevel.Error:
+                    await _logger.ErrorAsync(text, exception);
+                    break;
+                case LogLevel.Warning:
+                    await _logger.WarningAsync(text, exception);
+                    break;
+                default:
+                    await _logger.InformationAsync(text, exception);
+                    break;
+            }
+        }
+        catch
+        {
+            //nothing more can be done
+        }
+    }
+
+    /// <summary>
+    /// Raise an alert about a payment
+    /// </summary>
+    /// <param name="alertCode">Alert code</param>
+    /// <param name="payment">Payment record</param>
+    /// <param name="order">Order</param>
+    /// <param name="message">Sentence for the merchant</param>
+    /// <param name="goPayValues">GoPay's own values</param>
+    /// <returns>A task that represents the asynchronous operation</returns>
+    private async Task RaiseAlertAsync(string alertCode, GoPayPayment payment, Order order, string message, string goPayValues)
+    {
+        await _alertService.RaiseAsync(alertCode, new GoPayAlertContext
+        {
+            Message = message,
+            StoreId = payment.StoreId,
+            Order = order,
+            GoPayPaymentId = payment.GoPayPaymentId,
+            GoPayDetails = goPayValues
+        });
+    }
+
+    #endregion
+
+    #region Order and record
+
+    /// <summary>
+    /// Get an order as it is in the database now. nopCommerce's order service keeps an order for the whole request
+    /// and would hand out a copy that does not show what another request has done meanwhile
+    /// </summary>
+    /// <param name="orderId">Order identifier</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains the order; null when there is none
+    /// </returns>
+    private async Task<Order> GetOrderAsync(int orderId)
+    {
+        return await _orderRepository.Table.FirstOrDefaultAsync(order => order.Id == orderId);
+    }
+
+    /// <summary>
+    /// Get the position of a state in the life of a payment (GoPay documents that a payment only moves forward)
+    /// </summary>
+    /// <param name="state">GoPay payment state</param>
+    /// <returns>Position; null for a state the plugin does not know</returns>
+    private static int? GetStateOrder(string state)
+    {
+        return state switch
+        {
+            GoPayDefaults.PaymentState.CREATED => 0,
+            GoPayDefaults.PaymentState.PAYMENT_METHOD_CHOSEN => 1,
+            GoPayDefaults.PaymentState.AUTHORIZED => 2,
+            GoPayDefaults.PaymentState.PAID or GoPayDefaults.PaymentState.CANCELED or GoPayDefaults.PaymentState.TIMEOUTED => 3,
+            GoPayDefaults.PaymentState.PARTIALLY_REFUNDED => 4,
+            GoPayDefaults.PaymentState.REFUNDED => 5,
+            _ => null
+        };
+    }
+
+    /// <summary>
+    /// Get a value indicating whether a state means that the payment was paid
+    /// </summary>
+    /// <param name="state">GoPay payment state</param>
+    /// <returns>True for a paid payment, refunded or not</returns>
+    private static bool IsPaidState(string state)
+    {
+        return state is GoPayDefaults.PaymentState.PAID or GoPayDefaults.PaymentState.PARTIALLY_REFUNDED or GoPayDefaults.PaymentState.REFUNDED;
+    }
+
+    /// <summary>
+    /// Shorten a value of GoPay to the length of its column, so that an unexpected value cannot fail the check
+    /// </summary>
+    /// <param name="value">Value</param>
+    /// <param name="length">Length of the column</param>
+    /// <returns>Value</returns>
+    private static string Shorten(string value, int length)
+    {
+        value = value?.Trim();
+
+        return value is null || value.Length <= length ? value : value[..length];
+    }
+
+    /// <summary>
+    /// Get a value indicating whether the payment GoPay reports is the one the shop created:
+    /// the same payment, order number, amount and currency. Only the shop's own record decides
+    /// </summary>
+    /// <param name="payment">Payment record</param>
+    /// <param name="details">GoPay's answer</param>
+    /// <returns>True when they match</returns>
+    private static bool Matches(GoPayPayment payment, PaymentDetails details)
+    {
+        return string.Equals(details.Id?.Trim(), payment.GoPayPaymentId?.Trim(), StringComparison.OrdinalIgnoreCase) &&
+            string.Equals((details.OrderNumber ?? string.Empty).Trim(), (payment.OrderNumber ?? string.Empty).Trim(), StringComparison.Ordinal) &&
+            details.Amount == payment.AmountInMinorUnits &&
+            string.Equals(details.Currency?.Trim(), payment.CurrencyCode?.Trim(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Get a value indicating whether the last answer stored with a payment reports a failed attempt to pay
+    /// </summary>
+    /// <param name="payment">Payment record</param>
+    /// <returns>True when the stored answer has a failed charge</returns>
+    private static bool HasFailedCharge(GoPayPayment payment)
+    {
+        try
+        {
+            return GoPayJson.TryParse(payment.LastResponse, out var json) &&
+                (GoPayJson.ToObject<PaymentDetails>(json, true)?.Charge?.Failed ?? false);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Store GoPay's answer with the record of the payment. The record is read again right before it is written, because
+    /// GoPay took its time to answer and nopCommerce writes the whole row. An answer that is older than what is stored
+    /// (another request asked later and wrote earlier) does not put the state back
+    /// </summary>
+    /// <param name="payment">Payment record</param>
+    /// <param name="details">GoPay's answer</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains the record as stored, whether the answer was stored and whether the stored state changed
+    /// </returns>
+    private async Task<(GoPayPayment Payment, bool Stored, bool StateChanged)> StoreAnswerAsync(GoPayPayment payment, PaymentDetails details)
+    {
+        var current = await _paymentRecordService.GetByIdAsync(payment.Id) ?? payment;
+        var previousState = current.State;
+        var state = Shorten(details.State, STATE_LENGTH);
+
+        var stored = !(GetStateOrder(state) < GetStateOrder(previousState));
+        if (stored)
+        {
+            current.State = state;
+            current.LastResponse = details.Json ?? current.LastResponse;
+
+            var paymentInstrument = Shorten(details.Charge?.PaymentInstrument?.PaymentInstrument, PAYMENT_INSTRUMENT_LENGTH);
+            if (!string.IsNullOrEmpty(paymentInstrument))
+                current.PaymentInstrument = paymentInstrument;
+            if (!string.IsNullOrWhiteSpace(details.Charge?.FailReason))
+                current.FailReason = details.Charge.FailReason.Trim();
+        }
+
+        current.LastCheckedOnUtc = DateTime.UtcNow;
+        await _paymentRecordService.UpdateAsync(current);
+
+        return (current, stored, !string.Equals(current.State, previousState, StringComparison.Ordinal));
+    }
+
+    #endregion
+
+    #region Notes
+
+    /// <summary>
+    /// Write a note about a payment to its order, once: whoever gets the claim writes it. The note is the plain sentence
+    /// followed by GoPay's own values, hidden from the customer
+    /// </summary>
+    /// <param name="claimKey">Key of the claim of the note</param>
+    /// <param name="payment">Payment record</param>
+    /// <param name="sentence">Plain sentence</param>
+    /// <param name="goPayValues">GoPay's own values</param>
+    /// <param name="afterNote">What belongs to the note and happens once with it (an alert, a log entry)</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains true when this call had the claim; the note as written
+    /// </returns>
+    private async Task<(bool Written, string Note)> WriteNoteOnceAsync(string claimKey, GoPayPayment payment, string sentence, string goPayValues,
+        Func<string, Task> afterNote = null)
+    {
+        var note = await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.Note", payment.GoPayPaymentId, sentence, goPayValues);
+        if (!await _claimService.TryClaimAsync(claimKey, payment.OrderId))
+            return (false, note);
+
+        //a claim taken over from a request that did not finish can have its note written already
+        var notes = await _orderService.GetOrderNotesByOrderIdAsync(payment.OrderId);
+        if (notes.All(orderNote => orderNote.Note != note))
+        {
+            await _orderService.InsertOrderNoteAsync(new OrderNote
+            {
+                OrderId = payment.OrderId,
+                Note = note,
+                DisplayToCustomer = false,
+                CreatedOnUtc = DateTime.UtcNow
+            });
+        }
+
+        if (afterNote is not null)
+            await afterNote(note);
+
+        await _claimService.CompleteAsync(claimKey);
+
+        return (true, note);
+    }
+
+    /// <summary>
+    /// Write the note about the state of a payment that does not change its order: every state except "paid".
+    /// The order stays as it is; in particular it is never cancelled, so it stays unpaid and can be paid again
+    /// </summary>
+    /// <param name="payment">Payment record with the state stored</param>
+    /// <param name="chargeFailed">Whether GoPay reports a failed attempt to pay</param>
+    /// <param name="goPayValues">GoPay's own values</param>
+    /// <param name="source">Where the signal came from</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains true when this call wrote the note
+    /// </returns>
+    private async Task<bool> WriteStateNoteAsync(GoPayPayment payment, bool chargeFailed, string goPayValues, string source)
+    {
+        var sentence = payment.State switch
+        {
+            //the note "payment created" is written when the payment is created
+            GoPayDefaults.PaymentState.CREATED => null,
+            GoPayDefaults.PaymentState.PAYMENT_METHOD_CHOSEN => await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.State.Waiting"),
+            GoPayDefaults.PaymentState.CANCELED => chargeFailed
+                ? await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.State.Failed")
+                : await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.State.Cancelled"),
+            GoPayDefaults.PaymentState.TIMEOUTED => await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.State.Expired"),
+            GoPayDefaults.PaymentState.PARTIALLY_REFUNDED => await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.State.PartiallyRefunded"),
+            GoPayDefaults.PaymentState.REFUNDED => await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.State.Refunded"),
+            GoPayDefaults.PaymentState.AUTHORIZED => await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.State.Authorized"),
+            _ => await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.State.Unknown")
+        };
+        if (sentence is null)
+            return false;
+
+        //a state the plugin does not act on is recorded and logged, never an error
+        var logged = GetStateOrder(payment.State) is null || payment.State == GoPayDefaults.PaymentState.AUTHORIZED;
+
+        var (written, _) = await WriteNoteOnceAsync(GoPayDefaults.GetNoteClaimKey(payment.GoPayPaymentId, payment.State), payment, sentence, goPayValues,
+            async note =>
+            {
+                if (logged)
+                    await LogAsync(LogLevel.Warning, note, payment, source);
+            });
+
+        return written;
+    }
+
+    #endregion
+
+    #region Paid
+
+    /// <summary>
+    /// Get what a paid payment means for its order as the order is now, without changing anything
+    /// </summary>
+    /// <param name="payment">Payment record</param>
+    /// <param name="order">Order, read from the database</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains the effect and, for a second payment, the payment the order was paid by
+    /// </returns>
+    private async Task<(PaidEffect Effect, string OtherPaymentId)> GetPaidEffectAsync(GoPayPayment payment, Order order)
+    {
+        if (order is null)
+            return (PaidEffect.OrderNotPayable, null);
+
+        //the order was marked as paid with this payment: by this request's predecessor, or by a request that died right after
+        var paid = order.PaymentStatus is PaymentStatus.Paid or PaymentStatus.PartiallyRefunded or PaymentStatus.Refunded;
+        var paidBy = order.CaptureTransactionId?.Trim();
+        if (paid && string.Equals(paidBy, payment.GoPayPaymentId, StringComparison.OrdinalIgnoreCase))
+            return (PaidEffect.PaidByThisPayment, null);
+
+        if (order.Deleted || order.OrderStatus == OrderStatus.Cancelled)
+            return (PaidEffect.OrderNotPayable, null);
+
+        if (paid && !string.IsNullOrEmpty(paidBy))
+        {
+            var payments = await _paymentRecordService.GetByOrderIdAsync(order.Id);
+            if (payments.Any(other => other.Id != payment.Id && string.Equals(other.GoPayPaymentId, paidBy, StringComparison.OrdinalIgnoreCase)))
+                return (PaidEffect.SecondPayment, paidBy);
+        }
+
+        //paid by hand in admin (a partly refunded order was paid as well, although nopCommerce would let it be marked again)
+        if (order.PaymentStatus is PaymentStatus.Paid or PaymentStatus.PartiallyRefunded)
+            return (PaidEffect.PaidOtherwise, null);
+
+        return _orderProcessingService.CanMarkOrderAsPaid(order)
+            ? (PaidEffect.Markable, null)
+            : (PaidEffect.OrderNotPayable, null);
+    }
+
+    /// <summary>
+    /// Mark the order of a paid payment as paid. Only the request that got the claim of the order comes here.
+    /// The order is read from the database, checked, and marked through nopCommerce's own operation, which changes
+    /// the statuses, writes its note, publishes its events and queues its e-mails. GoPay's payment identifier goes
+    /// to the transaction field of the order with the same write that saves "paid"
+    /// </summary>
+    /// <param name="payment">Payment record</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains the effect, the order, the other payment of a second payment and whether the order was marked now
+    /// </returns>
+    private async Task<(PaidEffect Effect, Order Order, string OtherPaymentId, bool Marked)> MarkAsPaidAsync(GoPayPayment payment)
+    {
+        var order = await GetOrderAsync(payment.OrderId);
+        var (effect, otherPaymentId) = await GetPaidEffectAsync(payment, order);
+        if (effect != PaidEffect.Markable)
+            return (effect, order, otherPaymentId, false);
+
+        order.CaptureTransactionId = payment.GoPayPaymentId;
+        await _orderProcessingService.MarkOrderAsPaidAsync(order);
+
+        return (PaidEffect.PaidByThisPayment, order, null, true);
+    }
+
+    /// <summary>
+    /// Find out what a paid payment means for its order when another request has the claim of the order.
+    /// What the order itself shows is taken at once. Otherwise the owner of the claim is waited for, for a short time:
+    /// the return and the notification of one payment usually arrive together, and the one that lost should not
+    /// report an unpaid order
+    /// </summary>
+    /// <param name="payment">Payment record</param>
+    /// <param name="claimKey">Key of the claim of the order</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains the effect, the order and the other payment of a second payment
+    /// </returns>
+    private async Task<(PaidEffect Effect, Order Order, string OtherPaymentId)> WaitForPaidEffectAsync(GoPayPayment payment, string claimKey)
+    {
+        var giveUpOnUtc = DateTime.UtcNow + ClaimWaitTime;
+        while (true)
+        {
+            //the claim first: when it is completed, the order read after it shows what its owner did
+            var claim = await _claimService.GetAsync(claimKey);
+            var order = await GetOrderAsync(payment.OrderId);
+            var (effect, otherPaymentId) = await GetPaidEffectAsync(payment, order);
+
+            //the order shows it, whoever has the claim
+            if (effect is PaidEffect.PaidByThisPayment or PaidEffect.SecondPayment or PaidEffect.OrderNotPayable)
+                return (effect, order, otherPaymentId);
+
+            if (claim?.CompletedOnUtc is not null)
+            {
+                //the owner finished and no payment of the plugin is on the order. The owner claimed its own note before
+                //it completed the claim, so a request for the same payment writes nothing below; this is another payment
+                var otherPayment = (await _paymentRecordService.GetByOrderIdAsync(payment.OrderId))
+                    .Where(other => other.Id != payment.Id && IsPaidState(other.State))
+                    .MinBy(other => other.Id);
+                if (otherPayment is not null)
+                    return (PaidEffect.SecondPayment, order, otherPayment.GoPayPaymentId);
+
+                //the claim of an order is used once: an order that could be marked again is not marked by a later payment
+                return (effect == PaidEffect.PaidOtherwise ? PaidEffect.PaidOtherwise : PaidEffect.OrderNotPayable, order, null);
+            }
+
+            if (DateTime.UtcNow >= giveUpOnUtc)
+                return (PaidEffect.InProgress, order, null);
+
+            await Task.Delay(ClaimWaitStep);
+        }
+    }
+
+    /// <summary>
+    /// Bring the order in step with a paid payment. The claim "paid" is per order: of any number of requests, for this
+    /// payment or for another payment of the order, one marks the order. The others record what they found:
+    /// nothing for a repeated signal, a note and an alert for a second payment or for an order that cannot become paid,
+    /// a note for an order paid by hand
+    /// </summary>
+    /// <param name="result">Result of the check</param>
+    /// <param name="payment">Payment record with the state stored</param>
+    /// <param name="goPayValues">GoPay's own values</param>
+    /// <param name="source">Where the signal came from</param>
+    /// <returns>A task that represents the asynchronous operation</returns>
+    private async Task ApplyPaidAsync(GoPaySyncResult result, GoPayPayment payment, string goPayValues, string source)
+    {
+        var claimKey = GoPayDefaults.GetPaidClaimKey(payment.OrderId);
+        var owner = await _claimService.TryClaimAsync(claimKey, payment.OrderId);
+
+        PaidEffect effect;
+        Order order;
+        string otherPaymentId;
+        if (owner)
+        {
+            (effect, order, otherPaymentId, var marked) = await MarkAsPaidAsync(payment);
+            result.MarkedAsPaid = marked;
+            result.Changed |= marked;
+        }
+        else
+            (effect, order, otherPaymentId) = await WaitForPaidEffectAsync(payment, claimKey);
+
+        result.Order = order ?? result.Order;
+
+        if (effect == PaidEffect.InProgress)
+        {
+            //the owner of the claim is slow or died. Its claim is taken over once it is old enough, so the signal has to come again
+            result.Outcome = GoPaySyncOutcome.NotChecked;
+            result.Failure = GoPaySyncFailure.EffectInProgress;
+            result.Message = await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.NotChecked.InProgress", payment.GoPayPaymentId, goPayValues);
+            await LogAsync(LogLevel.Warning, result.Message, payment, source);
+
+            return;
+        }
+
+        var (sentence, alertCode) = effect switch
+        {
+            PaidEffect.PaidByThisPayment => (await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.State.Paid"), null),
+            PaidEffect.OrderNotPayable => (await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.State.Paid.OrderNotPayable"),
+                GoPayDefaults.AlertCode.PAID_ORDER_CANCELLED),
+            PaidEffect.SecondPayment => (await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.State.Paid.SecondPayment", otherPaymentId),
+                GoPayDefaults.AlertCode.SECOND_PAYMENT),
+            _ => (await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.State.Paid.AlreadyPaid"), (string)null)
+        };
+
+        //the note, with its alert, before the claim of the order is completed: whoever finds that claim completed
+        //can rely on the note of its owner being claimed already
+        var (written, _) = await WriteNoteOnceAsync(GoPayDefaults.GetNoteClaimKey(payment.GoPayPaymentId, payment.State), payment, sentence, goPayValues,
+            async _ =>
+            {
+                if (alertCode is not null)
+                    await RaiseAlertAsync(alertCode, payment, order, sentence, goPayValues);
+            });
+        result.Changed |= written;
+
+        //an order that carries this payment is done, whoever marked it
+        if (owner || effect == PaidEffect.PaidByThisPayment)
+            await _claimService.CompleteAsync(claimKey);
+    }
+
+    #endregion
+
+    #region Refusals and failures
+
+    /// <summary>
+    /// End the check without having asked GoPay
+    /// </summary>
+    /// <param name="result">Result of the check</param>
+    /// <param name="outcome">How the check ends</param>
+    /// <param name="failure">Why</param>
+    /// <param name="message">Sentence for the merchant</param>
+    /// <param name="level">Level of the log entry</param>
+    /// <param name="source">Where the signal came from</param>
+    /// <param name="exception">Exception, when there is one</param>
+    /// <returns>A task that represents the asynchronous operation</returns>
+    private async Task EndAsync(GoPaySyncResult result, GoPaySyncOutcome outcome, GoPaySyncFailure failure, string message, LogLevel level,
+        string source, Exception exception = null)
+    {
+        result.Outcome = outcome;
+        result.Failure = failure;
+        result.Message = message;
+        await LogAsync(level, message, result.Payment, source, exception);
+    }
+
+    /// <summary>
+    /// End the check after GoPay refused the request or did not answer. Nothing changes on the order.
+    /// Rejected credentials are recorded with the account, which takes the payment option out of the checkout,
+    /// and the merchant is alerted once, not with every signal
+    /// </summary>
+    /// <param name="result">Result of the check</param>
+    /// <param name="exception">What GoPay answered</param>
+    /// <param name="source">Where the signal came from</param>
+    /// <returns>A task that represents the asynchronous operation</returns>
+    private async Task HandleFailedRequestAsync(GoPaySyncResult result, GoPayApiException exception, string source)
+    {
+        var payment = result.Payment;
+        if (exception.CredentialsRejected)
+        {
+            var accountState = await _accountStateService.GetAsync(payment.IsProduction, payment.GoId);
+            var alreadyKnown = accountState is { CredentialsAccepted: false, CredentialsCheckedOnUtc: not null };
+            await _accountStateService.SetCredentialsRejectedAsync(payment.IsProduction, payment.GoId, exception.GoPayDetails);
+
+            var environment = await GetEnvironmentNameAsync(payment);
+            result.Outcome = GoPaySyncOutcome.NotChecked;
+            result.Failure = GoPaySyncFailure.CredentialsRejected;
+            result.Message = await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.NotChecked.CredentialsRejected",
+                payment.GoPayPaymentId, environment, payment.GoId, exception.GoPayDetails);
+
+            if (alreadyKnown)
+                await LogAsync(LogLevel.Error, result.Message, payment, source);
+            else
+            {
+                await RaiseAlertAsync(GoPayDefaults.AlertCode.CREDENTIALS_REJECTED, payment, result.Order,
+                    await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.Alert.CredentialsRejected", environment, payment.GoId), exception.GoPayDetails);
+            }
+
+            return;
+        }
+
+        if (exception.NoAnswer)
+        {
+            await EndAsync(result, GoPaySyncOutcome.NotChecked, GoPaySyncFailure.NoAnswer,
+                await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.NotChecked.NoAnswer", payment.GoPayPaymentId, exception.GoPayDetails),
+                LogLevel.Warning, source);
+
+            return;
+        }
+
+        await EndAsync(result, GoPaySyncOutcome.NotChecked, GoPaySyncFailure.GoPayError,
+            await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.NotChecked.GoPayError", payment.GoPayPaymentId, exception.GoPayDetails),
+            LogLevel.Error, source);
+    }
+
+    /// <summary>
+    /// End the check for a payment that GoPay reports differently from what the shop created. Nothing changes on the order;
+    /// one note is written and the merchant is alerted
+    /// </summary>
+    /// <param name="result">Result of the check</param>
+    /// <param name="details">GoPay's answer</param>
+    /// <returns>A task that represents the asynchronous operation</returns>
+    private async Task HandleMismatchAsync(GoPaySyncResult result, PaymentDetails details)
+    {
+        var payment = result.Payment;
+        var expected = await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.Values.Payment", payment.GoPayPaymentId, payment.OrderNumber,
+            payment.AmountInMinorUnits.ToString(CultureInfo.InvariantCulture), payment.CurrencyCode);
+        var reported = await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.Values.Payment", details.Id, details.OrderNumber,
+            details.Amount.ToString(CultureInfo.InvariantCulture), details.Currency);
+        if (!string.IsNullOrWhiteSpace(details.State))
+            reported = $"{reported}, {await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.Values.State", details.State.Trim())}";
+        var sentence = await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.Mismatch", expected);
+
+        //only the time of the check is stored: an answer that is not about the payment of this order is not kept with it
+        var current = await _paymentRecordService.GetByIdAsync(payment.Id) ?? payment;
+        current.LastCheckedOnUtc = DateTime.UtcNow;
+        await _paymentRecordService.UpdateAsync(current);
+        result.Payment = current;
+
+        var (written, note) = await WriteNoteOnceAsync(GoPayDefaults.GetNoteClaimKey(payment.GoPayPaymentId, MISMATCH_NOTE), payment, sentence, reported,
+            async _ => await RaiseAlertAsync(GoPayDefaults.AlertCode.PAYMENT_MISMATCH, payment, result.Order, sentence, reported));
+
+        result.Outcome = GoPaySyncOutcome.Refused;
+        result.Failure = GoPaySyncFailure.PaymentMismatch;
+        result.Message = note;
+        result.Changed = written;
+    }
+
+    #endregion
+
+    /// <summary>
+    /// Do the status check; see <see cref="SynchronizeAsync(string, string)"/>
+    /// </summary>
+    /// <param name="result">Result of the check, filled in as the check goes on</param>
+    /// <param name="goPayPaymentId">GoPay payment identifier</param>
+    /// <param name="source">Where the signal came from</param>
+    /// <returns>A task that represents the asynchronous operation</returns>
+    private async Task SynchronizeAsync(GoPaySyncResult result, string goPayPaymentId, string source)
+    {
+        //1. the record of the payment; a signal about a payment the shop does not know changes nothing
+        var payment = await _paymentRecordService.GetByGoPayPaymentIdAsync(goPayPaymentId?.Trim());
+        if (payment is null)
+            return;
+
+        result.Payment = payment;
+        result.Order = await GetOrderAsync(payment.OrderId);
+        if (result.Order is null)
+        {
+            await EndAsync(result, GoPaySyncOutcome.Refused, GoPaySyncFailure.OrderNotFound,
+                await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.Refused.OrderNotFound", payment.GoPayPaymentId, payment.OrderId),
+                LogLevel.Error, source);
+
+            return;
+        }
+
+        //an order of another payment method is never touched, not even with a note
+        if (!string.Equals(result.Order.PaymentMethodSystemName, GoPayDefaults.SystemName, StringComparison.OrdinalIgnoreCase))
+        {
+            await EndAsync(result, GoPaySyncOutcome.Refused, GoPaySyncFailure.ForeignPaymentMethod,
+                await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.Refused.ForeignPaymentMethod", payment.GoPayPaymentId,
+                    result.Order.CustomOrderNumber, result.Order.PaymentMethodSystemName),
+                LogLevel.Warning, source);
+
+            return;
+        }
+
+        //2. GoPay is asked with the credentials of the environment and the GoID the payment was created with,
+        //whatever is active now
+        var credentials = await _settingsProvider.GetCredentialsAsync(payment.StoreId, payment.IsProduction, payment.GoId);
+        if (credentials is null)
+        {
+            await EndAsync(result, GoPaySyncOutcome.NotChecked, GoPaySyncFailure.CredentialsMissing,
+                await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.NotChecked.CredentialsMissing", payment.GoPayPaymentId,
+                    await GetEnvironmentNameAsync(payment), payment.GoId),
+                LogLevel.Error, source);
+
+            return;
+        }
+
+        PaymentDetails details;
+        try
+        {
+            details = await _goPayHttpClient.GetPaymentAsync(credentials, payment.GoPayPaymentId, payment.OrderId);
+        }
+        catch (GoPayApiException exception)
+        {
+            await HandleFailedRequestAsync(result, exception, source);
+
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(details?.State))
+        {
+            await EndAsync(result, GoPaySyncOutcome.NotChecked, GoPaySyncFailure.GoPayError,
+                await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.NotChecked.NoState", payment.GoPayPaymentId),
+                LogLevel.Error, source);
+
+            return;
+        }
+
+        //3. the payment GoPay reports must be the one the shop created for this order
+        if (!Matches(payment, details))
+        {
+            await HandleMismatchAsync(result, details);
+
+            return;
+        }
+
+        //4. the state is stored first; the effects follow from what is stored and each of them is applied once.
+        //A request that dies in between leaves its effects to the next signal
+        (payment, var stored, var stateChanged) = await StoreAnswerAsync(payment, details);
+        result.Payment = payment;
+        result.State = payment.State;
+        result.ChargeFailed = stored ? details.Charge?.Failed ?? false : HasFailedCharge(payment);
+        result.Changed = stateChanged;
+        result.Outcome = GoPaySyncOutcome.Synchronized;
+
+        var goPayValues = await GetGoPayValuesAsync(payment);
+        if (payment.State == GoPayDefaults.PaymentState.PAID)
+            await ApplyPaidAsync(result, payment, goPayValues, source);
+        else
+            result.Changed |= await WriteStateNoteAsync(payment, result.ChargeFailed, goPayValues, source);
     }
 
     #endregion
@@ -27,11 +791,13 @@ public class GoPaySynchronizer
 
     /// <summary>
     /// Ask GoPay for the current state of a payment and bring its order in step with it.
-    /// 1. The record of the payment is found; without one nothing happens.
+    /// 1. The record of the payment is found; without one nothing happens. An order whose payment method is not this plugin is never touched.
     /// 2. GoPay is asked with the credentials of the environment and the GoID stored on the record.
     /// 3. The order number, the amount and the currency are compared with the record; on a mismatch nothing changes and the merchant is alerted.
-    /// 4. The new state is stored and each effect on the order is applied at most once (see <see cref="GoPayClaimService"/>).
-    /// An order whose payment method is not this plugin is never touched. An order is never cancelled.
+    /// 4. The new state is stored and each effect on the order is applied at most once (see <see cref="GoPayClaimService"/>):
+    /// one note per payment and state, and the order marked as paid by one request only, whatever number of signals
+    /// and payments of the order arrive.
+    /// An order is never cancelled. Refunds are not recorded on the order yet.
     /// This method does not throw
     /// </summary>
     /// <param name="goPayPaymentId">GoPay payment identifier</param>
@@ -40,9 +806,87 @@ public class GoPaySynchronizer
     /// A task that represents the asynchronous operation
     /// The task result contains the result of the status check
     /// </returns>
-    public virtual Task<GoPaySyncResult> SynchronizeAsync(string goPayPaymentId, string source)
+    public virtual async Task<GoPaySyncResult> SynchronizeAsync(string goPayPaymentId, string source)
     {
-        throw new NotImplementedException();
+        var result = new GoPaySyncResult { Outcome = GoPaySyncOutcome.UnknownPayment };
+        try
+        {
+            await SynchronizeAsync(result, goPayPaymentId, source);
+        }
+        catch (Exception exception)
+        {
+            //whatever failed, the caller gets an answer and the signal should come again. A claim this request holds
+            //stays uncompleted and is taken over by a later signal
+            result.Outcome = GoPaySyncOutcome.NotChecked;
+            result.Failure = GoPaySyncFailure.Error;
+            try
+            {
+                result.Message = await _localeService.GetMerchantTextAsync("Plugins.Payments.GoPay.Sync.NotChecked.Error",
+                    result.Payment?.StoreId ?? 0, goPayPaymentId, exception.Message);
+            }
+            catch
+            {
+                result.Message = exception.Message;
+            }
+
+            await LogAsync(LogLevel.Error, result.Message, result.Payment, source, exception);
+        }
+
+        return result;
+    }
+
+    #endregion
+
+    #region Properties
+
+    /// <summary>
+    /// Gets the longest time a request waits for another request that is marking the same order as paid
+    /// </summary>
+    protected virtual TimeSpan ClaimWaitTime => TimeSpan.FromSeconds(3);
+
+    /// <summary>
+    /// Gets the time between two looks at whether the other request has finished
+    /// </summary>
+    protected virtual TimeSpan ClaimWaitStep => TimeSpan.FromMilliseconds(100);
+
+    #endregion
+
+    #region Nested classes
+
+    /// <summary>
+    /// Represents what a paid payment means for its order
+    /// </summary>
+    private enum PaidEffect
+    {
+        /// <summary>
+        /// The order can be marked as paid
+        /// </summary>
+        Markable,
+
+        /// <summary>
+        /// The order is marked as paid with this payment
+        /// </summary>
+        PaidByThisPayment,
+
+        /// <summary>
+        /// The order is cancelled, deleted or otherwise cannot become paid: money was received for it
+        /// </summary>
+        OrderNotPayable,
+
+        /// <summary>
+        /// Another payment of the plugin was paid for the order before: money was received twice
+        /// </summary>
+        SecondPayment,
+
+        /// <summary>
+        /// The order was marked as paid without the plugin (by hand in admin)
+        /// </summary>
+        PaidOtherwise,
+
+        /// <summary>
+        /// Another request has the claim of the order and was not seen to finish
+        /// </summary>
+        InProgress
     }
 
     #endregion

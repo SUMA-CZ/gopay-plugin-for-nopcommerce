@@ -11,14 +11,16 @@ public enum GoPaySyncOutcome
     UnknownPayment = 0,
 
     /// <summary>
-    /// GoPay could not be asked or refused to answer (unreachable, credentials no longer stored or rejected,
-    /// payment not known to GoPay); nothing changed and the signal should come again
+    /// The order could not be brought in step now and the signal should come again: GoPay could not be asked or refused
+    /// to answer (unreachable, credentials no longer stored or rejected, payment not known to GoPay), another request
+    /// is marking the order as paid and was not seen to finish, or the check failed inside the shop.
+    /// Nothing changed on the order; <see cref="GoPaySyncResult.Failure"/> tells which it was
     /// </summary>
     NotChecked = 1,
 
     /// <summary>
-    /// GoPay answered, but the plugin refused to act: the payment does not match its order,
-    /// or the order belongs to another payment method; nothing changed on the order
+    /// The plugin refused to act: the payment GoPay reports does not match its order, or (GoPay is then not asked at all)
+    /// the order belongs to another payment method or no longer exists; nothing changed on the order
     /// </summary>
     Refused = 2,
 
