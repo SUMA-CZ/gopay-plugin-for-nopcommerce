@@ -8,6 +8,18 @@
 
 <form asp-controller="GoPay" asp-action="Configure" method="post">
     <div class="cards-group">
+        @if (!Model.IsConfigured)
+        {
+            <div class="callout callout-info" id="gopay-quick-setup-start">
+                <h5>@T("Plugins.Payments.GoPay.Configuration.QuickSetup.Start.Title")</h5>
+                <p>@T("Plugins.Payments.GoPay.Configuration.QuickSetup.Start")</p>
+                <a class="btn btn-primary btn-lg" href="@Url.RouteUrl(GoPayDefaults.Route.QuickSetup)">@T("Plugins.Payments.GoPay.Configuration.QuickSetup.Start.Link")</a>
+            </div>
+        }
+        else
+        {
+            <p><a id="gopay-quick-setup-repeat" href="@Url.RouteUrl(GoPayDefaults.Route.QuickSetup)">@T("Plugins.Payments.GoPay.Configuration.QuickSetup.Repeat")</a></p>
+        }
         <div class="card card-default">
             <div class="card-header">
                 @T("Plugins.Payments.GoPay.Configuration.Status")

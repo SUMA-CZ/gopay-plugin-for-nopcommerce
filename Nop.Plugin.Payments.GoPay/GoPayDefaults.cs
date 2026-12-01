@@ -130,6 +130,17 @@ public class GoPayDefaults
     public static string ReturnPath => "Plugins/GoPay/Return";
 
     /// <summary>
+    /// Gets the path of the address webhooks are received at; appended to the URL of the store. The merchant sends
+    /// the address to GoPay, which sets webhooks up on request
+    /// </summary>
+    public static string WebhookPath => "Plugins/GoPay/Webhook";
+
+    /// <summary>
+    /// Gets the number of steps of the quick setup
+    /// </summary>
+    public static int QuickSetupSteps => 6;
+
+    /// <summary>
     /// Gets the path of the notification address given to GoPay; appended to the URL of the order's store
     /// </summary>
     public static string NotificationPath => "Plugins/GoPay/Notification";
@@ -365,6 +376,11 @@ public class GoPayDefaults
         /// Gets the name of the route of the "payment failed" page of an order whose payment could not be created
         /// </summary>
         public static string PaymentFailed => "Plugin.Payments.GoPay.PaymentFailed";
+
+        /// <summary>
+        /// Gets the name of the route of the quick setup
+        /// </summary>
+        public static string QuickSetup => "Plugin.Payments.GoPay.QuickSetup";
 
         /// <summary>
         /// Gets the name of the route of the button "Check status with GoPay now" of the admin order page

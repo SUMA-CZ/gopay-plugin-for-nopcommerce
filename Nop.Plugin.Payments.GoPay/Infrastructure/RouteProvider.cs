@@ -23,6 +23,10 @@ public class RouteProvider : BaseRouteProvider, IRouteProvider
             pattern: "Admin/GoPay/Configure",
             defaults: new { controller = "GoPay", action = "Configure", area = AreaNames.ADMIN });
 
+        endpointRouteBuilder.MapControllerRoute(name: GoPayDefaults.Route.QuickSetup,
+            pattern: "Admin/GoPay/QuickSetup",
+            defaults: new { controller = "GoPay", action = "QuickSetup", area = AreaNames.ADMIN });
+
         endpointRouteBuilder.MapControllerRoute(name: GoPayDefaults.Route.CheckStatus,
             pattern: "Admin/GoPay/CheckStatus",
             defaults: new { controller = "GoPay", action = "CheckStatus", area = AreaNames.ADMIN });

@@ -5,6 +5,7 @@ using Nop.Plugin.Payments.GoPay.Factories;
 using Nop.Plugin.Payments.GoPay.Models.Admin;
 using Nop.Plugin.Payments.GoPay.Services;
 using Nop.Plugin.Payments.GoPay.Services.Api;
+using Nop.Plugin.Payments.GoPay.Validators;
 using Nop.Services.Configuration;
 using Nop.Services.Localization;
 using Nop.Services.Messages;
@@ -147,38 +148,14 @@ public class GoPayController : BasePaymentController
         _notificationService.ErrorNotification(string.Format(await _localizationService.GetResourceAsync(reason), environment, goPayDetails));
     }
 
-    #endregion
-
-    #region Methods
-
-    [CheckPermission(StandardPermission.Configuration.MANAGE_PAYMENT_METHODS)]
-    public async Task<IActionResult> Configure()
+    /// <summary>
+    /// Save a configuration for the store scope selected in admin and check its credentials with GoPay.
+    /// The configuration page and the quick setup both save through here
+    /// </summary>
+    /// <param name="model">Configuration model that passed the validation</param>
+    /// <returns>A task that represents the asynchronous operation</returns>
+    private async Task SaveConfigurationAsync(ConfigurationModel model)
     {
-        var model = await _modelFactory.PrepareConfigurationModelAsync();
-
-        return View("~/Plugins/Payments.GoPay/Views/Admin/Configure.cshtml", model);
-    }
-
-    [HttpPost, ActionName("Configure")]
-    [FormValueRequired("save")]
-    [CheckPermission(StandardPermission.Configuration.MANAGE_PAYMENT_METHODS)]
-    public async Task<IActionResult> Configure(ConfigurationModel model)
-    {
-        if (!ModelState.IsValid)
-        {
-            //a Client Secret that was typed is not sent back, not even with the form it came in
-            foreach (var name in new[] { nameof(ConfigurationModel.TestClientSecret), nameof(ConfigurationModel.ProductionClientSecret) })
-            {
-                if (ModelState.TryGetValue(name, out var entry))
-                {
-                    entry.RawValue = null;
-                    entry.AttemptedValue = null;
-                }
-            }
-
-            return View("~/Plugins/Payments.GoPay/Views/Admin/Configure.cshtml", await _modelFactory.PrepareConfigurationModelAsync(model));
-        }
-
         //load settings for a chosen store scope
         var storeScope = await _storeContext.GetActiveStoreScopeConfigurationAsync();
         var previousSettings = await _settingsProvider.GetSettingsAsync(storeScope);
@@ -213,8 +190,100 @@ public class GoPayController : BasePaymentController
         settings = await _settingsProvider.GetSettingsAsync(storeScope);
         await CheckCredentialsAsync(previousSettings, settings, false);
         await CheckCredentialsAsync(previousSettings, settings, true);
+    }
+
+    #endregion
+
+    #region Methods
+
+    [CheckPermission(StandardPermission.Configuration.MANAGE_PAYMENT_METHODS)]
+    public async Task<IActionResult> Configure()
+    {
+        var model = await _modelFactory.PrepareConfigurationModelAsync();
+
+        return View("~/Plugins/Payments.GoPay/Views/Admin/Configure.cshtml", model);
+    }
+
+    [HttpPost, ActionName("Configure")]
+    [FormValueRequired("save")]
+    [CheckPermission(StandardPermission.Configuration.MANAGE_PAYMENT_METHODS)]
+    public async Task<IActionResult> Configure(ConfigurationModel model)
+    {
+        if (!ModelState.IsValid)
+        {
+            //a Client Secret that was typed is not sent back, not even with the form it came in
+            foreach (var name in new[] { nameof(ConfigurationModel.TestClientSecret), nameof(ConfigurationModel.ProductionClientSecret) })
+            {
+                if (ModelState.TryGetValue(name, out var entry))
+                {
+                    entry.RawValue = null;
+                    entry.AttemptedValue = null;
+                }
+            }
+
+            return View("~/Plugins/Payments.GoPay/Views/Admin/Configure.cshtml", await _modelFactory.PrepareConfigurationModelAsync(model));
+        }
+
+        await SaveConfigurationAsync(model);
 
         return RedirectToAction("Configure");
+    }
+
+    [CheckPermission(StandardPermission.Configuration.MANAGE_PAYMENT_METHODS)]
+    public async Task<IActionResult> QuickSetup(int step = 1)
+    {
+        var model = await _modelFactory.PrepareQuickSetupModelAsync(step);
+
+        return View("~/Plugins/Payments.GoPay/Views/Admin/QuickSetup.cshtml", model);
+    }
+
+    /// <summary>
+    /// Save a step of the quick setup: its values are put into the stored configuration, which is then validated and saved
+    /// the way the configuration page saves it. The next step follows; after the first step only when GoPay accepts
+    /// the credentials of the environment in use
+    /// </summary>
+    /// <param name="model">Posted step</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains the step again when it was not saved; otherwise a redirect to the step that follows
+    /// </returns>
+    [HttpPost, ActionName("QuickSetup")]
+    [FormValueRequired("save")]
+    [CheckPermission(StandardPermission.Configuration.MANAGE_PAYMENT_METHODS)]
+    public async Task<IActionResult> QuickSetupSave(QuickSetupModel model)
+    {
+        var step = Math.Clamp(model?.Step ?? 1, 1, GoPayDefaults.QuickSetupSteps);
+        var configuration = await _modelFactory.MergeQuickSetupStepAsync(step, model?.Configuration ?? new ConfigurationModel());
+
+        //the posted step is a part of the configuration; the rules are those of the whole
+        ModelState.Clear();
+        var validation = await new ConfigurationValidator(_modelFactory, _localizationService).ValidateAsync(configuration);
+        foreach (var failure in validation.Errors)
+            ModelState.AddModelError($"{nameof(QuickSetupModel.Configuration)}.{failure.PropertyName}", failure.ErrorMessage);
+
+        if (!ModelState.IsValid)
+        {
+            return View("~/Plugins/Payments.GoPay/Views/Admin/QuickSetup.cshtml",
+                await _modelFactory.PrepareQuickSetupModelAsync(step, await _modelFactory.PrepareConfigurationModelAsync(configuration)));
+        }
+
+        await SaveConfigurationAsync(configuration);
+
+        //the credentials are checked before the next step
+        if (step == 1)
+        {
+            var storeScope = await _storeContext.GetActiveStoreScopeConfigurationAsync();
+            var credentials = _settingsProvider.GetActiveCredentials(await _settingsProvider.GetSettingsAsync(storeScope));
+            if (credentials is null || !await _accountStateService.AreCredentialsAcceptedAsync(credentials.IsProduction, credentials.GoId))
+            {
+                if (credentials is null)
+                    _notificationService.WarningNotification(await _localizationService.GetResourceAsync("Plugins.Payments.GoPay.QuickSetup.Credentials.Missing"));
+
+                return RedirectToAction("QuickSetup", new { step });
+            }
+        }
+
+        return RedirectToAction("QuickSetup", new { step = Math.Min(step + 1, GoPayDefaults.QuickSetupSteps) });
     }
 
     /// <summary>

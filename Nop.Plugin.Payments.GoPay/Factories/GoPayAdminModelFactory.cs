@@ -10,6 +10,7 @@ using Nop.Services.Configuration;
 using Nop.Services.Helpers;
 using Nop.Services.Orders;
 using Nop.Services.Security;
+using Nop.Services.Stores;
 
 namespace Nop.Plugin.Payments.GoPay.Factories;
 
@@ -31,6 +32,7 @@ public class GoPayAdminModelFactory
     private readonly IPermissionService _permissionService;
     private readonly ISettingService _settingService;
     private readonly IStoreContext _storeContext;
+    private readonly IStoreService _storeService;
     private readonly IWorkContext _workContext;
 
     #endregion
@@ -48,6 +50,7 @@ public class GoPayAdminModelFactory
         IPermissionService permissionService,
         ISettingService settingService,
         IStoreContext storeContext,
+        IStoreService storeService,
         IWorkContext workContext)
     {
         _checklistService = checklistService;
@@ -61,6 +64,7 @@ public class GoPayAdminModelFactory
         _permissionService = permissionService;
         _settingService = settingService;
         _storeContext = storeContext;
+        _storeService = storeService;
         _workContext = workContext;
     }
 
@@ -207,14 +211,30 @@ public class GoPayAdminModelFactory
     /// </returns>
     public virtual async Task<ConfigurationModel> PrepareConfigurationModelAsync()
     {
+        return await PrepareConfigurationModelAsync(true);
+    }
+
+    /// <summary>
+    /// Prepare the configuration model for the store scope selected in admin, with or without the checklist
+    /// </summary>
+    /// <param name="evaluateChecklist">Whether the checklist is evaluated (which asks GoPay about the credentials)</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains the configuration model
+    /// </returns>
+    public virtual async Task<ConfigurationModel> PrepareConfigurationModelAsync(bool evaluateChecklist)
+    {
         var storeScope = await _storeContext.GetActiveStoreScopeConfigurationAsync();
         var settings = await _settingsProvider.GetSettingsAsync(storeScope);
         var model = await PrepareConfigurationModelAsync(settings, settings, storeScope);
 
         model.HideAdvancedBlock = await IsAdvancedBlockHiddenAsync();
 
+        model.IsConfigured = _settingsProvider.GetActiveCredentials(settings) is not null;
+
         //the checklist is evaluated when the page opens; "Check again" opens the page again
-        model.Checklist = await PrepareChecklistModelAsync(storeScope, true);
+        if (evaluateChecklist)
+            model.Checklist = await PrepareChecklistModelAsync(storeScope, true);
         if (storeScope == 0)
             return model;
 
@@ -261,6 +281,7 @@ public class GoPayAdminModelFactory
         return newModel with
         {
             HideAdvancedBlock = await IsAdvancedBlockHiddenAsync(),
+            IsConfigured = _settingsProvider.GetActiveCredentials(storedSettings) is not null,
             UseProduction_OverrideForStore = model.UseProduction_OverrideForStore,
             TestGoId_OverrideForStore = model.TestGoId_OverrideForStore,
             TestClientId_OverrideForStore = model.TestClientId_OverrideForStore,
@@ -345,6 +366,110 @@ public class GoPayAdminModelFactory
         settings.DebugLog = IsPosted(model.DebugLog_OverrideForStore) ? model.DebugLog : sharedSettings.DebugLog;
 
         return settings;
+    }
+
+    /// <summary>
+    /// Prepare the model of a step of the quick setup for the store scope selected in admin
+    /// </summary>
+    /// <param name="step">Number of the step, from 1</param>
+    /// <param name="configuration">Configuration to show; null for the stored one</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains the model
+    /// </returns>
+    public virtual async Task<QuickSetupModel> PrepareQuickSetupModelAsync(int step, ConfigurationModel configuration = null)
+    {
+        var model = new QuickSetupModel
+        {
+            Step = Math.Clamp(step, 1, GoPayDefaults.QuickSetupSteps),
+            StepCount = GoPayDefaults.QuickSetupSteps,
+            Configuration = configuration ?? await PrepareConfigurationModelAsync(false),
+            WebhookEventTypes = GoPayDefaults.EventType.Checked.ToList()
+        };
+
+        var storeScope = await _storeContext.GetActiveStoreScopeConfigurationAsync();
+        model.WebhookUrls = (await _storeService.GetAllStoresAsync())
+            .Where(store => storeScope == 0 || store.Id == storeScope)
+            .Select(store => $"{store.Url?.TrimEnd('/')}/{GoPayDefaults.WebhookPath}")
+            .Distinct()
+            .ToList();
+
+        //the result of the setup
+        if (model.Step == GoPayDefaults.QuickSetupSteps)
+            model.Checklist = await PrepareChecklistModelAsync(storeScope, true);
+
+        return model;
+    }
+
+    /// <summary>
+    /// Put the values a step of the quick setup posted into the stored configuration. Only the values of the step are taken;
+    /// with a store selected they become values of that store
+    /// </summary>
+    /// <param name="step">Number of the step</param>
+    /// <param name="posted">Posted configuration: only the values of the step are filled in</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains the whole configuration as it is to be saved
+    /// </returns>
+    public virtual async Task<ConfigurationModel> MergeQuickSetupStepAsync(int step, ConfigurationModel posted)
+    {
+        ArgumentNullException.ThrowIfNull(posted);
+
+        var model = await PrepareConfigurationModelAsync(false);
+        switch (step)
+        {
+            case 1:
+                model = model with
+                {
+                    UseProduction = posted.UseProduction,
+                    UseProduction_OverrideForStore = true,
+                    TestGoId = posted.TestGoId,
+                    TestGoId_OverrideForStore = true,
+                    TestClientId = posted.TestClientId,
+                    TestClientId_OverrideForStore = true,
+                    TestClientSecret = posted.TestClientSecret,
+                    TestClientSecret_OverrideForStore = true,
+                    ProductionGoId = posted.ProductionGoId,
+                    ProductionGoId_OverrideForStore = true,
+                    ProductionClientId = posted.ProductionClientId,
+                    ProductionClientId_OverrideForStore = true,
+                    ProductionClientSecret = posted.ProductionClientSecret,
+                    ProductionClientSecret_OverrideForStore = true
+                };
+                break;
+
+            case 2:
+                model = model with
+                {
+                    AcceptedCurrencyCodes = posted.AcceptedCurrencyCodes ?? new List<string>(),
+                    AcceptedCurrencyCodes_OverrideForStore = true,
+                    UnacceptedCurrencyBehaviorId = posted.UnacceptedCurrencyBehaviorId,
+                    UnacceptedCurrencyBehaviorId_OverrideForStore = true,
+                    FallbackCurrencyCode = posted.FallbackCurrencyCode,
+                    FallbackCurrencyCode_OverrideForStore = true
+                };
+                break;
+
+            case 3:
+                model = model with { LogoId = posted.LogoId, LogoId_OverrideForStore = true };
+                break;
+
+            case 4:
+                model = model with
+                {
+                    AlertEmailEnabled = posted.AlertEmailEnabled,
+                    AlertEmailEnabled_OverrideForStore = true,
+                    AlertEmailAddress = posted.AlertEmailAddress,
+                    AlertEmailAddress_OverrideForStore = true,
+                    AlertSmsEnabled = posted.AlertSmsEnabled,
+                    AlertSmsEnabled_OverrideForStore = true,
+                    AlertSmsPhoneNumber = posted.AlertSmsPhoneNumber,
+                    AlertSmsPhoneNumber_OverrideForStore = true
+                };
+                break;
+        }
+
+        return model;
     }
 
     /// <summary>

@@ -1,0 +1,303 @@
+@model QuickSetupModel
+
+@{
+    Layout = "_AdminLayout";
+    ViewBag.PageTitle = T("Plugins.Payments.GoPay.QuickSetup.Title").Text;
+    NopHtml.SetActiveMenuItemSystemName("Payment methods");
+    var hasForm = Model.Step <= 4;
+}
+
+<form asp-controller="GoPay" asp-action="QuickSetup" method="post">
+    <input type="hidden" asp-for="Step" />
+    <div class="content-header clearfix">
+        <h1 class="float-left">
+            @T("Plugins.Payments.GoPay.QuickSetup.Title")
+            <small>@T("Plugins.Payments.GoPay.QuickSetup.StepOf", Model.Step, Model.StepCount)</small>
+            <small>
+                <i class="fas fa-arrow-circle-left"></i>
+                <a href="@Url.RouteUrl(GoPayDefaults.Route.Configuration)">@T("Plugins.Payments.GoPay.QuickSetup.BackToConfiguration")</a>
+            </small>
+        </h1>
+    </div>
+    <section class="content">
+        <div class="container-fluid">
+            <div class="form-horizontal">
+                @await Component.InvokeAsync(typeof(StoreScopeConfigurationViewComponent))
+                <div asp-validation-summary="All"></div>
+                <ul class="nav nav-pills mb-3" id="gopay-quick-setup-steps">
+                    @for (var step = 1; step <= Model.StepCount; step++)
+                    {
+                        <li class="nav-item">
+                            <a class="nav-link @(step == Model.Step ? "active" : null)" href="@Url.RouteUrl(GoPayDefaults.Route.QuickSetup, new { step })">@step. @T($"Plugins.Payments.GoPay.QuickSetup.Steps.{step}")</a>
+                        </li>
+                    }
+                </ul>
+                <div class="card card-default" id="gopay-quick-setup-step-@Model.Step">
+                    <div class="card-header">@Model.Step. @T($"Plugins.Payments.GoPay.QuickSetup.Steps.{Model.Step}")</div>
+                    <div class="card-body">
+                        @switch (Model.Step)
+                        {
+                            case 1:
+                    <div class="form-group row">
+                        <div class="col-md-9 offset-md-3">
+                            <p>@T("Plugins.Payments.GoPay.QuickSetup.Step1.Where")</p>
+                            <p>@T("Plugins.Payments.GoPay.QuickSetup.Step1.Environments")</p>
+                            <p>@T("Plugins.Payments.GoPay.QuickSetup.Step1.Checked")</p>
+                        </div>
+                    </div>
+                    <div class="form-group row">
+                        <div class="col-md-3">
+                            <nop-label asp-for="Configuration.UseProduction" />
+                        </div>
+                        <div class="col-md-9">
+                            <nop-editor asp-for="Configuration.UseProduction" />
+                            <span asp-validation-for="Configuration.UseProduction"></span>
+                        </div>
+                    </div>
+                    <p><strong>@T("Plugins.Payments.GoPay.Configuration.Connection.Test")</strong></p>
+                    <div class="form-group row">
+                        <div class="col-md-3">
+                            <nop-label asp-for="Configuration.TestGoId" />
+                        </div>
+                        <div class="col-md-9">
+                            <nop-editor asp-for="Configuration.TestGoId" />
+                            <span asp-validation-for="Configuration.TestGoId"></span>
+                        </div>
+                    </div>
+                    <div class="form-group row">
+                        <div class="col-md-3">
+                            <nop-label asp-for="Configuration.TestClientId" />
+                        </div>
+                        <div class="col-md-9">
+                            <nop-editor asp-for="Configuration.TestClientId" />
+                            <span asp-validation-for="Configuration.TestClientId"></span>
+                        </div>
+                    </div>
+                    <div class="form-group row">
+                        <div class="col-md-3">
+                            <nop-label asp-for="Configuration.TestClientSecret" />
+                        </div>
+                        <div class="col-md-9">
+                            <input type="password" class="form-control" id="@Html.IdFor(model => model.Configuration.TestClientSecret)" name="@Html.NameFor(model => model.Configuration.TestClientSecret)" value="" autocomplete="new-password" />
+                            <em>@T(Model.Configuration.TestClientSecretStored ? "Plugins.Payments.GoPay.Fields.ClientSecret.Stored" : "Plugins.Payments.GoPay.Fields.ClientSecret.NotStored")</em>
+                            <span asp-validation-for="Configuration.TestClientSecret"></span>
+                        </div>
+                    </div>
+                    <p><strong>@T("Plugins.Payments.GoPay.Configuration.Connection.Production")</strong></p>
+                    <div class="form-group row">
+                        <div class="col-md-3">
+                            <nop-label asp-for="Configuration.ProductionGoId" />
+                        </div>
+                        <div class="col-md-9">
+                            <nop-editor asp-for="Configuration.ProductionGoId" />
+                            <span asp-validation-for="Configuration.ProductionGoId"></span>
+                        </div>
+                    </div>
+                    <div class="form-group row">
+                        <div class="col-md-3">
+                            <nop-label asp-for="Configuration.ProductionClientId" />
+                        </div>
+                        <div class="col-md-9">
+                            <nop-editor asp-for="Configuration.ProductionClientId" />
+                            <span asp-validation-for="Configuration.ProductionClientId"></span>
+                        </div>
+                    </div>
+                    <div class="form-group row">
+                        <div class="col-md-3">
+                            <nop-label asp-for="Configuration.ProductionClientSecret" />
+                        </div>
+                        <div class="col-md-9">
+                            <input type="password" class="form-control" id="@Html.IdFor(model => model.Configuration.ProductionClientSecret)" name="@Html.NameFor(model => model.Configuration.ProductionClientSecret)" value="" autocomplete="new-password" />
+                            <em>@T(Model.Configuration.ProductionClientSecretStored ? "Plugins.Payments.GoPay.Fields.ClientSecret.Stored" : "Plugins.Payments.GoPay.Fields.ClientSecret.NotStored")</em>
+                            <span asp-validation-for="Configuration.ProductionClientSecret"></span>
+                        </div>
+                    </div>
+                                break;
+                            case 2:
+                    <div class="form-group row">
+                        <div class="col-md-9 offset-md-3">
+                            <p>@T("Plugins.Payments.GoPay.QuickSetup.Step2.Contract")</p>
+                        </div>
+                    </div>
+                    <div class="form-group row">
+                        <div class="col-md-3">
+                            <nop-label asp-for="Configuration.AcceptedCurrencyCodes" />
+                        </div>
+                        <div class="col-md-9">
+                            @foreach (var currency in Model.Configuration.AvailableCurrencies)
+                            {
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="@Html.NameFor(model => model.Configuration.AcceptedCurrencyCodes)" id="quick-currency-@currency.Value" value="@currency.Value" checked="@currency.Selected" />
+                                    <label class="form-check-label" for="quick-currency-@currency.Value">@currency.Text</label>
+                                </div>
+                            }
+                            <span asp-validation-for="Configuration.AcceptedCurrencyCodes"></span>
+                        </div>
+                    </div>
+                    <div class="form-group row">
+                        <div class="col-md-3">
+                            <nop-label asp-for="Configuration.UnacceptedCurrencyBehaviorId" />
+                        </div>
+                        <div class="col-md-9">
+                            <nop-select asp-for="Configuration.UnacceptedCurrencyBehaviorId" asp-items="Model.Configuration.AvailableUnacceptedCurrencyBehaviors" />
+                            <span asp-validation-for="Configuration.UnacceptedCurrencyBehaviorId"></span>
+                        </div>
+                    </div>
+                    <div class="form-group row">
+                        <div class="col-md-3">
+                            <nop-label asp-for="Configuration.FallbackCurrencyCode" />
+                        </div>
+                        <div class="col-md-9">
+                            <nop-select asp-for="Configuration.FallbackCurrencyCode" asp-items="Model.Configuration.AvailableFallbackCurrencies" />
+                            <span asp-validation-for="Configuration.FallbackCurrencyCode"></span>
+                        </div>
+                    </div>
+                    <div class="form-group row">
+                        <div class="col-md-9 offset-md-3">
+                            <div class="callout callout-info">
+                                <p>@T("Plugins.Payments.GoPay.Configuration.Currencies.Explanation.DoNotOffer")</p>
+                                <p>@T("Plugins.Payments.GoPay.Configuration.Currencies.Explanation.ChargeFallbackCurrency")</p>
+                                <p>@T("Plugins.Payments.GoPay.Configuration.Currencies.Explanation.Example")</p>
+                                <p>@T("Plugins.Payments.GoPay.Configuration.Currencies.Explanation.Contract")</p>
+                            </div>
+                        </div>
+                    </div>
+                                break;
+                            case 3:
+                    <div class="form-group row">
+                        <div class="col-md-9 offset-md-3">
+                            <p>
+                                @T("Plugins.Payments.GoPay.Configuration.Checkout.Name")
+                                <a href="@Url.Content(GoPayDefaults.AdminPath.Plugins)">@T("Plugins.Payments.GoPay.Configuration.Checkout.Name.Link")</a>
+                            </p>
+                            <p>
+                                @T("Plugins.Payments.GoPay.Configuration.Checkout.Description", GoPayDefaults.DescriptionLocaleResource)
+                                <a href="@Url.Content(GoPayDefaults.AdminPath.Languages)">@T("Plugins.Payments.GoPay.Configuration.Checkout.Description.Link")</a>
+                            </p>
+                        </div>
+                    </div>
+                    <div class="form-group row">
+                        <div class="col-md-3">
+                            <nop-label asp-for="Configuration.LogoId" />
+                        </div>
+                        <div class="col-md-9">
+                            <nop-select asp-for="Configuration.LogoId" asp-items="Model.Configuration.AvailableLogos" />
+                            <span asp-validation-for="Configuration.LogoId"></span>
+                        </div>
+                    </div>
+                                break;
+                            case 4:
+                    <div class="form-group row">
+                        <div class="col-md-9 offset-md-3">
+                            <p>@T("Plugins.Payments.GoPay.Configuration.Alerts.Explanation")</p>
+                        </div>
+                    </div>
+                    <div class="form-group row">
+                        <div class="col-md-3">
+                            <nop-label asp-for="Configuration.AlertEmailEnabled" />
+                        </div>
+                        <div class="col-md-9">
+                            <nop-editor asp-for="Configuration.AlertEmailEnabled" />
+                            <span asp-validation-for="Configuration.AlertEmailEnabled"></span>
+                        </div>
+                    </div>
+                    <div class="form-group row">
+                        <div class="col-md-3">
+                            <nop-label asp-for="Configuration.AlertEmailAddress" />
+                        </div>
+                        <div class="col-md-9">
+                            <nop-editor asp-for="Configuration.AlertEmailAddress" />
+                            <span asp-validation-for="Configuration.AlertEmailAddress"></span>
+                        </div>
+                    </div>
+                    <div class="form-group row">
+                        <div class="col-md-3">
+                            <nop-label asp-for="Configuration.AlertSmsEnabled" />
+                        </div>
+                        <div class="col-md-9">
+                            <nop-editor asp-for="Configuration.AlertSmsEnabled" />
+                            <span asp-validation-for="Configuration.AlertSmsEnabled"></span>
+                        </div>
+                    </div>
+                    <div class="form-group row">
+                        <div class="col-md-3">
+                            <nop-label asp-for="Configuration.AlertSmsPhoneNumber" />
+                        </div>
+                        <div class="col-md-9">
+                            <nop-editor asp-for="Configuration.AlertSmsPhoneNumber" />
+                            <span asp-validation-for="Configuration.AlertSmsPhoneNumber"></span>
+                        </div>
+                    </div>
+                                break;
+                            case 5:
+                    <div class="form-group row">
+                        <div class="col-md-9 offset-md-3">
+                            <p>@T("Plugins.Payments.GoPay.QuickSetup.Step5.Intro")</p>
+                            <p>@T("Plugins.Payments.GoPay.QuickSetup.Step5.Methods")</p>
+                            <p>@T("Plugins.Payments.GoPay.QuickSetup.Step5.Language")</p>
+                            <p>@T("Plugins.Payments.GoPay.QuickSetup.Step5.ApplePay")</p>
+                            <p>@T("Plugins.Payments.GoPay.QuickSetup.Step5.Webhooks")</p>
+                        </div>
+                    </div>
+                    <div class="form-group row">
+                        <div class="col-md-3"><label class="col-form-label">@T("Plugins.Payments.GoPay.QuickSetup.Step5.WebhookAddress")</label></div>
+                        <div class="col-md-9" id="gopay-webhook-urls">
+                            @foreach (var url in Model.WebhookUrls)
+                            {
+                                <div><code>@url</code></div>
+                            }
+                        </div>
+                    </div>
+                    <div class="form-group row">
+                        <div class="col-md-3"><label class="col-form-label">@T("Plugins.Payments.GoPay.QuickSetup.Step5.WebhookEvents")</label></div>
+                        <div class="col-md-9" id="gopay-webhook-events"><code>@string.Join(", ", Model.WebhookEventTypes)</code></div>
+                    </div>
+                                break;
+                            default:
+                    <div class="form-group row">
+                        <div class="col-md-9 offset-md-3">
+                            <p>@T("Plugins.Payments.GoPay.QuickSetup.Step6.Intro")</p>
+                        </div>
+                    </div>
+                    @if (Model.Checklist is not null)
+                    {
+                        <div class="form-group row">
+                            <div class="col-md-9 offset-md-3">
+                                @await Html.PartialAsync("~/Plugins/Payments.GoPay/Views/Admin/_Checklist.cshtml", Model.Checklist)
+                            </div>
+                        </div>
+                    }
+                    <div class="form-group row">
+                        <div class="col-md-9 offset-md-3">
+                            <p>
+                                @T("Plugins.Payments.GoPay.QuickSetup.Step6.Activate")
+                                <a href="@Url.Content(GoPayDefaults.AdminPath.PaymentMethods)">@T("Plugins.Payments.GoPay.QuickSetup.Step6.Activate.Link")</a>
+                            </p>
+                        </div>
+                    </div>
+                                break;
+                        }
+                    </div>
+                    <div class="card-footer">
+                        @if (Model.Step > 1)
+                        {
+                            <a class="btn btn-default" href="@Url.RouteUrl(GoPayDefaults.Route.QuickSetup, new { step = Model.Step - 1 })">@T("Plugins.Payments.GoPay.QuickSetup.Back")</a>
+                        }
+                        @if (hasForm)
+                        {
+                            <button type="submit" name="save" class="btn btn-primary">@T("Plugins.Payments.GoPay.QuickSetup.SaveAndContinue")</button>
+                        }
+                        @if (Model.Step < Model.StepCount)
+                        {
+                            <a class="btn btn-default" href="@Url.RouteUrl(GoPayDefaults.Route.QuickSetup, new { step = Model.Step + 1 })">@T(hasForm ? "Plugins.Payments.GoPay.QuickSetup.Skip" : "Plugins.Payments.GoPay.QuickSetup.Next")</a>
+                        }
+                        else
+                        {
+                            <a class="btn btn-primary" href="@Url.RouteUrl(GoPayDefaults.Route.Configuration)">@T("Plugins.Payments.GoPay.QuickSetup.Finish")</a>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+</form>

@@ -28,6 +28,11 @@ public record ConfigurationModel : BaseNopModel
     public int ActiveStoreScopeConfiguration { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether the credentials of the environment in use are filled in
+    /// </summary>
+    public bool IsConfigured { get; set; }
+
+    /// <summary>
     /// Gets or sets the checklist; null when the page shows a configuration that was not saved
     /// </summary>
     public ChecklistModel Checklist { get; set; }
