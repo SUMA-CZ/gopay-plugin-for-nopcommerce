@@ -1,0 +1,11 @@
+# build output
+bin/
+obj/
+*.user
+*.suo
+.vs/
+.idea/
+TestResults/
+
+# macOS
+.DS_Store
