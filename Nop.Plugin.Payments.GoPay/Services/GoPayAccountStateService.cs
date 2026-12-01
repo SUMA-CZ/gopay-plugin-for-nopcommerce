@@ -1,5 +1,6 @@
 using Nop.Data;
 using Nop.Plugin.Payments.GoPay.Domain;
+using Nop.Plugin.Payments.GoPay.Services.Api;
 
 namespace Nop.Plugin.Payments.GoPay.Services;
 
@@ -23,6 +24,67 @@ public class GoPayAccountStateService
 
     #endregion
 
+    #region Utilities
+
+    /// <summary>
+    /// Get the state of an account by its key
+    /// </summary>
+    /// <param name="accountKey">Account key</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains the account state; null when there is none
+    /// </returns>
+    protected virtual async Task<GoPayAccountState> GetByAccountKeyAsync(string accountKey)
+    {
+        //always read from the database: the row is written by several requests and by the schedule task
+        return await _accountStateRepository.Table.FirstOrDefaultAsync(accountState => accountState.AccountKey == accountKey);
+    }
+
+    /// <summary>
+    /// Get the state of an account; the row is created when it does not exist yet.
+    /// Two requests may create it at the same moment: the unique index on the account key lets one insert through
+    /// and the other request uses the row of the first
+    /// </summary>
+    /// <param name="isProduction">Whether it is an account of the production environment; otherwise of the test environment</param>
+    /// <param name="goId">GoID</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains the account state
+    /// </returns>
+    protected virtual async Task<GoPayAccountState> GetOrCreateAsync(bool isProduction, string goId)
+    {
+        var accountKey = GoPayCredentials.GetAccountKey(isProduction, goId);
+        var accountState = await GetByAccountKeyAsync(accountKey);
+        if (accountState is not null)
+            return accountState;
+
+        accountState = new GoPayAccountState
+        {
+            AccountKey = accountKey,
+            IsProduction = isProduction,
+            GoId = goId.Trim()
+        };
+
+        try
+        {
+            await _accountStateRepository.InsertAsync(accountState, false);
+
+            return accountState;
+        }
+        catch
+        {
+            //each database driver reports a duplicate key with its own exception, so the row is looked for instead:
+            //it exists - another request created it meanwhile; it does not exist - the insert failed for another reason
+            var existingAccountState = await GetByAccountKeyAsync(accountKey);
+            if (existingAccountState is null)
+                throw;
+
+            return existingAccountState;
+        }
+    }
+
+    #endregion
+
     #region Methods
 
     /// <summary>
@@ -34,9 +96,12 @@ public class GoPayAccountStateService
     /// A task that represents the asynchronous operation
     /// The task result contains the account state; null when nothing is known about the account
     /// </returns>
-    public virtual Task<GoPayAccountState> GetAsync(bool isProduction, string goId)
+    public virtual async Task<GoPayAccountState> GetAsync(bool isProduction, string goId)
     {
-        throw new NotImplementedException();
+        if (string.IsNullOrWhiteSpace(goId))
+            return null;
+
+        return await GetByAccountKeyAsync(GoPayCredentials.GetAccountKey(isProduction, goId));
     }
 
     /// <summary>
@@ -51,9 +116,26 @@ public class GoPayAccountStateService
     /// A task that represents the asynchronous operation
     /// The task result contains the account state after the change
     /// </returns>
-    public virtual Task<GoPayAccountState> UpdateAsync(bool isProduction, string goId, Action<GoPayAccountState> change)
+    public virtual async Task<GoPayAccountState> UpdateAsync(bool isProduction, string goId, Action<GoPayAccountState> change)
     {
-        throw new NotImplementedException();
+        ArgumentException.ThrowIfNullOrWhiteSpace(goId);
+        ArgumentNullException.ThrowIfNull(change);
+
+        var accountState = await GetOrCreateAsync(isProduction, goId);
+        var (accountKey, storedGoId) = (accountState.AccountKey, accountState.GoId);
+
+        change(accountState);
+
+        //what identifies the row is not for the caller to change
+        accountState.AccountKey = accountKey;
+        accountState.IsProduction = isProduction;
+        accountState.GoId = storedGoId;
+
+        //nopCommerce saves the whole row: between the read above and this write another writer's change can be lost.
+        //The time in between is kept as short as possible; nothing that takes time belongs into the change
+        await _accountStateRepository.UpdateAsync(accountState, false);
+
+        return accountState;
     }
 
     /// <summary>
@@ -66,9 +148,9 @@ public class GoPayAccountStateService
     /// A task that represents the asynchronous operation
     /// The task result contains true when the credentials were accepted; false when they were rejected or never checked
     /// </returns>
-    public virtual Task<bool> AreCredentialsAcceptedAsync(bool isProduction, string goId)
+    public virtual async Task<bool> AreCredentialsAcceptedAsync(bool isProduction, string goId)
     {
-        throw new NotImplementedException();
+        return (await GetAsync(isProduction, goId))?.CredentialsAccepted ?? false;
     }
 
     /// <summary>
@@ -78,21 +160,33 @@ public class GoPayAccountStateService
     /// <param name="goId">GoID</param>
     /// <param name="grantedScopes">Scopes GoPay granted (space-separated)</param>
     /// <returns>A task that represents the asynchronous operation</returns>
-    public virtual Task SetCredentialsAcceptedAsync(bool isProduction, string goId, string grantedScopes)
+    public virtual async Task SetCredentialsAcceptedAsync(bool isProduction, string goId, string grantedScopes)
     {
-        throw new NotImplementedException();
+        await UpdateAsync(isProduction, goId, accountState =>
+        {
+            accountState.CredentialsAccepted = true;
+            accountState.CredentialsCheckedOnUtc = DateTime.UtcNow;
+            accountState.CredentialsError = null;
+            accountState.GrantedScopes = grantedScopes;
+        });
     }
 
     /// <summary>
-    /// Record that GoPay rejected the credentials of an account; the payment option then leaves the checkout
+    /// Record that GoPay rejected the credentials of an account; the payment option then leaves the checkout.
+    /// The scopes granted earlier are left as they are
     /// </summary>
     /// <param name="isProduction">Whether it is an account of the production environment; otherwise of the test environment</param>
     /// <param name="goId">GoID</param>
     /// <param name="error">GoPay's own answer</param>
     /// <returns>A task that represents the asynchronous operation</returns>
-    public virtual Task SetCredentialsRejectedAsync(bool isProduction, string goId, string error)
+    public virtual async Task SetCredentialsRejectedAsync(bool isProduction, string goId, string error)
     {
-        throw new NotImplementedException();
+        await UpdateAsync(isProduction, goId, accountState =>
+        {
+            accountState.CredentialsAccepted = false;
+            accountState.CredentialsCheckedOnUtc = DateTime.UtcNow;
+            accountState.CredentialsError = error;
+        });
     }
 
     #endregion

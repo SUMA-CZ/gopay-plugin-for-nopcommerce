@@ -25,6 +25,84 @@ public class GoPayClaimService
 
     #endregion
 
+    #region Utilities
+
+    /// <summary>
+    /// Insert a claim. The database decides: of any number of inserts of one key the unique index lets one through
+    /// </summary>
+    /// <param name="claimKey">Key of the effect</param>
+    /// <param name="orderId">Order identifier</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains null when the claim was inserted; otherwise the claim that is in the way
+    /// </returns>
+    protected virtual async Task<GoPayClaim> InsertOrGetExistingAsync(string claimKey, int orderId)
+    {
+        try
+        {
+            await _claimRepository.InsertAsync(new GoPayClaim
+            {
+                ClaimKey = claimKey,
+                OrderId = orderId,
+                CreatedOnUtc = DateTime.UtcNow
+            }, false);
+
+            return null;
+        }
+        catch
+        {
+            //each database driver reports a duplicate key with its own exception, so the row is looked for instead:
+            //it exists - somebody else has the effect; it does not exist - the insert failed for another reason
+            var existingClaim = await GetAsync(claimKey);
+            if (existingClaim is null)
+                throw;
+
+            return existingClaim;
+        }
+    }
+
+    /// <summary>
+    /// Delete a claim that was left uncompleted. The database decides: of any number of deletes one removes the row
+    /// </summary>
+    /// <param name="staleClaim">Claim that was read and found left uncompleted</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains true when this call removed the claim
+    /// </returns>
+    protected virtual async Task<bool> DeleteStaleAsync(GoPayClaim staleClaim)
+    {
+        var claimId = staleClaim.Id;
+
+        try
+        {
+            //exactly the row that was read, and only while it is still uncompleted: the database evaluates the condition again,
+            //so a claim completed in the meantime stays, and a claim made anew (another row) is not touched
+            return await _claimRepository.DeleteAsync(claim => claim.Id == claimId && claim.CompletedOnUtc == null) > 0;
+        }
+        catch
+        {
+            //a database may refuse one of two simultaneous deletes instead of reporting that it removed nothing
+            //(nopCommerce runs the delete in a serializable transaction); as with the insert, the row tells which it was
+            var existingClaim = await GetAsync(staleClaim.ClaimKey);
+            if (existingClaim is not null && existingClaim.Id == claimId && existingClaim.CompletedOnUtc is null)
+                throw;
+
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Get a value indicating whether a claim was left uncompleted for longer than <see cref="GoPayDefaults.StaleClaimAge"/>
+    /// </summary>
+    /// <param name="claim">Claim</param>
+    /// <returns>True when the claim may be taken over</returns>
+    protected virtual bool IsStale(GoPayClaim claim)
+    {
+        return claim.CompletedOnUtc is null && claim.CreatedOnUtc < DateTime.UtcNow - GoPayDefaults.StaleClaimAge;
+    }
+
+    #endregion
+
     #region Methods
 
     /// <summary>
@@ -40,9 +118,24 @@ public class GoPayClaimService
     /// A task that represents the asynchronous operation
     /// The task result contains true when the caller has the effect and must apply it; false when the caller must not apply it
     /// </returns>
-    public virtual Task<bool> TryClaimAsync(string claimKey, int orderId)
+    public virtual async Task<bool> TryClaimAsync(string claimKey, int orderId)
     {
-        throw new NotImplementedException();
+        ArgumentException.ThrowIfNullOrWhiteSpace(claimKey);
+
+        //a repeated signal finds the claim already made; reading first spares the database a failing insert.
+        //The read decides nothing when it finds no row: then the insert does
+        var existingClaim = await GetAsync(claimKey) ?? await InsertOrGetExistingAsync(claimKey, orderId);
+        if (existingClaim is null)
+            return true;
+
+        if (!IsStale(existingClaim))
+            return false;
+
+        //whoever made the claim did not finish (the process died): take it over
+        if (!await DeleteStaleAsync(existingClaim))
+            return false;
+
+        return await InsertOrGetExistingAsync(claimKey, orderId) is null;
     }
 
     /// <summary>
@@ -50,9 +143,16 @@ public class GoPayClaimService
     /// </summary>
     /// <param name="claimKey">Key of the effect</param>
     /// <returns>A task that represents the asynchronous operation</returns>
-    public virtual Task CompleteAsync(string claimKey)
+    public virtual async Task CompleteAsync(string claimKey)
     {
-        throw new NotImplementedException();
+        var claim = await GetAsync(claimKey);
+
+        //nothing to do when nobody holds the claim, and the time of the first completion is kept
+        if (claim is null || claim.CompletedOnUtc is not null)
+            return;
+
+        claim.CompletedOnUtc = DateTime.UtcNow;
+        await _claimRepository.UpdateAsync(claim, false);
     }
 
     /// <summary>
@@ -63,9 +163,13 @@ public class GoPayClaimService
     /// A task that represents the asynchronous operation
     /// The task result contains the claim; null when nobody has claimed the effect
     /// </returns>
-    public virtual Task<GoPayClaim> GetAsync(string claimKey)
+    public virtual async Task<GoPayClaim> GetAsync(string claimKey)
     {
-        throw new NotImplementedException();
+        if (string.IsNullOrWhiteSpace(claimKey))
+            return null;
+
+        //always read from the database: a cached claim would let an effect through twice
+        return await _claimRepository.Table.FirstOrDefaultAsync(claim => claim.ClaimKey == claimKey);
     }
 
     #endregion
