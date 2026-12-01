@@ -34,11 +34,17 @@ public abstract class EventsTest : GoPayTest
     /// </summary>
     protected Dictionary<string, GoPaySyncOutcome> Outcomes { get; private set; }
 
+    /// <summary>
+    /// Gets the reasons why the status check did not end as synchronized, by GoPay payment identifier
+    /// </summary>
+    protected Dictionary<string, GoPaySyncFailure> Failures { get; private set; }
+
     [SetUp]
     public void SetUpStatusCheck()
     {
         StatusChecks = new List<(string, string)>();
         Outcomes = new Dictionary<string, GoPaySyncOutcome>();
+        Failures = new Dictionary<string, GoPaySyncFailure>();
 
         Synchronizer = Context.Mock<GoPaySynchronizer>();
         Synchronizer.Setup(synchronizer => synchronizer.SynchronizeAsync(It.IsAny<string>(), It.IsAny<string>()))
@@ -46,8 +52,22 @@ public abstract class EventsTest : GoPayTest
             {
                 StatusChecks.Add((goPayPaymentId, source));
 
-                return Task.FromResult(new GoPaySyncResult { Outcome = Outcomes.GetValueOrDefault(goPayPaymentId, GoPaySyncOutcome.Synchronized) });
+                return Task.FromResult(new GoPaySyncResult
+                {
+                    Outcome = Outcomes.GetValueOrDefault(goPayPaymentId, GoPaySyncOutcome.Synchronized),
+                    Failure = Failures.GetValueOrDefault(goPayPaymentId, GoPaySyncFailure.None),
+                    Message = Failures.TryGetValue(goPayPaymentId, out var failure) ? $"The check of {goPayPaymentId} ended with {failure}." : null
+                });
             });
+    }
+
+    /// <summary>
+    /// Let the status check of a payment end as not made, for the passed reason
+    /// </summary>
+    protected void CannotBeChecked(string goPayPaymentId, GoPaySyncFailure failure)
+    {
+        Outcomes[goPayPaymentId] = GoPaySyncOutcome.NotChecked;
+        Failures[goPayPaymentId] = failure;
     }
 
     /// <summary>

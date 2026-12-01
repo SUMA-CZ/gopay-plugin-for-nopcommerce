@@ -1,7 +1,9 @@
+using System.Globalization;
 using System.Runtime.ExceptionServices;
 using Nop.Core;
 using Nop.Plugin.Payments.GoPay.Domain;
 using Nop.Plugin.Payments.GoPay.Services.Api;
+using Nop.Services.Logging;
 
 namespace Nop.Plugin.Payments.GoPay.Services;
 
@@ -11,15 +13,6 @@ namespace Nop.Plugin.Payments.GoPay.Services;
 public class GoPayEventService
 {
     #region Fields
-
-    //number of days GoPay keeps an event; nothing older can be read
-    private const int EVENT_RETENTION_DAYS = 30;
-
-    //length of the bounded columns of an event, see GoPayEventBuilder; a longer value would make some databases refuse the row
-    private const int VALUE_LENGTH = 100;
-
-    //the event types that lead to a status check; an event of any other type is stored, marked as processed and ignored
-    private static readonly string[] _knownEventTypes = ["payments.paid", "payments.canceled", "payments.timeouted", "refunds.succeeded", "refunds.failed"];
 
     //the states in which the event log of an account that is no longer active is still read for a payment
     private static readonly string[] _openPaymentStates = [GoPayDefaults.PaymentState.CREATED, GoPayDefaults.PaymentState.PAYMENT_METHOD_CHOSEN];
@@ -32,6 +25,7 @@ public class GoPayEventService
     private readonly GoPayPaymentRecordService _paymentRecordService;
     private readonly GoPaySettingsProvider _settingsProvider;
     private readonly GoPaySynchronizer _synchronizer;
+    private readonly ILogger _logger;
 
     #endregion
 
@@ -44,7 +38,8 @@ public class GoPayEventService
         GoPayLocaleService localeService,
         GoPayPaymentRecordService paymentRecordService,
         GoPaySettingsProvider settingsProvider,
-        GoPaySynchronizer synchronizer)
+        GoPaySynchronizer synchronizer,
+        ILogger logger)
     {
         _accountStateService = accountStateService;
         _alertService = alertService;
@@ -54,6 +49,7 @@ public class GoPayEventService
         _paymentRecordService = paymentRecordService;
         _settingsProvider = settingsProvider;
         _synchronizer = synchronizer;
+        _logger = logger;
     }
 
     #endregion
@@ -73,16 +69,17 @@ public class GoPayEventService
     }
 
     /// <summary>
-    /// Shorten a value to the length of its column
+    /// Shorten a value to the length of its column; a longer value would make some databases refuse the row
     /// </summary>
     /// <param name="value">Value</param>
+    /// <param name="length">Length of the column, see <see cref="GoPayDefaults.ColumnLength"/></param>
     /// <returns>Value that fits the column; null when there is none</returns>
-    protected virtual string Fit(string value)
+    protected virtual string Fit(string value, int length)
     {
         if (string.IsNullOrWhiteSpace(value))
             return null;
 
-        return value.Length <= VALUE_LENGTH ? value : value[..VALUE_LENGTH];
+        return value.Length <= length ? value : value[..length];
     }
 
     /// <summary>
@@ -95,10 +92,24 @@ public class GoPayEventService
     /// </returns>
     protected virtual async Task<string> GetAccountNameAsync(GoPayCredentials credentials)
     {
+        return await GetAccountNameAsync(credentials.IsProduction, credentials.GoId);
+    }
+
+    /// <summary>
+    /// Get the words an account is named with in a text for the merchant
+    /// </summary>
+    /// <param name="isProduction">Whether it is an account of the production environment; otherwise of the test environment</param>
+    /// <param name="goId">GoID</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains the GoID with its environment
+    /// </returns>
+    protected virtual async Task<string> GetAccountNameAsync(bool isProduction, string goId)
+    {
         //an account can serve several stores, so its texts are in the first language of the shop
-        return await _localeService.GetMerchantTextAsync(credentials.IsProduction
+        return await _localeService.GetMerchantTextAsync(isProduction
             ? "Plugins.Payments.GoPay.Events.Account.Production"
-            : "Plugins.Payments.GoPay.Events.Account.Test", 0, credentials.GoId);
+            : "Plugins.Payments.GoPay.Events.Account.Test", 0, goId);
     }
 
     /// <summary>
@@ -151,7 +162,7 @@ public class GoPayEventService
 
         //the margin covers an event recorded later than it occurred and a clock of the shop that differs from GoPay's
         var occurredAfterUtc = startUtc - GoPayDefaults.EventLogCursorMargin;
-        var oldestKeptUtc = utcNow.AddDays(-EVENT_RETENTION_DAYS);
+        var oldestKeptUtc = utcNow.AddDays(-GoPayDefaults.EventRetentionDays);
 
         return (startUtc, occurredAfterUtc < oldestKeptUtc ? oldestKeptUtc : occurredAfterUtc);
     }
@@ -174,17 +185,17 @@ public class GoPayEventService
         foreach (var item in events.OrderBy(item => item.OccurredAt))
         {
             //an event is told from the others by its identifier only; without a usable one it cannot be stored
-            if (string.IsNullOrWhiteSpace(item.Id) || item.Id.Length > VALUE_LENGTH)
+            if (string.IsNullOrWhiteSpace(item.Id) || item.Id.Length > GoPayDefaults.ColumnLength.EventId)
                 continue;
 
             //an event seen before (the margin, a webhook, another application instance) is not stored again
             await _eventRecordService.TryInsertAsync(new GoPayEvent
             {
                 EventId = item.Id,
-                Type = Fit(item.Type) ?? string.Empty,
+                Type = Fit(item.Type, GoPayDefaults.ColumnLength.EventType) ?? string.Empty,
                 OccurredOnUtc = item.OccurredAt,
-                GoPayPaymentId = Fit(item.Data?.PaymentId),
-                GoPayRefundId = Fit(item.Data?.RefundId),
+                GoPayPaymentId = Fit(item.Data?.PaymentId, GoPayDefaults.ColumnLength.GoPayPaymentId),
+                GoPayRefundId = Fit(item.Data?.RefundId, GoPayDefaults.ColumnLength.GoPayRefundId),
                 Source = GoPayEventSource.EventLog,
                 IsProduction = credentials.IsProduction,
                 GoId = credentials.GoId,
@@ -210,7 +221,7 @@ public class GoPayEventService
 
     /// <summary>
     /// Keep on the account state that its event log could not be read or its events could not be processed.
-    /// Credentials that GoPay rejected are marked as not accepted and the merchant is alerted
+    /// Credentials that GoPay rejected are marked as not accepted; the merchant is alerted when that is news
     /// </summary>
     /// <param name="credentials">Credentials of the account</param>
     /// <param name="message">What failed, with GoPay's own answer</param>
@@ -227,7 +238,10 @@ public class GoPayEventService
         if (exception is not GoPayApiException { CredentialsRejected: true } apiException)
             return;
 
-        await _accountStateService.SetCredentialsRejectedAsync(credentials.IsProduction, credentials.GoId, apiException.GoPayDetails);
+        //an account with rejected credentials is not read again until the configuration page is saved, so this is once per rejection
+        if (!await _accountStateService.SetCredentialsRejectedAsync(credentials.IsProduction, credentials.GoId, apiException.GoPayDetails))
+            return;
+
         await _alertService.RaiseAsync(GoPayDefaults.AlertCode.CREDENTIALS_REJECTED, new GoPayAlertContext
         {
             Message = await _localeService.GetMerchantTextAsync("Plugins.Payments.GoPay.Events.CredentialsRejected", 0, await GetAccountNameAsync(credentials)),
@@ -236,41 +250,79 @@ public class GoPayEventService
     }
 
     /// <summary>
-    /// Process the stored events of an account that were not processed yet, oldest first. An event is marked as processed
-    /// when the status check of its payment was completed; otherwise it stays for the next run
+    /// Give up a stored event whose payment cannot be checked and will not be by trying again: one entry in the system log;
+    /// the caller marks the event as processed
     /// </summary>
-    /// <param name="credentials">Credentials of the account</param>
-    /// <param name="checkedPayments">Payments checked in this run (by GoPay payment identifier), with whether the check was completed</param>
+    /// <param name="goPayEvent">Event</param>
+    /// <param name="result">Result of the status check of its payment</param>
     /// <returns>A task that represents the asynchronous operation</returns>
-    protected virtual async Task ProcessEventsAsync(GoPayCredentials credentials, IDictionary<string, bool> checkedPayments)
+    protected virtual async Task GiveUpAsync(GoPayEvent goPayEvent, GoPaySyncResult result)
+    {
+        try
+        {
+            var message = await _localeService.GetMerchantTextAsync("Plugins.Payments.GoPay.Events.GivenUp", result.Payment?.StoreId ?? 0,
+                goPayEvent.EventId, goPayEvent.Type, goPayEvent.GoPayPaymentId,
+                goPayEvent.ReceivedOnUtc.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture), result.Message);
+            await _logger.WarningAsync($"{GoPayDefaults.LogPrefix}: {message?.Trim()}");
+        }
+        catch
+        {
+            //a log that cannot be written does not keep the event in the queue
+        }
+    }
+
+    /// <summary>
+    /// Process the stored events of an account that were not processed yet, oldest first. An event is marked as processed
+    /// when the status check of its payment was completed; otherwise it stays for the next run.
+    /// An event whose payment cannot be checked for a reason that does not pass (GoPay does not know the payment, the credentials
+    /// it was created with are no longer stored) stays only until it is older than <see cref="GoPayDefaults.UnprocessableEventAge"/>
+    /// </summary>
+    /// <param name="isProduction">Whether it is an account of the production environment; otherwise of the test environment</param>
+    /// <param name="goId">GoID of the account</param>
+    /// <param name="checkedPayments">Payments checked in this run (by GoPay payment identifier), with the result of the check; null when the check threw</param>
+    /// <returns>A task that represents the asynchronous operation</returns>
+    protected virtual async Task ProcessEventsAsync(bool isProduction, string goId, IDictionary<string, GoPaySyncResult> checkedPayments)
     {
         var events = (await _eventRecordService.GetUnprocessedAsync())
-            .Where(goPayEvent => IsOfAccount(credentials, goPayEvent.IsProduction, goPayEvent.GoId))
+            .Where(goPayEvent => goPayEvent.IsProduction == isProduction && string.Equals(goPayEvent.GoId?.Trim(), goId?.Trim(), StringComparison.OrdinalIgnoreCase))
             .ToList();
 
+        var giveUpReceivedBeforeUtc = DateTime.UtcNow - GoPayDefaults.UnprocessableEventAge;
         var processed = 0;
         Exception failure = null;
         foreach (var goPayEvent in events)
         {
             //a type the plugin does not know asks for nothing (NOT-7); neither does an event that names no payment
-            var completed = !_knownEventTypes.Contains(goPayEvent.Type, StringComparer.OrdinalIgnoreCase) || string.IsNullOrWhiteSpace(goPayEvent.GoPayPaymentId);
+            var completed = !GoPayDefaults.EventType.Checked.Contains(goPayEvent.Type, StringComparer.OrdinalIgnoreCase) ||
+                string.IsNullOrWhiteSpace(goPayEvent.GoPayPaymentId);
 
-            //one status check per payment and run, however many events the payment has
-            if (!completed && !checkedPayments.TryGetValue(goPayEvent.GoPayPaymentId, out completed))
+            if (!completed)
             {
-                try
+                //one status check per payment and run, however many events the payment has
+                if (!checkedPayments.TryGetValue(goPayEvent.GoPayPaymentId, out var result))
                 {
-                    //a payment the shop does not know needs nothing (NOT-6); a refusal to act will not change by asking again
-                    var result = await _synchronizer.SynchronizeAsync(goPayEvent.GoPayPaymentId, GoPayDefaults.SignalSource.EVENT_LOG);
-                    completed = result is not null && result.Outcome != GoPaySyncOutcome.NotChecked;
-                }
-                catch (Exception exception)
-                {
-                    //the events of the other payments are still processed; the run fails at its end
-                    failure ??= exception;
+                    try
+                    {
+                        result = await _synchronizer.SynchronizeAsync(goPayEvent.GoPayPaymentId, GoPayDefaults.SignalSource.EVENT_LOG);
+                    }
+                    catch (Exception exception)
+                    {
+                        //the events of the other payments are still processed; the run fails at its end
+                        failure ??= exception;
+                    }
+
+                    checkedPayments[goPayEvent.GoPayPaymentId] = result;
                 }
 
-                checkedPayments[goPayEvent.GoPayPaymentId] = completed;
+                //a payment the shop does not know needs nothing (NOT-6); a refusal to act will not change by asking again.
+                //A check that was not made (GoPay could not be asked, another request is marking the order as paid) is repeated
+                completed = result is not null && result.Outcome != GoPaySyncOutcome.NotChecked;
+
+                if (!completed && result is { IsPermanentFailure: true } && goPayEvent.ReceivedOnUtc <= giveUpReceivedBeforeUtc)
+                {
+                    await GiveUpAsync(goPayEvent, result);
+                    completed = true;
+                }
             }
 
             if (!completed)
@@ -281,10 +333,43 @@ public class GoPayEventService
         }
 
         if (processed > 0)
-            await _accountStateService.UpdateAsync(credentials.IsProduction, credentials.GoId, state => state.EventsProcessed += processed);
+            await _accountStateService.UpdateAsync(isProduction, goId, state => state.EventsProcessed += processed);
 
         if (failure is not null)
             ExceptionDispatchInfo.Capture(failure).Throw();
+    }
+
+    /// <summary>
+    /// Process the stored events of the accounts whose event log is no longer read: their credentials were removed from
+    /// the configuration, or they are not active and have no open payment. What was stored before is still handled:
+    /// a payment that can be checked is checked, the others are given up after <see cref="GoPayDefaults.UnprocessableEventAge"/>
+    /// </summary>
+    /// <param name="accounts">Accounts whose event log is read</param>
+    /// <param name="checkedPayments">Payments checked in this run (by GoPay payment identifier), with the result of the check</param>
+    /// <param name="failures">Failures of the run</param>
+    /// <returns>A task that represents the asynchronous operation</returns>
+    protected virtual async Task ProcessEventsOfOtherAccountsAsync(IList<GoPayCredentials> accounts, IDictionary<string, GoPaySyncResult> checkedPayments,
+        IList<(string Message, Exception Exception)> failures)
+    {
+        var otherAccounts = (await _eventRecordService.GetUnprocessedAsync())
+            .Where(goPayEvent => !string.IsNullOrWhiteSpace(goPayEvent.GoId) &&
+                !accounts.Any(credentials => IsOfAccount(credentials, goPayEvent.IsProduction, goPayEvent.GoId)))
+            .Select(goPayEvent => (goPayEvent.IsProduction, GoId: goPayEvent.GoId.Trim()))
+            .Distinct()
+            .ToList();
+
+        foreach (var (isProduction, goId) in otherAccounts)
+        {
+            try
+            {
+                await ProcessEventsAsync(isProduction, goId, checkedPayments);
+            }
+            catch (Exception exception)
+            {
+                failures.Add((await _localeService.GetMerchantTextAsync("Plugins.Payments.GoPay.Events.AccountFailed", 0,
+                    await GetAccountNameAsync(isProduction, goId), exception.Message), exception));
+            }
+        }
     }
 
     #endregion
@@ -296,6 +381,7 @@ public class GoPayEventService
     /// For each account the events since the stored cursor less <see cref="GoPayDefaults.EventLogCursorMargin"/> are read to the last page,
     /// the events not seen yet are stored and only then the cursor moves. After that every stored event that was not processed
     /// leads to one status check per payment; an event that could not be processed stays unprocessed for the next run.
+    /// An account whose credentials GoPay rejected is left out until the configuration page is saved again.
     /// A failure of one account does not stop the others. Throws at the end when the log of an account could not be read
     /// or its events could not be processed, so that the schedule task shows the failure.
     /// Two runs at the same time do no harm: an event is stored once and a status check changes an order once
@@ -307,12 +393,18 @@ public class GoPayEventService
             .Where(payment => _openPaymentStates.Contains(payment.State))
             .ToList();
 
-        var checkedPayments = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        var checkedPayments = new Dictionary<string, GoPaySyncResult>(StringComparer.OrdinalIgnoreCase);
         var failures = new List<(string Message, Exception Exception)>();
-        foreach (var credentials in await GetAccountsAsync(openPayments))
+        var accounts = await GetAccountsAsync(openPayments);
+        foreach (var credentials in accounts)
         {
             try
             {
+                //GoPay rejected these credentials and the merchant was alerted then. Asking again would be rejected again,
+                //run after run; saving the configuration page checks the credentials with GoPay and brings the account back
+                if (await _accountStateService.AreCredentialsRejectedAsync(credentials.IsProduction, credentials.GoId))
+                    continue;
+
                 GoPayApiException readFailure = null;
                 try
                 {
@@ -329,7 +421,7 @@ public class GoPayEventService
 
                 //while GoPay does not answer or rejects the credentials, every status check would fail the same way
                 if (readFailure is null || (!readFailure.NoAnswer && !readFailure.CredentialsRejected))
-                    await ProcessEventsAsync(credentials, checkedPayments);
+                    await ProcessEventsAsync(credentials.IsProduction, credentials.GoId, checkedPayments);
             }
             catch (Exception exception)
             {
@@ -347,6 +439,8 @@ public class GoPayEventService
                 }
             }
         }
+
+        await ProcessEventsOfOtherAccountsAsync(accounts, checkedPayments, failures);
 
         if (!failures.Any())
             return;

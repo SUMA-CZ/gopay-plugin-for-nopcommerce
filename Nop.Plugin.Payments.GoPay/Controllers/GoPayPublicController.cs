@@ -163,7 +163,8 @@ public class GoPayPublicController : BasePublicController
     /// <returns>Page</returns>
     private static PaymentResultPage GetPageOfState(GoPaySyncResult result)
     {
-        //GoPay could not be asked, or the plugin refused to act on its answer
+        //GoPay could not be asked, the plugin refused to act on its answer, or the payment is paid and another request
+        //that is marking the order as paid was not seen to finish
         if (result.Outcome != GoPaySyncOutcome.Synchronized)
             return PaymentResultPage.Verifying;
 
@@ -263,6 +264,10 @@ public class GoPayPublicController : BasePublicController
         if (await _payAgainService.HasPaymentUnderWayAsync(order))
             return await PageAsync(PaymentResultPage.Waiting, order);
 
+        //a payment was paid and the order is not marked yet: nothing failed and nothing is to be paid again
+        if (await _payAgainService.HasPaidPaymentAsync(order))
+            return await PageAsync(PaymentResultPage.Verifying, order);
+
         return await PageAsync(PaymentResultPage.Failed, order);
     }
 
@@ -310,6 +315,11 @@ public class GoPayPublicController : BasePublicController
         //a payment is waiting for its result: a second one could charge the customer twice (PAY-6)
         if (await _payAgainService.HasPaymentUnderWayAsync(order))
             return await PageAsync(PaymentResultPage.Waiting, order);
+
+        //GoPay reports a payment as paid and the order is not marked yet: another request is marking it and was not seen
+        //to finish, or marking it failed and the next signal repeats it. Nothing more is charged meanwhile
+        if (results.Any(result => result.Failure == GoPaySyncFailure.EffectInProgress) || await _payAgainService.HasPaidPaymentAsync(order))
+            return await PageAsync(PaymentResultPage.Verifying, order);
 
         //nothing to pay, for example a refunded order; nopCommerce's order page says what the order is like
         if (!await _payAgainService.CanPayAsync(order))

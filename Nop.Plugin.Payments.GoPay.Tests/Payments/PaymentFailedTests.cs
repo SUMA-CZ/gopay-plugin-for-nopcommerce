@@ -134,6 +134,33 @@ public class PaymentFailedTests : PaymentTest
     }
 
     [Test]
+    public async Task CredentialsKnownToBeRejectedAreNotAlertedAgain()
+    {
+        //the merchant was alerted when GoPay rejected the credentials first; a customer who pays an order again
+        //meets the same rejection: the order gets its note, the system log an ordinary entry
+        await InstallTextsAsync();
+        await ConfigureAsync();
+        (await Get<GoPayAccountStateService>().SetCredentialsRejectedAsync(false, GO_ID, "HTTP 401, UNAUTHORIZED")).Should().BeTrue();
+        Respond(HttpStatusCode.Unauthorized, "error-401");
+        var order = await CreatePaymentOrderAsync();
+
+        var result = await StartAsync(order);
+
+        result.Success.Should().BeFalse();
+        result.RedirectUrl.Should().Be(GetFailedPageUrl(order.Id));
+        (await GetPaymentRecordsAsync()).Should().BeEmpty();
+        var sentence = GetText("Plugins.Payments.GoPay.Payment.Failed.CredentialsRejected");
+        const string goPayDetails = "HTTP 401, UNAUTHORIZED, Invalid client_id or client_secret";
+        (await GetOrderNotesAsync(order.Id)).Should().Equal($"{sentence} GoPay: {goPayDetails}");
+
+        (await GetAlertsAsync()).Should().BeEmpty("the rejection is known already");
+        var log = (await GetService<ILogger>().GetAllLogsAsync()).Should().ContainSingle().Subject;
+        log.LogLevel.Should().Be(LogLevel.Error);
+        log.ShortMessage.Should().Be($"Payments.GoPay: {sentence} Order: {order.CustomOrderNumber} (ID {order.Id}). GoPay: {goPayDetails}");
+        (await Get<GoPayAccountStateService>().GetAsync(false, GO_ID)).CredentialsError.Should().Be(goPayDetails);
+    }
+
+    [Test]
     public async Task OtherFailuresLeaveTheCredentialsAccepted()
     {
         await ConfigureAsync();

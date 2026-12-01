@@ -19,6 +19,14 @@ public class GoPaySyncResult
     public GoPaySyncFailure Failure { get; set; }
 
     /// <summary>
+    /// Gets a value indicating whether the check was not made for a reason that repeating the signal does not change:
+    /// the credentials the payment was created with are no longer stored, or GoPay does not know the payment.
+    /// Every other check that was not made is worth repeating
+    /// </summary>
+    public bool IsPermanentFailure => Outcome == GoPaySyncOutcome.NotChecked &&
+        Failure is GoPaySyncFailure.CredentialsMissing or GoPaySyncFailure.PaymentNotFound;
+
+    /// <summary>
     /// Gets or sets the record of the payment after the check; null when the shop does not know the payment
     /// (or the check failed before the record was read)
     /// </summary>

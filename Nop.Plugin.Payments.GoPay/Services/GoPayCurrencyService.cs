@@ -145,16 +145,13 @@ public class GoPayCurrencyService
         //the rate has as many decimals as are kept with the payment, so that the amount can be computed from the stored rate again
         rate = Math.Round(rate, RATE_DECIMALS);
 
-        //the same calculation and the same rounding nopCommerce uses to show the total of a placed order
-        //(see OrderModelFactory.PrepareOrderDetailsModelAsync and PriceFormatter.FormatPriceAsync)
-        var currency = await _currencyService.GetCurrencyByCodeAsync(currencyCode) ?? new Currency { CurrencyCode = currencyCode };
-        var amount = await _priceCalculationService.RoundPriceAsync(_currencyService.ConvertCurrency(total, rate), currency);
+        var (amount, amountInMinorUnits) = await GetAmountAsync(total, rate, currencyCode);
 
         return new GoPayCharge
         {
             CurrencyCode = currencyCode,
             Amount = amount,
-            AmountInMinorUnits = ToMinorUnits(amount, currencyCode),
+            AmountInMinorUnits = amountInMinorUnits,
             Rate = rate,
             IsFallbackCurrency = isFallbackCurrency
         };
@@ -246,6 +243,27 @@ public class GoPayCurrencyService
             return null;
 
         return await GetChargeAsync(total.Value, customerCurrency.CurrencyCode, customerCurrency.Rate / primaryStoreCurrency.Rate, settings);
+    }
+
+    /// <summary>
+    /// Get the amount charged for a total at a rate. It is the one calculation of a charged amount: the amount of a new payment
+    /// and the check whether an earlier payment still matches its order both come from here.
+    /// The same calculation and the same rounding as nopCommerce uses to show the total of a placed order
+    /// (see OrderModelFactory.PrepareOrderDetailsModelAsync and PriceFormatter.FormatPriceAsync)
+    /// </summary>
+    /// <param name="total">Total in the primary store currency</param>
+    /// <param name="rate">Rate: units of the charged currency per unit of the total</param>
+    /// <param name="currencyCode">Code of the charged currency</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains the amount in the charged currency and the same amount in its minor units
+    /// </returns>
+    public virtual async Task<(decimal Amount, long AmountInMinorUnits)> GetAmountAsync(decimal total, decimal rate, string currencyCode)
+    {
+        var currency = await _currencyService.GetCurrencyByCodeAsync(currencyCode) ?? new Currency { CurrencyCode = currencyCode };
+        var amount = await _priceCalculationService.RoundPriceAsync(_currencyService.ConvertCurrency(total, rate), currency);
+
+        return (amount, ToMinorUnits(amount, currencyCode));
     }
 
     /// <summary>

@@ -106,6 +106,52 @@ public class ReturnTests : PublicTest
     }
 
     [Test]
+    public async Task PaidPaymentWhoseOrderIsBeingMarkedByAnotherRequestShowsTheVerifyingPage()
+    {
+        //the return and the notification arrived together and the other one is still at work: the order is not paid yet
+        var order = await CreateOrderAsync();
+        var payment = await CreatePaymentAsync(order);
+        GoPayReportsPaidWhileAnotherRequestIsMarkingTheOrder(payment);
+
+        var model = ShouldBePage(await ReturnAsync(payment.GoPayPaymentId), PaymentResultPage.Verifying);
+
+        ShouldShowOrder(model, order);
+        ShouldOfferPayingAgain(model, null);
+    }
+
+    [Test]
+    public async Task PaidPaymentWhoseOrderWasMarkedMeanwhileLeadsToTheOrderCompletedPage()
+    {
+        //the other request finished right after the status check gave up waiting for it
+        var order = await CreateOrderAsync();
+        var payment = await CreatePaymentAsync(order);
+        GoPayReportsPaidWhileAnotherRequestIsMarkingTheOrder(payment);
+        await ChangeOrderAsync(order, paid => paid.PaymentStatus = PaymentStatus.Paid);
+
+        ShouldBeOrderCompletedPage(await ReturnAsync(payment.GoPayPaymentId), order);
+    }
+
+    [TestCase(GoPaySyncFailure.CredentialsMissing)]
+    [TestCase(GoPaySyncFailure.CredentialsRejected)]
+    [TestCase(GoPaySyncFailure.NoAnswer)]
+    [TestCase(GoPaySyncFailure.GoPayError)]
+    [TestCase(GoPaySyncFailure.PaymentNotFound)]
+    [TestCase(GoPaySyncFailure.EffectInProgress)]
+    [TestCase(GoPaySyncFailure.Error)]
+    public async Task CheckThatWasNotMadeShowsTheVerifyingPageWhateverTheReason(GoPaySyncFailure failure)
+    {
+        var order = await CreateOrderAsync();
+        var payment = await CreatePaymentAsync(order);
+        Synchronizer.Setup(synchronizer => synchronizer.SynchronizeAsync(payment.GoPayPaymentId, It.IsAny<string>()))
+            .ReturnsAsync(new GoPaySyncResult { Outcome = GoPaySyncOutcome.NotChecked, Failure = failure, Payment = payment, Order = order });
+
+        var model = ShouldBePage(await ReturnAsync(payment.GoPayPaymentId), PaymentResultPage.Verifying);
+
+        ShouldShowOrder(model, order);
+        ShouldOfferPayingAgain(model, null);
+    }
+
+    [Test]
     public async Task AnswerThePluginRefusedToActOnShowsTheVerifyingPage()
     {
         //for example the amount GoPay reports is not the amount of the payment the shop created

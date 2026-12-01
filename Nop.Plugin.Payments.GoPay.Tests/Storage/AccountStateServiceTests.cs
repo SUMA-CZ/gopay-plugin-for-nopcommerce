@@ -213,6 +213,44 @@ public class AccountStateServiceTests : GoPayTest
     }
 
     [Test]
+    public async Task RejectionIsNewsOnceUntilTheCredentialsAreAcceptedAgain()
+    {
+        var accountStateService = Get<GoPayAccountStateService>();
+        (await accountStateService.AreCredentialsRejectedAsync(false, GO_ID)).Should().BeFalse("nothing is known about the account");
+
+        //never checked before: news
+        (await accountStateService.SetCredentialsRejectedAsync(false, GO_ID, "HTTP 401")).Should().BeTrue();
+        (await accountStateService.AreCredentialsRejectedAsync(false, GO_ID)).Should().BeTrue();
+
+        //whoever notices it next (another request, the schedule task) is told that it is known already
+        (await new GoPayTestContext(ServiceProvider).Get<GoPayAccountStateService>().SetCredentialsRejectedAsync(false, GO_ID, "HTTP 401, again")).Should().BeFalse();
+        (await accountStateService.SetCredentialsRejectedAsync(false, GO_ID, "HTTP 401, once more")).Should().BeFalse();
+        (await accountStateService.GetAsync(false, GO_ID)).CredentialsError.Should().Be("HTTP 401, once more", "the last answer of GoPay is kept");
+
+        //the other environment of the same GoID is another account
+        (await accountStateService.AreCredentialsRejectedAsync(true, GO_ID)).Should().BeFalse();
+        (await accountStateService.SetCredentialsRejectedAsync(true, GO_ID, "HTTP 401")).Should().BeTrue();
+
+        //accepted again (the configuration page was saved), then rejected: news again
+        await accountStateService.SetCredentialsAcceptedAsync(false, GO_ID, "payment:read");
+        (await accountStateService.AreCredentialsRejectedAsync(false, GO_ID)).Should().BeFalse();
+        (await accountStateService.SetCredentialsRejectedAsync(false, GO_ID, "HTTP 401")).Should().BeTrue();
+        (await accountStateService.SetCredentialsRejectedAsync(false, GO_ID, "HTTP 401")).Should().BeFalse();
+    }
+
+    [Test]
+    public async Task AccountThatWasOnlyUsedIsNeitherAcceptedNorRejected()
+    {
+        //a row made by another writer (the time of a notification, the cursor of the event log) says nothing about the credentials
+        var accountStateService = Get<GoPayAccountStateService>();
+        await accountStateService.UpdateAsync(false, GO_ID, accountState => accountState.LastNotificationOnUtc = DateTime.UtcNow);
+
+        (await accountStateService.AreCredentialsAcceptedAsync(false, GO_ID)).Should().BeFalse();
+        (await accountStateService.AreCredentialsRejectedAsync(false, GO_ID)).Should().BeFalse();
+        (await accountStateService.SetCredentialsRejectedAsync(false, GO_ID, "HTTP 401")).Should().BeTrue();
+    }
+
+    [Test]
     public async Task AccountStateIsReadFromTheDatabaseEveryTime()
     {
         var accountStateService = Get<GoPayAccountStateService>();

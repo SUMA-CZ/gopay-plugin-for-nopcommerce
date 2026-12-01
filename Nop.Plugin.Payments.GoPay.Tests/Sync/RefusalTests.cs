@@ -209,7 +209,7 @@ public class RefusalTests : SyncTest
     }
 
     [Test]
-    public async Task PaymentGoPayRefusesToShowChangesNothing()
+    public async Task PaymentGoPayDoesNotKnowChangesNothingAndAskingAgainCannotHelp()
     {
         var (order, payment) = await CreateOrderWithPaymentAsync();
         GoPayAnswers(PAYMENT_ID, () => throw new GoPayApiException("GoPay answered with an error", 404, "NOT_FOUND", "Payment not found", "No such payment"));
@@ -217,13 +217,50 @@ public class RefusalTests : SyncTest
         var result = await SyncAsync(source: GoPayDefaults.SignalSource.ADMIN);
 
         result.Outcome.Should().Be(GoPaySyncOutcome.NotChecked);
-        result.Failure.Should().Be(GoPaySyncFailure.GoPayError);
-        result.Message.Should().Be(string.Format(Texts["Plugins.Payments.GoPay.Sync.NotChecked.GoPayError"], PAYMENT_ID,
+        result.Failure.Should().Be(GoPaySyncFailure.PaymentNotFound);
+        result.IsPermanentFailure.Should().BeTrue();
+        result.Message.Should().Be(string.Format(Texts["Plugins.Payments.GoPay.Sync.NotChecked.PaymentNotFound"], PAYMENT_ID, "test", GO_ID,
             "HTTP 404, NOT_FOUND, Payment not found, No such payment"), "the merchant gets GoPay's own words");
         await AssertUnpaidAndPayableAsync(order);
         await AssertNothingStoredAsync(payment);
         Alerts.Should().BeEmpty();
         LogEntries.Should().ContainSingle(entry => entry.Level == "Error" && entry.Message.Contains("HTTP 404, NOT_FOUND"));
+    }
+
+    [TestCase(400)]
+    [TestCase(403)]
+    [TestCase(409)]
+    [TestCase(500)]
+    [TestCase(503)]
+    public async Task OtherErrorOfGoPayChangesNothingAndIsWorthAskingAgain(int statusCode)
+    {
+        var (order, payment) = await CreateOrderWithPaymentAsync();
+        GoPayAnswers(PAYMENT_ID, () => throw new GoPayApiException("GoPay answered with an error", statusCode, "AN_ERROR", "Something went wrong"));
+
+        var result = await SyncAsync();
+
+        result.Outcome.Should().Be(GoPaySyncOutcome.NotChecked);
+        result.Failure.Should().Be(GoPaySyncFailure.GoPayError);
+        result.IsPermanentFailure.Should().BeFalse();
+        result.Message.Should().Be(string.Format(Texts["Plugins.Payments.GoPay.Sync.NotChecked.GoPayError"], PAYMENT_ID,
+            $"HTTP {statusCode}, AN_ERROR, Something went wrong"), "the merchant gets GoPay's own words");
+        await AssertUnpaidAndPayableAsync(order);
+        await AssertNothingStoredAsync(payment);
+        Alerts.Should().BeEmpty();
+    }
+
+    [Test]
+    public void OnlyAnUnknownPaymentAndMissingCredentialsArePermanentFailures()
+    {
+        foreach (var outcome in Enum.GetValues<GoPaySyncOutcome>())
+        {
+            foreach (var failure in Enum.GetValues<GoPaySyncFailure>())
+            {
+                new GoPaySyncResult { Outcome = outcome, Failure = failure }.IsPermanentFailure.Should().Be(
+                    outcome == GoPaySyncOutcome.NotChecked && failure is GoPaySyncFailure.PaymentNotFound or GoPaySyncFailure.CredentialsMissing,
+                    $"{outcome} with {failure}");
+            }
+        }
     }
 
     [Test]
@@ -293,6 +330,7 @@ public class RefusalTests : SyncTest
         accountState.GrantedScopes.Should().Be(GoPayDefaults.Scopes);
         (await accountStateService.AreCredentialsAcceptedAsync(true, PRODUCTION_GO_ID)).Should().BeTrue("the other account is not affected");
 
+        result.IsPermanentFailure.Should().BeFalse("saving working credentials makes the check possible again");
         Alerts.Should().ContainSingle("the merchant is alerted when the credentials stop working, not with every signal");
         Alerts[0].Code.Should().Be(GoPayDefaults.AlertCode.CREDENTIALS_REJECTED);
         Alerts[0].Context.Message.Should().Be(string.Format(Texts["Plugins.Payments.GoPay.Sync.Alert.CredentialsRejected"], "test", GO_ID));

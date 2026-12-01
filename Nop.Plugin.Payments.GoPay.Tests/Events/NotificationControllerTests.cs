@@ -173,6 +173,49 @@ public class NotificationControllerTests : EventsTest
         (await GetAccountStateAsync()).LastNotificationOnUtc.Should().NotBeNull("the notification arrived, whatever came of it");
     }
 
+    [TestCase(GoPaySyncFailure.CredentialsMissing)]
+    [TestCase(GoPaySyncFailure.CredentialsRejected)]
+    [TestCase(GoPaySyncFailure.NoAnswer)]
+    [TestCase(GoPaySyncFailure.GoPayError)]
+    [TestCase(GoPaySyncFailure.PaymentNotFound)]
+    [TestCase(GoPaySyncFailure.EffectInProgress)]
+    [TestCase(GoPaySyncFailure.Error)]
+    public async Task CheckThatWasNotMadeIsAnswered503WhateverTheReason(GoPaySyncFailure failure)
+    {
+        //among them: GoPay reports the payment as paid and another request holds the right to mark the order as paid
+        await InsertPaymentAsync();
+        CannotBeChecked(PAYMENT_ID, failure);
+
+        (await NotifyAsync()).Should().Be(StatusCodes.Status503ServiceUnavailable);
+
+        (await Exchanges.Table.SingleAsync()).StatusCode.Should().Be(StatusCodes.Status503ServiceUnavailable);
+    }
+
+    [Test]
+    public void EveryReasonOfACheckThatWasNotMadeIsCoveredAbove()
+    {
+        //a reason added later has to be put where it belongs: here, or among the refusals below
+        Enum.GetValues<GoPaySyncFailure>().Should().BeEquivalentTo(new[]
+        {
+            GoPaySyncFailure.None,
+            GoPaySyncFailure.CredentialsMissing, GoPaySyncFailure.CredentialsRejected, GoPaySyncFailure.NoAnswer, GoPaySyncFailure.GoPayError,
+            GoPaySyncFailure.PaymentNotFound, GoPaySyncFailure.EffectInProgress, GoPaySyncFailure.Error,
+            GoPaySyncFailure.PaymentMismatch, GoPaySyncFailure.ForeignPaymentMethod, GoPaySyncFailure.OrderNotFound
+        });
+    }
+
+    [TestCase(GoPaySyncFailure.PaymentMismatch)]
+    [TestCase(GoPaySyncFailure.ForeignPaymentMethod)]
+    [TestCase(GoPaySyncFailure.OrderNotFound)]
+    public async Task RefusalToActIsAnswered200(GoPaySyncFailure failure)
+    {
+        await InsertPaymentAsync();
+        Outcomes[PAYMENT_ID] = GoPaySyncOutcome.Refused;
+        Failures[PAYMENT_ID] = failure;
+
+        (await NotifyAsync()).Should().Be(StatusCodes.Status200OK);
+    }
+
     [TestCase(GoPaySyncOutcome.Synchronized)]
     [TestCase(GoPaySyncOutcome.Refused)]
     [TestCase(GoPaySyncOutcome.UnknownPayment)]

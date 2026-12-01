@@ -1,4 +1,5 @@
 using System.Globalization;
+using Microsoft.AspNetCore.Http;
 using Nop.Core.Domain.Logging;
 using Nop.Core.Domain.Orders;
 using Nop.Core.Domain.Payments;
@@ -615,9 +616,7 @@ public class GoPaySynchronizer
         var payment = result.Payment;
         if (exception.CredentialsRejected)
         {
-            var accountState = await _accountStateService.GetAsync(payment.IsProduction, payment.GoId);
-            var alreadyKnown = accountState is { CredentialsAccepted: false, CredentialsCheckedOnUtc: not null };
-            await _accountStateService.SetCredentialsRejectedAsync(payment.IsProduction, payment.GoId, exception.GoPayDetails);
+            var news = await _accountStateService.SetCredentialsRejectedAsync(payment.IsProduction, payment.GoId, exception.GoPayDetails);
 
             var environment = await GetEnvironmentNameAsync(payment);
             result.Outcome = GoPaySyncOutcome.NotChecked;
@@ -625,7 +624,7 @@ public class GoPaySynchronizer
             result.Message = await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.NotChecked.CredentialsRejected",
                 payment.GoPayPaymentId, environment, payment.GoId, exception.GoPayDetails);
 
-            if (alreadyKnown)
+            if (!news)
                 await LogAsync(LogLevel.Error, result.Message, payment, source);
             else
             {
@@ -641,6 +640,17 @@ public class GoPaySynchronizer
             await EndAsync(result, GoPaySyncOutcome.NotChecked, GoPaySyncFailure.NoAnswer,
                 await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.NotChecked.NoAnswer", payment.GoPayPaymentId, exception.GoPayDetails),
                 LogLevel.Warning, source);
+
+            return;
+        }
+
+        //GoPay does not know the payment under this account: asking again gets the same answer
+        if (exception.StatusCode == StatusCodes.Status404NotFound)
+        {
+            await EndAsync(result, GoPaySyncOutcome.NotChecked, GoPaySyncFailure.PaymentNotFound,
+                await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.NotChecked.PaymentNotFound", payment.GoPayPaymentId,
+                    await GetEnvironmentNameAsync(payment), payment.GoId, exception.GoPayDetails),
+                LogLevel.Error, source);
 
             return;
         }

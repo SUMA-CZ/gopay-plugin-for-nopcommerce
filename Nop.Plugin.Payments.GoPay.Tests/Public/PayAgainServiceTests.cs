@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using Moq;
 using Nop.Core.Domain.Orders;
 using Nop.Core.Domain.Payments;
 using Nop.Plugin.Payments.GoPay.Domain;
@@ -60,6 +61,35 @@ public class PayAgainServiceTests : PublicTest
 
         (await CanPayAsync(order)).Should().BeFalse();
         (await Get<GoPayPayAgainService>().HasPaymentUnderWayAsync(order)).Should().BeTrue();
+    }
+
+    [TestCase(GoPayDefaults.PaymentState.PAID)]
+    [TestCase(GoPayDefaults.PaymentState.PARTIALLY_REFUNDED)]
+    [TestCase("paid")]
+    public async Task OrderCannotBePaidOnceOneOfItsPaymentsWasPaid(string state)
+    {
+        //the order itself is still unpaid: it is being marked by another request, or marking it failed and the next signal repeats it
+        var order = await CreateOrderAsync();
+        await CreatePaymentAsync(order, state, TimeSpan.FromHours(2));
+        await CreatePaymentAsync(order, GoPayDefaults.PaymentState.CANCELED);
+
+        (await CanPayAsync(order)).Should().BeFalse();
+        (await Get<GoPayPayAgainService>().HasPaidPaymentAsync(order)).Should().BeTrue();
+        (await Get<GoPayPayAgainService>().HasPaymentUnderWayAsync(order)).Should().BeFalse();
+    }
+
+    [TestCase(GoPayDefaults.PaymentState.CREATED)]
+    [TestCase(GoPayDefaults.PaymentState.PAYMENT_METHOD_CHOSEN)]
+    [TestCase(GoPayDefaults.PaymentState.CANCELED)]
+    [TestCase(GoPayDefaults.PaymentState.TIMEOUTED)]
+    [TestCase(GoPayDefaults.PaymentState.REFUNDED)]
+    [TestCase("A_STATE_ADDED_LATER")]
+    public async Task PaymentInAnotherStateIsNotAPaidOne(string state)
+    {
+        var order = await CreateOrderAsync();
+        await CreatePaymentAsync(order, state);
+
+        (await Get<GoPayPayAgainService>().HasPaidPaymentAsync(order)).Should().BeFalse();
     }
 
     [Test]
@@ -241,6 +271,25 @@ public class PayAgainServiceTests : PublicTest
         //a change of the total too small to change the charged amount keeps the payment
         await ChangeOrderAsync(order, changed => changed.OrderTotal = 123.4549M);
         (await FindReusablePaymentAsync(order)).Should().NotBeNull();
+    }
+
+    [Test]
+    public async Task AmountIsComputedByTheCurrencyServiceAndNowhereElse()
+    {
+        //the calculation of the charged amount exists once: whatever the currency service says the order costs
+        //at the rate of the payment is compared with the payment
+        var currencyService = Context.Mock<GoPayCurrencyService>(callBase: true);
+        var order = await CreateOrderAsync();
+        var payment = await CreatePaymentAsync(order);
+        var calculations = new List<(decimal Total, decimal Rate, string CurrencyCode)>();
+        currencyService.Setup(service => service.GetAmountAsync(It.IsAny<decimal>(), It.IsAny<decimal>(), It.IsAny<string>()))
+            .Callback((decimal total, decimal rate, string currencyCode) => calculations.Add((total, rate, currencyCode)))
+            .ReturnsAsync((payment.AmountInMinorUnits / 100M + 0.01M, payment.AmountInMinorUnits + 1));
+
+        //the service is built now, with the currency service of this test
+        (await Context.Create<GoPayPayAgainService>().FindReusablePaymentAsync(order)).Should().BeNull("the currency service says the amount differs");
+
+        calculations.Should().Equal((order.OrderTotal, payment.Rate, payment.CurrencyCode));
     }
 
     [Test]

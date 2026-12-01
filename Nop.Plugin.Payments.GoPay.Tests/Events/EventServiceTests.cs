@@ -10,6 +10,7 @@ using Nop.Plugin.Payments.GoPay.Services.Api;
 using Nop.Plugin.Payments.GoPay.Services.Api.Models;
 using Nop.Plugin.Payments.GoPay.Tests.Api;
 using Nop.Plugin.Payments.GoPay.Tests.Infrastructure;
+using Nop.Services.Logging;
 using Nop.Services.Stores;
 using NUnit.Framework;
 
@@ -31,6 +32,7 @@ public class EventServiceTests : EventsTest
     private List<(string Code, GoPayAlertContext Context)> _alerts;
     private Dictionary<string, List<EventDetails>> _events;
     private Dictionary<string, Exception> _readFailures;
+    private List<string> _warnings;
     private List<(string AccountKey, DateTime OccurredAfterUtc, string Types)> _reads;
     private DateTime _now;
 
@@ -40,6 +42,7 @@ public class EventServiceTests : EventsTest
         _alerts = new List<(string, GoPayAlertContext)>();
         _events = new Dictionary<string, List<EventDetails>>();
         _readFailures = new Dictionary<string, Exception>();
+        _warnings = new List<string>();
         _reads = new List<(string, DateTime, string)>();
         _now = new DateTime(DateTime.UtcNow.Ticks / TimeSpan.TicksPerSecond * TimeSpan.TicksPerSecond, DateTimeKind.Utc);
 
@@ -53,6 +56,12 @@ public class EventServiceTests : EventsTest
         Context.Mock<GoPayLocaleService>()
             .Setup(service => service.GetMerchantTextAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<object[]>()))
             .ReturnsAsync((string resourceName, int _, object[] arguments) => $"{resourceName}({string.Join("|", arguments)})");
+
+        var logger = new Mock<ILogger>();
+        logger.Setup(log => log.WarningAsync(It.IsAny<string>(), It.IsAny<Exception>(), null))
+            .Callback((string message, Exception _, Nop.Core.Domain.Customers.Customer _) => _warnings.Add(message))
+            .Returns(Task.CompletedTask);
+        Context.Use(logger.Object);
 
         Context.Mock<GoPayAlertService>()
             .Setup(service => service.RaiseAsync(It.IsAny<string>(), It.IsAny<GoPayAlertContext>()))
@@ -100,6 +109,7 @@ public class EventServiceTests : EventsTest
             .Use(Get<GoPayAlertService>())
             .Use(Get<GoPayHttpClient>())
             .Use(Get<GoPaySynchronizer>())
+            .Use(Get<ILogger>())
             .Get<GoPayEventService>()
             .ReadEventLogAsync();
     }
@@ -138,16 +148,17 @@ public class EventServiceTests : EventsTest
     }
 
     private async Task<GoPayEvent> InsertStoredEventAsync(string eventId, string type = PAID, string paymentId = PAYMENT_ID,
-        GoPayEventSource source = GoPayEventSource.Webhook, string goId = GO_ID)
+        GoPayEventSource source = GoPayEventSource.Webhook, string goId = GO_ID, TimeSpan? receivedAgo = null)
     {
         var goPayEvent = new GoPayEvent
         {
             EventId = eventId,
             Type = type,
-            OccurredOnUtc = _now.AddMinutes(-30),
+            OccurredOnUtc = _now.AddMinutes(-30) - (receivedAgo ?? TimeSpan.Zero),
             GoPayPaymentId = paymentId,
             Source = source,
-            GoId = goId
+            GoId = goId,
+            ReceivedOnUtc = DateTime.UtcNow - (receivedAgo ?? TimeSpan.Zero)
         };
         (await Get<GoPayEventRecordService>().TryInsertAsync(goPayEvent)).Should().BeTrue();
 
@@ -450,6 +461,63 @@ public class EventServiceTests : EventsTest
     }
 
     [Test]
+    public async Task AccountWithRejectedCredentialsIsLeftAloneUntilTheCredentialsAreAcceptedAgain()
+    {
+        UseEventLogStub();
+        await SaveSettingsAsync(NewSettings());
+        await Get<GoPayAccountStateService>().SetCredentialsAcceptedAsync(false, GO_ID, GoPayDefaults.Scopes);
+        await InsertStoredEventAsync("01A");
+        _readFailures[AccountKey()] = new GoPayApiException("GoPay answered 401", 401, "UNAUTHORIZED", "Invalid credentials");
+        await ((Func<Task>)RunAsync).Should().ThrowAsync<NopException>("the run that meets the rejection fails");
+        _reads.Should().ContainSingle();
+        _alerts.Should().ContainSingle();
+
+        //the following runs: no request to GoPay, no alert, no failed run
+        await RunAsync();
+        await RunAsync();
+
+        _reads.Should().ContainSingle("the event log of an account with rejected credentials is not asked for");
+        _alerts.Should().ContainSingle("the merchant is alerted when the credentials stop being accepted, not with every run");
+        StatusChecks.Should().BeEmpty();
+        (await GetEventAsync("01A")).ProcessedOnUtc.Should().BeNull("the event waits for working credentials");
+
+        //the merchant saves the configuration page and GoPay accepts the credentials
+        _readFailures.Clear();
+        await Get<GoPayAccountStateService>().SetCredentialsAcceptedAsync(false, GO_ID, GoPayDefaults.Scopes);
+
+        await RunAsync();
+
+        _reads.Should().HaveCount(2);
+        StatusChecks.Should().Equal((PAYMENT_ID, GoPayDefaults.SignalSource.EVENT_LOG));
+        (await GetEventAsync("01A")).ProcessedOnUtc.Should().NotBeNull();
+
+        //rejected once more: that is news again
+        _readFailures[AccountKey()] = new GoPayApiException("GoPay answered 401", 401, "UNAUTHORIZED", "Invalid credentials");
+        await ((Func<Task>)RunAsync).Should().ThrowAsync<NopException>();
+        _alerts.Should().HaveCount(2);
+    }
+
+    [Test]
+    public async Task AccountWhoseCredentialsWereRejectedElsewhereIsNotReadAndNotAlertedAgain()
+    {
+        //payment creation or a status check met the rejection and alerted the merchant
+        UseEventLogStub();
+        await SaveSettingsAsync(NewSettings());
+        await SaveSettingsAsync(NewSettings(OTHER_GO_ID), SECOND_STORE_ID);
+        (await Get<GoPayAccountStateService>().SetCredentialsRejectedAsync(false, GO_ID, "HTTP 401, UNAUTHORIZED")).Should().BeTrue();
+        await InsertStoredEventAsync("01A");
+        AddEvent("01B", paymentId: "300000002", goId: OTHER_GO_ID);
+
+        await RunAsync();
+
+        _reads.Select(read => read.AccountKey).Should().Equal(AccountKey(OTHER_GO_ID));
+        _alerts.Should().BeEmpty();
+        StatusChecks.Should().Equal(("300000002", GoPayDefaults.SignalSource.EVENT_LOG));
+        (await GetEventAsync("01A")).ProcessedOnUtc.Should().BeNull();
+        (await GetEventAsync("01B")).ProcessedOnUtc.Should().NotBeNull("the other account is read as ever");
+    }
+
+    [Test]
     public async Task StoredEventsWaitWhileGoPayDoesNotAnswer()
     {
         UseEventLogStub();
@@ -623,13 +691,97 @@ public class EventServiceTests : EventsTest
         UseEventLogStub();
         await SaveSettingsAsync(NewSettings());
         await InsertStoredEventAsync("01A");
-        await InsertStoredEventAsync("01B", paymentId: "300000002", goId: "8999999999");
 
         await RunAsync();
 
         StatusChecks.Should().Equal((PAYMENT_ID, GoPayDefaults.SignalSource.EVENT_LOG));
         (await GetEventAsync("01A")).ProcessedOnUtc.Should().NotBeNull();
-        (await GetEventAsync("01B")).ProcessedOnUtc.Should().BeNull("the event belongs to an account that is not read");
+    }
+
+    [Test]
+    public async Task StoredEventOfAnAccountThatIsNoLongerReadIsStillProcessed()
+    {
+        //the credentials of its account were taken out of the configuration: nobody reads that event log any more,
+        //but the event must not stay in the queue for ever
+        UseEventLogStub();
+        await SaveSettingsAsync(NewSettings());
+        await InsertStoredEventAsync("01A");
+        await InsertStoredEventAsync("01B", paymentId: "300000002", goId: "8999999999");
+
+        await RunAsync();
+
+        _reads.Select(read => read.AccountKey).Should().Equal(AccountKey());
+        StatusChecks.Should().BeEquivalentTo(new[]
+        {
+            (PAYMENT_ID, GoPayDefaults.SignalSource.EVENT_LOG),
+            ("300000002", GoPayDefaults.SignalSource.EVENT_LOG)
+        });
+        (await GetEventAsync("01A")).ProcessedOnUtc.Should().NotBeNull();
+        (await GetEventAsync("01B")).ProcessedOnUtc.Should().NotBeNull();
+        (await GetAccountStateAsync("8999999999")).EventsProcessed.Should().Be(1);
+    }
+
+    [TestCase(GoPaySyncFailure.PaymentNotFound)]
+    [TestCase(GoPaySyncFailure.CredentialsMissing)]
+    public async Task EventWhosePaymentCanNeverBeCheckedIsGivenUpAfterADayWithOneLogEntry(GoPaySyncFailure failure)
+    {
+        UseEventLogStub();
+        await SaveSettingsAsync(NewSettings());
+        CannotBeChecked(PAYMENT_ID, failure);
+        CannotBeChecked("300000002", failure);
+        await InsertStoredEventAsync("01A", receivedAgo: GoPayDefaults.UnprocessableEventAge + TimeSpan.FromMinutes(1));
+        await InsertStoredEventAsync("01B", paymentId: "300000002", receivedAgo: GoPayDefaults.UnprocessableEventAge - TimeSpan.FromMinutes(1));
+
+        await RunAsync();
+
+        //the old one is given up, the young one is tried again by the next run
+        (await GetEventAsync("01A")).ProcessedOnUtc.Should().NotBeNull();
+        (await GetEventAsync("01B")).ProcessedOnUtc.Should().BeNull();
+        var warning = _warnings.Should().ContainSingle().Subject;
+        warning.Should().StartWith("Payments.GoPay: Plugins.Payments.GoPay.Events.GivenUp(01A|payments.paid|300000001|")
+            .And.Contain($"The check of {PAYMENT_ID} ended with {failure}.");
+        (await GetAccountStateAsync()).EventsProcessed.Should().Be(1);
+
+        StatusChecks.Clear();
+        await RunAsync();
+        await RunAsync();
+
+        StatusChecks.Should().Equal(("300000002", GoPayDefaults.SignalSource.EVENT_LOG), ("300000002", GoPayDefaults.SignalSource.EVENT_LOG));
+        _warnings.Should().ContainSingle("an event is given up once");
+    }
+
+    [TestCase(GoPaySyncFailure.EffectInProgress)]
+    [TestCase(GoPaySyncFailure.NoAnswer)]
+    [TestCase(GoPaySyncFailure.GoPayError)]
+    [TestCase(GoPaySyncFailure.CredentialsRejected)]
+    [TestCase(GoPaySyncFailure.Error)]
+    public async Task EventWhosePaymentCanBeCheckedLaterIsNeverGivenUp(GoPaySyncFailure failure)
+    {
+        //among them: GoPay reports the payment as paid and another request holds the right to mark the order as paid
+        UseEventLogStub();
+        await SaveSettingsAsync(NewSettings());
+        CannotBeChecked(PAYMENT_ID, failure);
+        await InsertStoredEventAsync("01A", receivedAgo: TimeSpan.FromDays(20));
+
+        await RunAsync();
+
+        StatusChecks.Should().Equal((PAYMENT_ID, GoPayDefaults.SignalSource.EVENT_LOG));
+        (await GetEventAsync("01A")).ProcessedOnUtc.Should().BeNull();
+        _warnings.Should().BeEmpty();
+
+        //the check can be made: the event is processed by the next run
+        Outcomes.Clear();
+        Failures.Clear();
+
+        await RunAsync();
+
+        (await GetEventAsync("01A")).ProcessedOnUtc.Should().NotBeNull();
+    }
+
+    [Test]
+    public void TypesThatLeadToAStatusCheckAreTheOnesOfTheDefaults()
+    {
+        GoPayDefaults.EventType.Checked.Should().BeEquivalentTo("payments.paid", "payments.canceled", "payments.timeouted", "refunds.succeeded", "refunds.failed");
     }
 
     [Test]

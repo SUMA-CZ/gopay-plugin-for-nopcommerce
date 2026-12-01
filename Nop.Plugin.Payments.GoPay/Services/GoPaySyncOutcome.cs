@@ -14,7 +14,8 @@ public enum GoPaySyncOutcome
     /// The order could not be brought in step now and the signal should come again: GoPay could not be asked or refused
     /// to answer (unreachable, credentials no longer stored or rejected, payment not known to GoPay), another request
     /// is marking the order as paid and was not seen to finish, or the check failed inside the shop.
-    /// Nothing changed on the order; <see cref="GoPaySyncResult.Failure"/> tells which it was
+    /// Nothing changed on the order; <see cref="GoPaySyncResult.Failure"/> tells which it was and
+    /// <see cref="GoPaySyncResult.IsPermanentFailure"/> whether repeating the signal can help
     /// </summary>
     NotChecked = 1,
 

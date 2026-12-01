@@ -172,21 +172,44 @@ public class GoPayAccountStateService
     }
 
     /// <summary>
+    /// Get a value indicating whether the credentials of an account were not accepted when they were last checked.
+    /// No call to GoPay is made. Credentials that were never checked are neither accepted nor rejected
+    /// </summary>
+    /// <param name="isProduction">Whether it is an account of the production environment; otherwise of the test environment</param>
+    /// <param name="goId">GoID</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains true when the last check of the credentials did not end with them accepted
+    /// </returns>
+    public virtual async Task<bool> AreCredentialsRejectedAsync(bool isProduction, string goId)
+    {
+        return await GetAsync(isProduction, goId) is { CredentialsAccepted: false, CredentialsCheckedOnUtc: not null };
+    }
+
+    /// <summary>
     /// Record that GoPay rejected the credentials of an account; the payment option then leaves the checkout.
     /// The scopes granted earlier are left as they are
     /// </summary>
     /// <param name="isProduction">Whether it is an account of the production environment; otherwise of the test environment</param>
     /// <param name="goId">GoID</param>
     /// <param name="error">GoPay's own answer</param>
-    /// <returns>A task that represents the asynchronous operation</returns>
-    public virtual async Task SetCredentialsRejectedAsync(bool isProduction, string goId, string error)
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains true when this is news: the credentials were accepted or never checked before.
+    /// Whoever gets true alerts the merchant; a rejection that is known already is not alerted again
+    /// </returns>
+    public virtual async Task<bool> SetCredentialsRejectedAsync(bool isProduction, string goId, string error)
     {
+        var news = false;
         await UpdateAsync(isProduction, goId, accountState =>
         {
+            news = accountState.CredentialsAccepted || accountState.CredentialsCheckedOnUtc is null;
             accountState.CredentialsAccepted = false;
             accountState.CredentialsCheckedOnUtc = DateTime.UtcNow;
             accountState.CredentialsError = error;
         });
+
+        return news;
     }
 
     #endregion

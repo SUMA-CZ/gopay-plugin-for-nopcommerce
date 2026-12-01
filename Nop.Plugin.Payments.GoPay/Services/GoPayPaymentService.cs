@@ -359,7 +359,7 @@ public class GoPayPaymentService
     /// GoPay's own values, one alert for the merchant. The order is not changed otherwise. This method never throws
     /// </summary>
     /// <param name="order">Order</param>
-    /// <param name="alertCode">Alert code</param>
+    /// <param name="alertCode">Alert code; null when the merchant was alerted about the cause before: the system log then gets an ordinary entry</param>
     /// <param name="resourceName">Name of the text with the plain sentence</param>
     /// <param name="goPayDetails">GoPay's own values</param>
     /// <param name="goPayPaymentId">GoPay payment identifier, when GoPay created the payment</param>
@@ -385,6 +385,13 @@ public class GoPayPaymentService
         {
             var note = string.IsNullOrWhiteSpace(goPayDetails) ? sentence : $"{sentence} GoPay: {goPayDetails}";
             await WriteNoteAsync(order, GoPayRedactor.RemoveSecrets(note?.Trim()) ?? resourceName);
+        }
+
+        if (alertCode is null)
+        {
+            await LogErrorAsync(GoPayRedactor.RemoveSecrets($"{sentence} Order: {order?.CustomOrderNumber} (ID {order?.Id}). GoPay: {goPayDetails}"));
+
+            return GetFailedResult(order);
         }
 
         try
@@ -421,16 +428,18 @@ public class GoPayPaymentService
         if (exception.CredentialsRejected)
         {
             //the payment option leaves the checkout until the credentials are accepted again
+            var news = true;
             try
             {
-                await _accountStateService.SetCredentialsRejectedAsync(credentials.IsProduction, credentials.GoId, exception.GoPayDetails);
+                news = await _accountStateService.SetCredentialsRejectedAsync(credentials.IsProduction, credentials.GoId, exception.GoPayDetails);
             }
             catch (Exception stateException)
             {
                 await LogErrorAsync($"The rejected credentials of the account {credentials.AccountKey} could not be recorded. {stateException.Message}", stateException);
             }
 
-            return await FailAsync(order, GoPayDefaults.AlertCode.CREDENTIALS_REJECTED, "Plugins.Payments.GoPay.Payment.Failed.CredentialsRejected",
+            //the merchant is alerted when the credentials stop being accepted, not with every order paid again after that
+            return await FailAsync(order, news ? GoPayDefaults.AlertCode.CREDENTIALS_REJECTED : null, "Plugins.Payments.GoPay.Payment.Failed.CredentialsRejected",
                 exception.GoPayDetails);
         }
 

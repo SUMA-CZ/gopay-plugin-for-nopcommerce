@@ -256,6 +256,47 @@ public class PayAgainTests : PublicTest
     }
 
     [Test]
+    public async Task PaidPaymentWhoseOrderIsBeingMarkedByAnotherRequestStopsPayingAgain()
+    {
+        //GoPay has the money and the order is not marked yet: a new payment would charge the customer twice
+        var order = await CreateOrderAsync();
+        var payment = await CreatePaymentAsync(order);
+        GoPayReportsPaidWhileAnotherRequestIsMarkingTheOrder(payment);
+
+        var model = ShouldBePage(await PayAgainAsync(order.Id), PaymentResultPage.Verifying);
+
+        ShouldOfferPayingAgain(model, null);
+        ShouldNotHaveStartedAnyPayment();
+    }
+
+    [Test]
+    public async Task ResultThatSaysAnotherRequestIsMarkingTheOrderStopsPayingAgainWhateverIsStored()
+    {
+        var order = await CreateOrderAsync();
+        var payment = await CreatePaymentAsync(order);
+        Synchronizer.Setup(synchronizer => synchronizer.SynchronizeAsync(payment.GoPayPaymentId, It.IsAny<string>()))
+            .ReturnsAsync(new GoPaySyncResult { Outcome = GoPaySyncOutcome.NotChecked, Failure = GoPaySyncFailure.EffectInProgress, Payment = payment, Order = order });
+
+        ShouldBePage(await PayAgainAsync(order.Id), PaymentResultPage.Verifying);
+
+        ShouldNotHaveStartedAnyPayment();
+    }
+
+    [TestCase(GoPayDefaults.PaymentState.PAID)]
+    [TestCase(GoPayDefaults.PaymentState.PARTIALLY_REFUNDED)]
+    public async Task PaymentStoredAsPaidStopsPayingAgainAlsoWhenGoPayCannotBeAsked(string state)
+    {
+        //an earlier signal found the payment paid and could not mark the order; the next signal will
+        var order = await CreateOrderAsync();
+        var payment = await CreatePaymentAsync(order, state);
+        GoPayCannotBeAsked(payment);
+
+        ShouldBePage(await PayAgainAsync(order.Id), PaymentResultPage.Verifying);
+
+        ShouldNotHaveStartedAnyPayment();
+    }
+
+    [Test]
     public async Task AnswerThePluginRefusedToActOnStopsPayingAgain()
     {
         var order = await CreateOrderAsync();

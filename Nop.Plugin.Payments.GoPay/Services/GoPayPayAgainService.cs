@@ -1,9 +1,6 @@
-using Nop.Core.Domain.Directory;
 using Nop.Core.Domain.Orders;
 using Nop.Core.Domain.Payments;
 using Nop.Plugin.Payments.GoPay.Domain;
-using Nop.Services.Catalog;
-using Nop.Services.Directory;
 
 namespace Nop.Plugin.Payments.GoPay.Services;
 
@@ -14,37 +11,21 @@ public class GoPayPayAgainService
 {
     #region Fields
 
-    private readonly GoPayCurrencyService _goPayCurrencyService;
+    private readonly GoPayCurrencyService _currencyService;
     private readonly GoPayPaymentRecordService _paymentRecordService;
     private readonly GoPaySettingsProvider _settingsProvider;
-    private readonly ICurrencyService _currencyService;
-    private readonly IPriceCalculationService _priceCalculationService;
-
-    /// <summary>
-    /// The time after which GoPay expires a payment nobody tried to pay (GoPay's default)
-    /// </summary>
-    private static readonly TimeSpan _paymentLifetime = TimeSpan.FromHours(1);
-
-    /// <summary>
-    /// The time before its expiration from which a payment is no longer continued: the customer needs time to pay
-    /// </summary>
-    private static readonly TimeSpan _paymentReuseMargin = TimeSpan.FromMinutes(5);
 
     #endregion
 
     #region Ctor
 
-    public GoPayPayAgainService(GoPayCurrencyService goPayCurrencyService,
+    public GoPayPayAgainService(GoPayCurrencyService currencyService,
         GoPayPaymentRecordService paymentRecordService,
-        GoPaySettingsProvider settingsProvider,
-        ICurrencyService currencyService,
-        IPriceCalculationService priceCalculationService)
+        GoPaySettingsProvider settingsProvider)
     {
-        _goPayCurrencyService = goPayCurrencyService;
+        _currencyService = currencyService;
         _paymentRecordService = paymentRecordService;
         _settingsProvider = settingsProvider;
-        _currencyService = currencyService;
-        _priceCalculationService = priceCalculationService;
     }
 
     #endregion
@@ -66,31 +47,13 @@ public class GoPayPayAgainService
             credentials.GoId.Equals(payment.GoId?.Trim(), StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>
-    /// Get the amount an order costs at the rate a payment was created with, the way the amount of a new payment is computed
-    /// (see <see cref="GoPayCurrencyService.GetOrderChargeAsync"/>)
-    /// </summary>
-    /// <param name="order">Order</param>
-    /// <param name="payment">Record of the payment</param>
-    /// <returns>
-    /// A task that represents the asynchronous operation
-    /// The task result contains the amount in minor units of the currency of the payment
-    /// </returns>
-    private async Task<long> GetAmountAtPaymentRateAsync(Order order, GoPayPayment payment)
-    {
-        var currency = await _currencyService.GetCurrencyByCodeAsync(payment.CurrencyCode) ?? new Currency { CurrencyCode = payment.CurrencyCode };
-        var amount = await _priceCalculationService.RoundPriceAsync(_currencyService.ConvertCurrency(order.OrderTotal, payment.Rate), currency);
-
-        return _goPayCurrencyService.ToMinorUnits(amount, payment.CurrencyCode);
-    }
-
     #endregion
 
     #region Methods
 
     /// <summary>
     /// Get a value indicating whether an order can be paid (again) through the plugin: it is an order of this payment method,
-    /// it is not paid, not cancelled and not deleted, and none of its payments is waiting for its result
+    /// it is not paid, not cancelled and not deleted, none of its payments is waiting for its result and none was paid
     /// </summary>
     /// <param name="order">Order</param>
     /// <returns>
@@ -113,8 +76,28 @@ public class GoPayPayAgainService
         if (order.PaymentStatus != PaymentStatus.Pending)
             return false;
 
-        //a second payment next to one whose result is not known yet could charge the customer twice
-        return !await HasPaymentUnderWayAsync(order);
+        //a second payment next to one whose result is not known yet, or next to one that was paid and has not reached
+        //the order yet, could charge the customer twice
+        return !await HasPaymentUnderWayAsync(order) && !await HasPaidPaymentAsync(order);
+    }
+
+    /// <summary>
+    /// Get a value indicating whether GoPay reported a payment of an order as paid. While such an order is still unpaid in the shop,
+    /// the order is being marked as paid by another request, or marking it failed and the next signal repeats it;
+    /// the customer must not pay once more meanwhile
+    /// </summary>
+    /// <param name="order">Order</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains true when a payment of the order was paid (refunded in part or not)
+    /// </returns>
+    public virtual async Task<bool> HasPaidPaymentAsync(Order order)
+    {
+        ArgumentNullException.ThrowIfNull(order);
+
+        return (await _paymentRecordService.GetByOrderIdAsync(order.Id)).Any(payment =>
+            GoPayDefaults.PaymentState.PAID.Equals(payment.State, StringComparison.OrdinalIgnoreCase) ||
+            GoPayDefaults.PaymentState.PARTIALLY_REFUNDED.Equals(payment.State, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>
@@ -158,7 +141,7 @@ public class GoPayPayAgainService
             return null;
 
         //not expired, with time left to pay
-        if (payment.CreatedOnUtc.Add(_paymentLifetime - _paymentReuseMargin) <= DateTime.UtcNow)
+        if (payment.CreatedOnUtc.Add(GoPayDefaults.PaymentLifetime - GoPayDefaults.PaymentReuseMargin) <= DateTime.UtcNow)
             return null;
 
         //a payment of the other environment or of another GoID is not continued after the merchant switched
@@ -167,13 +150,17 @@ public class GoPayPayAgainService
             return null;
 
         //still the currency to charge
-        var currencyCode = await _goPayCurrencyService.GetChargeCurrencyCodeAsync(settings, order.CustomerCurrencyCode);
+        var currencyCode = await _currencyService.GetChargeCurrencyCodeAsync(settings, order.CustomerCurrencyCode);
         if (currencyCode is null || !currencyCode.Equals(payment.CurrencyCode?.Trim(), StringComparison.OrdinalIgnoreCase))
             return null;
 
-        //still the amount of the order; the rate is the one of the payment, today's rate is not looked at
-        if (payment.Rate <= decimal.Zero || await GetAmountAtPaymentRateAsync(order, payment) != payment.AmountInMinorUnits)
+        //still the amount of the order, computed the way the amount of a new payment is;
+        //the rate is the one of the payment, today's rate is not looked at
+        if (payment.Rate <= decimal.Zero ||
+            (await _currencyService.GetAmountAsync(order.OrderTotal, payment.Rate, currencyCode)).AmountInMinorUnits != payment.AmountInMinorUnits)
+        {
             return null;
+        }
 
         return payment;
     }

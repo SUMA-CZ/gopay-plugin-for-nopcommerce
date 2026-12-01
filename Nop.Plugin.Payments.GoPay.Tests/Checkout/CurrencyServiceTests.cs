@@ -206,6 +206,26 @@ public class CurrencyServiceTests : CheckoutTest
 
     #region Rounding
 
+    [TestCase("100", "1", "USD", "100.00", 10000)]
+    [TestCase("123.455", "25.5", "CZK", "3148.10", 314810)]
+    [TestCase("100", "0.86", "EUR", "86.00", 8600)]
+    [TestCase("19.99", "0.04651163", "USD", "0.93", 93)]
+    public async Task AmountOfATotalAtARateIsWhatAnOrderWithThatRateIsCharged(string total, string rate, string currencyCode, string expectedAmount, long expectedMinorUnits)
+    {
+        //the one calculation behind a new payment and behind the check whether an earlier payment still matches its order
+        var orderTotal = decimal.Parse(total, System.Globalization.CultureInfo.InvariantCulture);
+        var currencyRate = decimal.Parse(rate, System.Globalization.CultureInfo.InvariantCulture);
+        var order = await CreateOrderAsync(orderTotal, currencyCode, currencyRate);
+        var currencyService = Get<GoPayCurrencyService>();
+
+        var (amount, amountInMinorUnits) = await currencyService.GetAmountAsync(orderTotal, currencyRate, currencyCode);
+
+        amount.Should().Be(decimal.Parse(expectedAmount, System.Globalization.CultureInfo.InvariantCulture));
+        amountInMinorUnits.Should().Be(expectedMinorUnits);
+        var charge = await currencyService.GetOrderChargeAsync(order, NewSettings([currencyCode]));
+        (charge.Amount, charge.AmountInMinorUnits).Should().Be((amount, amountInMinorUnits));
+    }
+
     //nopCommerce rounds a price with Math.Round(value, 2): a half goes to the even neighbour
     [TestCase("10.125", "10.12", 1012)]
     [TestCase("10.135", "10.14", 1014)]

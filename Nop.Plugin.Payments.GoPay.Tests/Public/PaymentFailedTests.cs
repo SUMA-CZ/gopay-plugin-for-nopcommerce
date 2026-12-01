@@ -106,6 +106,19 @@ public class PaymentFailedTests : PublicTest
     }
 
     [Test]
+    public async Task OrderWithAPaidPaymentThatIsNotMarkedYetShowsTheVerifyingPage()
+    {
+        //nothing failed and nothing is to be paid again: the next signal marks the order as paid
+        var order = await CreateOrderAsync();
+        await CreatePaymentAsync(order, GoPayDefaults.PaymentState.CANCELED, TimeSpan.FromHours(2));
+        await CreatePaymentAsync(order, GoPayDefaults.PaymentState.PAID);
+
+        var model = ShouldBePage(await OpenPaymentFailedAsync(order.Id), PaymentResultPage.Verifying);
+
+        ShouldOfferPayingAgain(model, null);
+    }
+
+    [Test]
     public async Task FailureOfThePageLeadsToTheOrderPageOfNopCommerceAndNotToAnErrorPage()
     {
         var order = await CreateOrderAsync();

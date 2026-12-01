@@ -188,6 +188,34 @@ public abstract class PublicTest : CheckoutTest
     }
 
     /// <summary>
+    /// GoPay reports a payment as paid while another request holds the right to mark its order as paid and is not seen to finish:
+    /// the status check stores the state "paid", leaves the order as it is and ends as not made
+    /// </summary>
+    protected void GoPayReportsPaidWhileAnotherRequestIsMarkingTheOrder(GoPayPayment payment)
+    {
+        Synchronizer.Setup(synchronizer => synchronizer.SynchronizeAsync(payment.GoPayPaymentId, It.IsAny<string>()))
+            .Returns(async (string goPayPaymentId, string source) =>
+            {
+                StatusChecks.Add((goPayPaymentId, source));
+
+                var paymentRecordService = Get<GoPayPaymentRecordService>();
+                var record = await paymentRecordService.GetByGoPayPaymentIdAsync(goPayPaymentId);
+                record.State = GoPayDefaults.PaymentState.PAID;
+                record.LastCheckedOnUtc = DateTime.UtcNow;
+                await paymentRecordService.UpdateAsync(record);
+
+                return new GoPaySyncResult
+                {
+                    Outcome = GoPaySyncOutcome.NotChecked,
+                    Failure = GoPaySyncFailure.EffectInProgress,
+                    Payment = record,
+                    Order = await GetService<IOrderService>().GetOrderByIdAsync(record.OrderId),
+                    State = GoPayDefaults.PaymentState.PAID
+                };
+            });
+    }
+
+    /// <summary>
     /// GoPay cannot be asked about a payment (unreachable, credentials rejected or no longer stored)
     /// </summary>
     protected void GoPayCannotBeAsked(GoPayPayment payment)

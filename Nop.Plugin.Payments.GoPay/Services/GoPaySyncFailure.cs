@@ -26,7 +26,7 @@ public enum GoPaySyncFailure
     NoAnswer = 3,
 
     /// <summary>
-    /// Not checked: GoPay answered with an error other than rejected credentials (for example it does not know the payment),
+    /// Not checked: GoPay answered with an error other than rejected credentials or an unknown payment,
     /// or its answer could not be read
     /// </summary>
     GoPayError = 4,
@@ -55,5 +55,10 @@ public enum GoPaySyncFailure
     /// <summary>
     /// Refused: the order of the payment no longer exists. GoPay was not asked
     /// </summary>
-    OrderNotFound = 9
+    OrderNotFound = 9,
+
+    /// <summary>
+    /// Not checked: GoPay does not know the payment under the environment and the GoID it was created with (404)
+    /// </summary>
+    PaymentNotFound = 10
 }
