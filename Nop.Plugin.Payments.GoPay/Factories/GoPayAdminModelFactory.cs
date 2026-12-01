@@ -5,6 +5,7 @@ using Nop.Plugin.Payments.GoPay.Models.Admin;
 using Nop.Plugin.Payments.GoPay.Services;
 using Nop.Plugin.Payments.GoPay.Services.Api;
 using Nop.Services;
+using Nop.Services.Common;
 using Nop.Services.Configuration;
 using Nop.Services.Helpers;
 using Nop.Services.Orders;
@@ -25,10 +26,12 @@ public class GoPayAdminModelFactory
     private readonly GoPayRefundRecordService _refundRecordService;
     private readonly GoPaySettingsProvider _settingsProvider;
     private readonly IDateTimeHelper _dateTimeHelper;
+    private readonly IGenericAttributeService _genericAttributeService;
     private readonly IOrderService _orderService;
     private readonly IPermissionService _permissionService;
     private readonly ISettingService _settingService;
     private readonly IStoreContext _storeContext;
+    private readonly IWorkContext _workContext;
 
     #endregion
 
@@ -40,10 +43,12 @@ public class GoPayAdminModelFactory
         GoPayRefundRecordService refundRecordService,
         GoPaySettingsProvider settingsProvider,
         IDateTimeHelper dateTimeHelper,
+        IGenericAttributeService genericAttributeService,
         IOrderService orderService,
         IPermissionService permissionService,
         ISettingService settingService,
-        IStoreContext storeContext)
+        IStoreContext storeContext,
+        IWorkContext workContext)
     {
         _checklistService = checklistService;
         _currencyService = currencyService;
@@ -51,10 +56,12 @@ public class GoPayAdminModelFactory
         _refundRecordService = refundRecordService;
         _settingsProvider = settingsProvider;
         _dateTimeHelper = dateTimeHelper;
+        _genericAttributeService = genericAttributeService;
         _orderService = orderService;
         _permissionService = permissionService;
         _settingService = settingService;
         _storeContext = storeContext;
+        _workContext = workContext;
     }
 
     #endregion
@@ -77,6 +84,7 @@ public class GoPayAdminModelFactory
 
         //the texts of the choices are the resources Enums.Nop.Plugin.Payments.GoPay.Domain.UnacceptedCurrencyBehavior.{value}
         var unacceptedCurrencyBehaviors = await settings.UnacceptedCurrencyBehavior.ToSelectListAsync(false);
+        var logos = await settings.Logo.ToSelectListAsync(false);
 
         return new ConfigurationModel
         {
@@ -102,6 +110,8 @@ public class GoPayAdminModelFactory
                 .Select(code => new SelectListItem(code, code))
                 .Prepend(new SelectListItem(string.Empty, string.Empty))
                 .ToList(),
+            LogoId = (int)settings.Logo,
+            AvailableLogos = logos.Select(item => new SelectListItem(item.Text, item.Value)).ToList(),
             AlertEmailEnabled = settings.AlertEmailEnabled,
             AlertEmailAddress = settings.AlertEmailAddress,
             AlertSmsEnabled = settings.AlertSmsEnabled,
@@ -166,6 +176,24 @@ public class GoPayAdminModelFactory
         return GoPayJson.TryParse(json, out var token) ? token.ToString(Newtonsoft.Json.Formatting.Indented) : json;
     }
 
+    /// <summary>
+    /// Get a value indicating whether the "Advanced" part of the configuration page is folded away for the current admin:
+    /// it is, until the admin unfolds it
+    /// </summary>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains true when the part is folded away
+    /// </returns>
+    private async Task<bool> IsAdvancedBlockHiddenAsync()
+    {
+        var customer = await _workContext.GetCurrentCustomerAsync();
+
+        //nothing stored yet reads as null, a stored choice as "True" or "False"
+        var hidden = await _genericAttributeService.GetAttributeAsync<string>(customer, GoPayDefaults.HideAdvancedBlockAttribute);
+
+        return !bool.TryParse(hidden, out var value) || value;
+    }
+
     #endregion
 
     #region Methods
@@ -183,6 +211,8 @@ public class GoPayAdminModelFactory
         var settings = await _settingsProvider.GetSettingsAsync(storeScope);
         var model = await PrepareConfigurationModelAsync(settings, settings, storeScope);
 
+        model.HideAdvancedBlock = await IsAdvancedBlockHiddenAsync();
+
         //the checklist is evaluated when the page opens; "Check again" opens the page again
         model.Checklist = await PrepareChecklistModelAsync(storeScope, true);
         if (storeScope == 0)
@@ -195,6 +225,7 @@ public class GoPayAdminModelFactory
         model.ProductionGoId_OverrideForStore = await _settingService.SettingExistsAsync(settings, x => x.ProductionGoId, storeScope);
         model.ProductionClientId_OverrideForStore = await _settingService.SettingExistsAsync(settings, x => x.ProductionClientId, storeScope);
         model.ProductionClientSecret_OverrideForStore = await _settingService.SettingExistsAsync(settings, x => x.ProductionClientSecret, storeScope);
+        model.LogoId_OverrideForStore = await _settingService.SettingExistsAsync(settings, x => x.Logo, storeScope);
         model.AcceptedCurrencyCodes_OverrideForStore = await _settingService.SettingExistsAsync(settings, x => x.AcceptedCurrencyCodes, storeScope);
         model.UnacceptedCurrencyBehaviorId_OverrideForStore = await _settingService.SettingExistsAsync(settings, x => x.UnacceptedCurrencyBehavior, storeScope);
         model.FallbackCurrencyCode_OverrideForStore = await _settingService.SettingExistsAsync(settings, x => x.FallbackCurrencyCode, storeScope);
@@ -229,6 +260,7 @@ public class GoPayAdminModelFactory
 
         return newModel with
         {
+            HideAdvancedBlock = await IsAdvancedBlockHiddenAsync(),
             UseProduction_OverrideForStore = model.UseProduction_OverrideForStore,
             TestGoId_OverrideForStore = model.TestGoId_OverrideForStore,
             TestClientId_OverrideForStore = model.TestClientId_OverrideForStore,
@@ -236,6 +268,7 @@ public class GoPayAdminModelFactory
             ProductionGoId_OverrideForStore = model.ProductionGoId_OverrideForStore,
             ProductionClientId_OverrideForStore = model.ProductionClientId_OverrideForStore,
             ProductionClientSecret_OverrideForStore = model.ProductionClientSecret_OverrideForStore,
+            LogoId_OverrideForStore = model.LogoId_OverrideForStore,
             AcceptedCurrencyCodes_OverrideForStore = model.AcceptedCurrencyCodes_OverrideForStore,
             UnacceptedCurrencyBehaviorId_OverrideForStore = model.UnacceptedCurrencyBehaviorId_OverrideForStore,
             FallbackCurrencyCode_OverrideForStore = model.FallbackCurrencyCode_OverrideForStore,
@@ -283,6 +316,10 @@ public class GoPayAdminModelFactory
         settings.ProductionClientSecret = IsPosted(model.ProductionClientSecret_OverrideForStore)
             ? GetClientSecret(model.ProductionClientSecret, settings.ProductionClientSecret, settings.ProductionGoId, settings.ProductionClientId)
             : sharedSettings.ProductionClientSecret;
+
+        settings.Logo = !IsPosted(model.LogoId_OverrideForStore)
+            ? sharedSettings.Logo
+            : Enum.IsDefined(typeof(GoPayLogo), model.LogoId) ? (GoPayLogo)model.LogoId : GoPayLogo.Neutral;
 
         settings.AcceptedCurrencyCodes = GetSupportedCurrencyCodes(IsPosted(model.AcceptedCurrencyCodes_OverrideForStore)
             ? model.AcceptedCurrencyCodes

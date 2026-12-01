@@ -18,6 +18,7 @@
                     <div class="alert alert-warning" id="gopay-test-environment">
                         <h5><i class="icon fas fa-exclamation-triangle"></i> @T("Plugins.Payments.GoPay.Configuration.Status.TestEnvironment.Title")</h5>
                         @T("Plugins.Payments.GoPay.Configuration.Status.TestEnvironment")
+                        <p id="gopay-test-customers">@T("Plugins.Payments.GoPay.Configuration.Status.TestCustomers")</p>
                     </div>
                 }
                 <div class="form-group row">
@@ -109,6 +110,35 @@
                         <input type="password" class="form-control" id="@Html.IdFor(model => model.ProductionClientSecret)" name="@Html.NameFor(model => model.ProductionClientSecret)" value="" autocomplete="new-password" />
                         <span asp-validation-for="ProductionClientSecret"></span>
                         <em>@T(Model.ProductionClientSecretStored ? "Plugins.Payments.GoPay.Fields.ClientSecret.Stored" : "Plugins.Payments.GoPay.Fields.ClientSecret.NotStored")</em>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="card card-default" id="gopay-checkout">
+            <div class="card-header">
+                @T("Plugins.Payments.GoPay.Configuration.Checkout")
+            </div>
+            <div class="card-body">
+                <div class="form-group row">
+                    <div class="col-md-9 offset-md-3">
+                        <p>
+                            @T("Plugins.Payments.GoPay.Configuration.Checkout.Name")
+                            <a href="@Url.Content(GoPayDefaults.AdminPath.Plugins)">@T("Plugins.Payments.GoPay.Configuration.Checkout.Name.Link")</a>
+                        </p>
+                        <p>
+                            @T("Plugins.Payments.GoPay.Configuration.Checkout.Description", GoPayDefaults.DescriptionLocaleResource)
+                            <a href="@Url.Content(GoPayDefaults.AdminPath.Languages)">@T("Plugins.Payments.GoPay.Configuration.Checkout.Description.Link")</a>
+                        </p>
+                    </div>
+                </div>
+                <div class="form-group row">
+                    <div class="col-md-3">
+                        <nop-override-store-checkbox asp-for="LogoId_OverrideForStore" asp-input="LogoId" asp-store-scope="@Model.ActiveStoreScopeConfiguration" />
+                        <nop-label asp-for="LogoId" />
+                    </div>
+                    <div class="col-md-9">
+                        <nop-select asp-for="LogoId" asp-items="Model.AvailableLogos" />
+                        <span asp-validation-for="LogoId"></span>
                     </div>
                 </div>
             </div>
@@ -219,10 +249,7 @@
                 </div>
             </div>
         </div>
-        <div class="card card-default">
-            <div class="card-header">
-                @T("Plugins.Payments.GoPay.Configuration.Advanced")
-            </div>
+        <nop-card asp-name="gopay-advanced" asp-icon="fas fa-cogs" asp-title="@T("Plugins.Payments.GoPay.Configuration.Advanced")" asp-hide-block-attribute-name="@GoPayDefaults.HideAdvancedBlockAttribute" asp-hide="@Model.HideAdvancedBlock" asp-advanced="false">
             <div class="card-body">
                 <div class="form-group row">
                     <div class="col-md-3">
@@ -262,7 +289,7 @@
                     </div>
                 </div>
             </div>
-        </div>
+        </nop-card>
         <div class="card card-default">
             <div class="card-body">
                 <button type="submit" name="save" class="btn btn-primary">@T("Admin.Common.Save")</button>

@@ -57,6 +57,23 @@ public class GoPayDefaults
     public static string LogPrefix => SystemName;
 
     /// <summary>
+    /// Gets the address of the GoPay logo GoPay publishes for its merchants (help.gopay.com, "GoPay banners").
+    /// The file is not shipped with the plugin: GoPay states no terms under which others may redistribute it
+    /// </summary>
+    public static string GoPayLogoUrl => "https://static1.gopaycdn.com/images/gopay-logo/default.svg";
+
+    /// <summary>
+    /// Gets the name of the attribute of an admin that keeps whether the "Advanced" part of the configuration page is folded away
+    /// (nopCommerce's own script writes it when the admin folds or unfolds the part)
+    /// </summary>
+    public static string HideAdvancedBlockAttribute => "GoPayPage.HideAdvancedBlock";
+
+    /// <summary>
+    /// Gets the name of the text customers read as the description of the payment option
+    /// </summary>
+    public static string DescriptionLocaleResource => "Plugins.Payments.GoPay.PaymentMethodDescription";
+
+    /// <summary>
     /// Gets the name of the message template the alert e-mails are made from
     /// </summary>
     public static string AlertMessageTemplateName => "GoPay.Alert";
@@ -450,6 +467,11 @@ public class GoPayDefaults
         /// Gets the list of message templates
         /// </summary>
         public static string MessageTemplates => "~/Admin/MessageTemplate/List";
+
+        /// <summary>
+        /// Gets the list of languages, from where the texts of a language are edited
+        /// </summary>
+        public static string Languages => "~/Admin/Language/List";
 
         /// <summary>
         /// Gets the list of SMS providers

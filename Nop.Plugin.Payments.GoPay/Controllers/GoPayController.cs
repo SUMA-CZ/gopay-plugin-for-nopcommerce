@@ -192,6 +192,7 @@ public class GoPayController : BasePaymentController
         await _settingService.SaveSettingOverridablePerStoreAsync(settings, x => x.ProductionGoId, model.ProductionGoId_OverrideForStore, storeScope, false);
         await _settingService.SaveSettingOverridablePerStoreAsync(settings, x => x.ProductionClientId, model.ProductionClientId_OverrideForStore, storeScope, false);
         await _settingService.SaveSettingOverridablePerStoreAsync(settings, x => x.ProductionClientSecret, model.ProductionClientSecret_OverrideForStore, storeScope, false);
+        await _settingService.SaveSettingOverridablePerStoreAsync(settings, x => x.Logo, model.LogoId_OverrideForStore, storeScope, false);
         await _settingService.SaveSettingOverridablePerStoreAsync(settings, x => x.AcceptedCurrencyCodes, model.AcceptedCurrencyCodes_OverrideForStore, storeScope, false);
         await _settingService.SaveSettingOverridablePerStoreAsync(settings, x => x.UnacceptedCurrencyBehavior, model.UnacceptedCurrencyBehaviorId_OverrideForStore, storeScope, false);
         await _settingService.SaveSettingOverridablePerStoreAsync(settings, x => x.FallbackCurrencyCode, model.FallbackCurrencyCode_OverrideForStore, storeScope, false);

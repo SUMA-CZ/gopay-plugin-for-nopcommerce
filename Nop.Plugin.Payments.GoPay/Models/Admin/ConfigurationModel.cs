@@ -16,6 +16,7 @@ public record ConfigurationModel : BaseNopModel
     {
         AcceptedCurrencyCodes = new List<string>();
         AvailableCurrencies = new List<SelectListItem>();
+        AvailableLogos = new List<SelectListItem>();
         AvailableFallbackCurrencies = new List<SelectListItem>();
         AvailableUnacceptedCurrencyBehaviors = new List<SelectListItem>();
     }
@@ -73,6 +74,16 @@ public record ConfigurationModel : BaseNopModel
     /// Gets or sets a value indicating whether a Client Secret of the production environment is stored
     /// </summary>
     public bool ProductionClientSecretStored { get; set; }
+
+    [NopResourceDisplayName("Plugins.Payments.GoPay.Fields.Logo")]
+    public int LogoId { get; set; }
+    public bool LogoId_OverrideForStore { get; set; }
+    public IList<SelectListItem> AvailableLogos { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the "Advanced" part of the page is folded away
+    /// </summary>
+    public bool HideAdvancedBlock { get; set; }
 
     [NopResourceDisplayName("Plugins.Payments.GoPay.Fields.AcceptedCurrencies")]
     public IList<string> AcceptedCurrencyCodes { get; set; }

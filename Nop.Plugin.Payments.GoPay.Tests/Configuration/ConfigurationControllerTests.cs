@@ -135,6 +135,7 @@ public class ConfigurationControllerTests : ConfigurationTest
             AcceptedCurrencyCodes = ["EUR", "CZK", "XXX"],
             UnacceptedCurrencyBehaviorId = (int)UnacceptedCurrencyBehavior.ChargeFallbackCurrency,
             FallbackCurrencyCode = "EUR",
+            LogoId = (int)GoPayLogo.None,
             AlertEmailEnabled = true,
             AlertEmailAddress = " alerts@example.com ",
             AlertSmsEnabled = true,
@@ -158,6 +159,7 @@ public class ConfigurationControllerTests : ConfigurationTest
         settings.AcceptedCurrencyCodes.Should().Equal(new[] { "CZK", "EUR" }, "only GoPay's currencies are kept, in GoPay's order");
         settings.UnacceptedCurrencyBehavior.Should().Be(UnacceptedCurrencyBehavior.ChargeFallbackCurrency);
         settings.FallbackCurrencyCode.Should().Be("EUR");
+        settings.Logo.Should().Be(GoPayLogo.None);
         settings.AlertEmailEnabled.Should().BeTrue();
         settings.AlertEmailAddress.Should().Be("alerts@example.com");
         settings.AlertSmsEnabled.Should().BeTrue();
@@ -165,6 +167,39 @@ public class ConfigurationControllerTests : ConfigurationTest
         settings.AdditionalFee.Should().Be(2.5M);
         settings.AdditionalFeePercentage.Should().BeTrue();
         settings.DebugLog.Should().BeTrue();
+    }
+
+    [Test]
+    public async Task LogoChoiceIsOfferedAndAnUnknownValueFallsBackToTheNeutralLogo()
+    {
+        var model = (ConfigurationModel)(await GetAsync()).Model;
+        model.AvailableLogos.Select(item => item.Value).Should().Equal("0", "1", "2");
+        model.LogoId.Should().Be((int)GoPayLogo.Neutral);
+
+        await PostAsync(new ConfigurationModel { LogoId = 99 });
+
+        (await GetSettingsAsync()).Logo.Should().Be(GoPayLogo.Neutral);
+    }
+
+    [Test]
+    public async Task AdvancedPartIsFoldedAwayUntilTheAdminUnfoldsIt()
+    {
+        var customer = await GetService<Nop.Core.IWorkContext>().GetCurrentCustomerAsync();
+        var genericAttributeService = GetService<Nop.Services.Common.IGenericAttributeService>();
+        await genericAttributeService.SaveAttributeAsync<string>(customer, GoPayDefaults.HideAdvancedBlockAttribute, null);
+
+        ((ConfigurationModel)(await GetAsync()).Model).HideAdvancedBlock.Should().BeTrue();
+
+        //what nopCommerce's script stores when the admin unfolds the part
+        await genericAttributeService.SaveAttributeAsync(customer, GoPayDefaults.HideAdvancedBlockAttribute, false);
+        try
+        {
+            ((ConfigurationModel)(await GetAsync()).Model).HideAdvancedBlock.Should().BeFalse();
+        }
+        finally
+        {
+            await genericAttributeService.SaveAttributeAsync<string>(customer, GoPayDefaults.HideAdvancedBlockAttribute, null);
+        }
     }
 
     [Test]

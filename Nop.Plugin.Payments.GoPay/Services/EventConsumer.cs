@@ -9,6 +9,7 @@ using Nop.Services.Logging;
 using Nop.Web.Areas.Admin.Models.Orders;
 using Nop.Web.Framework.Events;
 using Nop.Web.Framework.Models;
+using Nop.Web.Models.Checkout;
 using Nop.Web.Models.Order;
 
 namespace Nop.Plugin.Payments.GoPay.Services;
@@ -122,7 +123,8 @@ public class EventConsumer :
     }
 
     /// <summary>
-    /// Handle the model prepared event: when the merchant or the customer opens an order, its GoPay payments are checked
+    /// Handle the model prepared event. In checkout, the logo of the payment option is set to the one the merchant chose.
+    /// When the merchant or the customer opens an order, its GoPay payments are checked
     /// (see <see cref="GoPayOrderOpenedService"/>) and, after a change, the statuses the page shows are corrected.
     /// The page is shown whatever happens here
     /// </summary>
@@ -141,6 +143,14 @@ public class EventConsumer :
                         .PrepareOrderModelAsync(null, order), adminModel);
                 }
             }
+            else if (eventMessage?.Model is CheckoutPaymentMethodModel paymentMethodModel)
+            {
+                //the logo next to the payment option is the merchant's choice; nopCommerce knows only the file logo.png
+                var paymentMethod = paymentMethodModel.PaymentMethods?.FirstOrDefault(method =>
+                    string.Equals(method.PaymentMethodSystemName, GoPayDefaults.SystemName, StringComparison.OrdinalIgnoreCase));
+                if (paymentMethod is not null)
+                    paymentMethod.LogoUrl = await _serviceProvider.GetRequiredService<GoPayCheckoutService>().GetLogoUrlAsync(paymentMethod.LogoUrl);
+            }
             else if (eventMessage?.Model is OrderDetailsModel publicModel && IsOrderPage("Details"))
             {
                 var order = await CheckOpenedOrderAsync(publicModel.Id);
@@ -153,7 +163,7 @@ public class EventConsumer :
             try
             {
                 await _serviceProvider.GetRequiredService<ILogger>()
-                    .WarningAsync($"{GoPayDefaults.LogPrefix}: The payments of an opened order could not be checked. {exception.Message}", exception);
+                    .WarningAsync($"{GoPayDefaults.LogPrefix}: A page model could not be completed by the plugin. {exception.Message}", exception);
             }
             catch
             {

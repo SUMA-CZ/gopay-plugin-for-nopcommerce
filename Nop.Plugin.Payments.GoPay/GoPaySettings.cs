@@ -71,6 +71,11 @@ public class GoPaySettings : ISettings
     public bool AdditionalFeePercentage { get; set; }
 
     /// <summary>
+    /// Gets or sets the logo shown next to the payment option in checkout
+    /// </summary>
+    public GoPayLogo Logo { get; set; }
+
+    /// <summary>
     /// Gets or sets a value indicating whether alerts are sent by e-mail
     /// </summary>
     public bool AlertEmailEnabled { get; set; } = true;

@@ -1,6 +1,7 @@
 using Nop.Core;
 using Nop.Core.Domain.Customers;
 using Nop.Core.Domain.Orders;
+using Nop.Plugin.Payments.GoPay.Domain;
 using Nop.Services.Catalog;
 using Nop.Services.Common;
 using Nop.Services.Localization;
@@ -147,7 +148,16 @@ public class GoPayCheckoutService
             //a currency to charge for the currency the customer shops in
             var customerCurrency = await _workContext.GetWorkingCurrencyAsync();
             if (await _currencyService.GetChargeCurrencyCodeAsync(settings, customerCurrency?.CurrencyCode) is null)
+            {
+                //why the option is missing for a customer is otherwise hard to find out; the checklist names the cause as well
+                if (settings.DebugLog)
+                {
+                    await _logger.InformationAsync($"{GoPayDefaults.LogPrefix}: The payment option is not offered to a customer shopping in " +
+                        $"{customerCurrency?.CurrencyCode}: the currency is not accepted and no fallback currency can be charged. Store: {store.Id}.");
+                }
+
                 return true;
+            }
 
             //no recurring product
             if (cart is not null && await _shoppingCartService.ShoppingCartIsRecurringAsync(cart))
@@ -236,6 +246,41 @@ public class GoPayCheckoutService
             await LogErrorAsync("The notice about the charged currency and amount could not be prepared.", exception);
 
             return null;
+        }
+    }
+
+    /// <summary>
+    /// Get the address of the logo shown next to the payment option in checkout, as the merchant chose it for the current store:
+    /// the neutral logo nopCommerce found in the plugin directory, the GoPay logo at GoPay's own address, or none
+    /// </summary>
+    /// <param name="neutralLogoUrl">Address of the logo nopCommerce prepared (the file logo.png of the plugin directory)</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains the address; null for no logo
+    /// </returns>
+    public virtual async Task<string> GetLogoUrlAsync(string neutralLogoUrl)
+    {
+        try
+        {
+            var store = await _storeContext.GetCurrentStoreAsync();
+            var settings = await _settingsProvider.GetSettingsAsync(store.Id);
+            switch (settings.Logo)
+            {
+                case GoPayLogo.None:
+                    return null;
+
+                case GoPayLogo.GoPay:
+                    return GoPayDefaults.GoPayLogoUrl;
+
+                default:
+                    return neutralLogoUrl;
+            }
+        }
+        catch (Exception exception)
+        {
+            await LogErrorAsync("The logo of the payment option could not be chosen.", exception);
+
+            return neutralLogoUrl;
         }
     }
 

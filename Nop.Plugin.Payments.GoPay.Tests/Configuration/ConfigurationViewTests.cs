@@ -95,7 +95,7 @@ public class ConfigurationViewTests
     {
         var settingNames = typeof(GoPaySettings).GetProperties().Select(property => property.Name).ToList();
         var overrides = Regex.Matches(ViewSource, @"<nop-override-store-checkbox asp-for=""(\w+)_OverrideForStore""")
-            .Select(match => match.Groups[1].Value.Replace("BehaviorId", "Behavior"))
+            .Select(match => match.Groups[1].Value.Replace("BehaviorId", "Behavior").Replace("LogoId", "Logo"))
             .ToList();
 
         overrides.Should().BeEquivalentTo(settingNames);
@@ -110,5 +110,19 @@ public class ConfigurationViewTests
         ViewSource.Should().Contain(@"<button type=""submit"" name=""save""");
         ViewSource.Should().Contain(@"Layout = ""_ConfigurePlugin"";");
         ViewSource.Should().Contain("@await Component.InvokeAsync(typeof(StoreScopeConfigurationViewComponent))");
+    }
+
+    [Test]
+    public void PartsOfThePageComeInTheOrderOfTheSpecification()
+    {
+        var view = File.ReadAllText(Path.Combine(PluginSource.Directory, "Views", "Admin", "Configure.cshtml"));
+        var positions = new[] { "Status", "Connection", "Checkout", "Currencies", "Alerts", "Advanced" }
+            .Select(part => view.IndexOf($"T(\"Plugins.Payments.GoPay.Configuration.{part}\")", StringComparison.Ordinal))
+            .ToList();
+
+        positions.Should().NotContain(-1).And.BeInAscendingOrder();
+        view.Should().Contain("asp-hide=\"@Model.HideAdvancedBlock\"", "the Advanced part is folded away by default");
+        view.Should().Contain("Plugins.Payments.GoPay.Configuration.Status.TestCustomers", "the page tells how to keep customers from the test gateway");
+        view.Should().Contain("asp-for=\"LogoId\"");
     }
 }
