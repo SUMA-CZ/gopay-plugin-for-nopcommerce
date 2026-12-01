@@ -1,0 +1,11 @@
+{
+  "Group": "Payment methods",
+  "FriendlyName": "Online payment",
+  "SystemName": "Payments.GoPay",
+  "Version": "0.1.0",
+  "SupportedVersions": [ "5.00" ],
+  "Author": "SUMA",
+  "DisplayOrder": 1,
+  "FileName": "Nop.Plugin.Payments.GoPay.dll",
+  "Description": "Accept card, bank transfer, Apple Pay and Google Pay payments through the GoPay payment gateway"
+}

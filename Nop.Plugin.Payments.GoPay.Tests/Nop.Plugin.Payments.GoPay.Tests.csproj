@@ -1,0 +1,49 @@
+<Project Sdk="Microsoft.NET.Sdk" InitialTargets="CheckNopSrcDir" TreatAsLocalProperty="NopSrcDir">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Copyright>Copyright © SUMA</Copyright>
+    <Company>SUMA</Company>
+    <Authors>SUMA</Authors>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <IsPackable>false</IsPackable>
+    <!--Content files of the referenced projects (views, plugin.json, files of Nop.Web) are not needed next to the tests.
+    Collecting them would also make the build write into the obj folder of Nop.Web-->
+    <_GetChildProjectCopyToOutputDirectoryItems>false</_GetChildProjectCopyToOutputDirectoryItems>
+  </PropertyGroup>
+
+  <!--The "src" folder of nopCommerce, found the same way as in the plugin project.
+  The tests run only when this project lies two folders below it (for example src/Tests/Nop.Plugin.Payments.GoPay.Tests),
+  because BaseNopTest of Nop.Tests locates Presentation/Nop.Web relative to the test project-->
+  <PropertyGroup>
+    <NopSrcDir Condition="'$(NopSrcDir)' == '' And '$(SolutionDir)' != '' And Exists('$([MSBuild]::EnsureTrailingSlash($(SolutionDir)))NopCommerce.sln')">$(SolutionDir)</NopSrcDir>
+    <NopSrcDir Condition="'$(NopSrcDir)' == ''">$([MSBuild]::GetDirectoryNameOfFileAbove($(MSBuildProjectDirectory), 'NopCommerce.sln'))</NopSrcDir>
+    <NopSrcDir Condition="'$(NopSrcDir)' != ''">$([MSBuild]::EnsureTrailingSlash($(NopSrcDir)))</NopSrcDir>
+    <!--The plugin project: next to this one (repository layout), otherwise among nopCommerce's plugins-->
+    <GoPayPluginProject Condition="'$(GoPayPluginProject)' == '' And Exists('$(MSBuildProjectDirectory)\..\Nop.Plugin.Payments.GoPay\Nop.Plugin.Payments.GoPay.csproj')">$(MSBuildProjectDirectory)\..\Nop.Plugin.Payments.GoPay\Nop.Plugin.Payments.GoPay.csproj</GoPayPluginProject>
+    <GoPayPluginProject Condition="'$(GoPayPluginProject)' == ''">$(NopSrcDir)Plugins\Nop.Plugin.Payments.GoPay\Nop.Plugin.Payments.GoPay.csproj</GoPayPluginProject>
+  </PropertyGroup>
+
+  <!--Same versions as src/Tests/Nop.Tests-->
+  <ItemGroup>
+    <PackageReference Include="AwesomeAssertions" Version="9.6.0" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.10.1" />
+    <PackageReference Include="Moq" Version="4.20.72" />
+    <PackageReference Include="NUnit" Version="4.6.1" />
+    <PackageReference Include="NUnit3TestAdapter" Version="6.3.0">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="$(NopSrcDir)Tests\Nop.Tests\Nop.Tests.csproj" />
+    <ProjectReference Include="$(GoPayPluginProject)" />
+  </ItemGroup>
+
+  <Target Name="CheckNopSrcDir">
+    <Error Condition="'$(NopSrcDir)' == '' Or !Exists('$(NopSrcDir)Tests\Nop.Tests\Nop.Tests.csproj')" Text="nopCommerce source not found. Place this project two folders below the 'src' folder of nopCommerce 5.00 (for example src/Tests/Nop.Plugin.Payments.GoPay.Tests) or pass -p:NopSrcDir=&lt;path to src&gt;." />
+  </Target>
+
+</Project>

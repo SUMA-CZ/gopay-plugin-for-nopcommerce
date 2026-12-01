@@ -1,0 +1,26 @@
+@inherits Nop.Web.Framework.Mvc.Razor.NopRazorPage<TModel>
+@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
+@addTagHelper *, Nop.Web.Framework
+
+@inject INopHtmlHelper NopHtml
+
+@using Microsoft.AspNetCore.Mvc.ViewFeatures
+@using Microsoft.AspNetCore.Routing
+@using Nop.Core
+@using Nop.Core.Domain.Orders
+@using Nop.Core.Http
+@using Nop.Plugin.Payments.GoPay
+@using Nop.Plugin.Payments.GoPay.Components
+@using Nop.Plugin.Payments.GoPay.Domain
+@using Nop.Plugin.Payments.GoPay.Models.Admin
+@using Nop.Plugin.Payments.GoPay.Models.Public
+@using Nop.Web.Areas.Admin.Components
+@using Nop.Web.Components
+@using Nop.Web.Extensions
+@using Nop.Web.Framework
+@using Nop.Web.Framework.Extensions
+@using Nop.Web.Framework.Infrastructure
+@using Nop.Web.Framework.Models
+@using Nop.Web.Framework.Mvc.Routing
+@using Nop.Web.Framework.Themes
+@using Nop.Web.Framework.UI

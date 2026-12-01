@@ -1,0 +1,207 @@
+using AwesomeAssertions;
+using Nop.Core.Domain.Cms;
+using Nop.Core.Domain.Configuration;
+using Nop.Core.Domain.Localization;
+using Nop.Core.Domain.Payments;
+using Nop.Data;
+using Nop.Plugin.Payments.GoPay.Domain;
+using Nop.Plugin.Payments.GoPay.Services;
+using Nop.Plugin.Payments.GoPay.Tests.Infrastructure;
+using Nop.Services.Configuration;
+using Nop.Services.Localization;
+using Nop.Services.ScheduleTasks;
+using Nop.Services.Stores;
+using NUnit.Framework;
+
+namespace Nop.Plugin.Payments.GoPay.Tests;
+
+/// <summary>
+/// What installing, updating and uninstalling the plugin leaves in the shop
+/// </summary>
+[TestFixture]
+public class InstallationTests : GoPayTest
+{
+    private const string DESCRIPTION_NAME = "Plugins.Payments.GoPay.PaymentMethodDescription";
+
+    private Language _english;
+    private Language _czech;
+
+    [SetUp]
+    public async Task SetUpAsync()
+    {
+        var languageService = GetService<ILanguageService>();
+        _english = (await languageService.GetAllLanguagesAsync(true)).First(language => language.UniqueSeoCode == "en");
+        _czech = new Language { Name = "Čeština", LanguageCulture = "cs-CZ", UniqueSeoCode = "cs", Published = true, DisplayOrder = 2 };
+        await languageService.InsertLanguageAsync(_czech);
+    }
+
+    [TearDown]
+    public async Task TearDownAsync()
+    {
+        await NewPlugin().UninstallAsync();
+        await GetService<ILanguageService>().DeleteLanguageAsync(_czech);
+    }
+
+    /// <summary>
+    /// A new instance for every step, as nopCommerce makes one per request
+    /// </summary>
+    private GoPayPaymentMethod NewPlugin()
+    {
+        return new GoPayTestContext(ServiceProvider).Create<GoPayPaymentMethod>();
+    }
+
+    private static async Task<IList<Setting>> GetPluginSettingsAsync()
+    {
+        var prefix = $"{nameof(GoPaySettings)}.".ToLowerInvariant();
+
+        return await GetService<IRepository<Setting>>().Table.Where(setting => setting.Name.ToLower().StartsWith(prefix)).ToListAsync();
+    }
+
+    private static async Task<IList<LocaleStringResource>> GetPluginResourcesAsync(int? languageId = null)
+    {
+        var prefix = $"{GoPayDefaults.LocaleResourcePrefix}.".ToLowerInvariant();
+        var enumPrefix = $"{GoPayDefaults.EnumLocaleResourcePrefix}.".ToLowerInvariant();
+
+        return await GetService<IRepository<LocaleStringResource>>().Table
+            .Where(resource => resource.ResourceName.ToLower().StartsWith(prefix) || resource.ResourceName.ToLower().StartsWith(enumPrefix))
+            .Where(resource => languageId == null || resource.LanguageId == languageId)
+            .ToListAsync();
+    }
+
+    [Test]
+    public async Task InstallAddsDefaultSettings()
+    {
+        await NewPlugin().InstallAsync();
+
+        (await GetPluginSettingsAsync()).Should().NotBeEmpty();
+        var settings = await Get<GoPaySettingsProvider>().GetSettingsAsync(0);
+        settings.UseProduction.Should().BeFalse();
+        settings.AcceptedCurrencyCodes.Should().BeEmpty();
+        settings.UnacceptedCurrencyBehavior.Should().Be(UnacceptedCurrencyBehavior.DoNotOffer);
+        settings.AdditionalFee.Should().Be(decimal.Zero);
+        settings.DebugLog.Should().BeFalse();
+        Get<GoPaySettingsProvider>().GetActiveCredentials(settings).Should().BeNull("nothing is configured after installation");
+    }
+
+    [Test]
+    public async Task InstallAddsEnglishTextsToEveryLanguageAndCzechTextsToCzech()
+    {
+        await NewPlugin().InstallAsync();
+
+        var english = GoPayLocaleService.LoadResources("en");
+        var czech = GoPayLocaleService.LoadResources("cs");
+
+        (await GetPluginResourcesAsync(_english.Id)).Select(resource => resource.ResourceName)
+            .Should().BeEquivalentTo(english.Keys.Select(name => name.ToLowerInvariant()));
+        (await GetPluginResourcesAsync(_czech.Id)).Select(resource => resource.ResourceName)
+            .Should().BeEquivalentTo(english.Keys.Select(name => name.ToLowerInvariant()));
+
+        var localizationService = GetService<ILocalizationService>();
+        (await localizationService.GetResourceAsync(DESCRIPTION_NAME, _english.Id)).Should().Be(english[DESCRIPTION_NAME]);
+        (await localizationService.GetResourceAsync(DESCRIPTION_NAME, _czech.Id)).Should().Be(czech[DESCRIPTION_NAME]);
+        czech[DESCRIPTION_NAME].Should().NotBe(english[DESCRIPTION_NAME]);
+    }
+
+    [Test]
+    public async Task TextForTheMerchantIsInTheDefaultLanguageOfTheStore()
+    {
+        await NewPlugin().InstallAsync();
+        var localeService = Get<GoPayLocaleService>();
+        var storeService = GetService<IStoreService>();
+        var store = (await storeService.GetAllStoresAsync()).First();
+
+        (await localeService.GetMerchantTextAsync(DESCRIPTION_NAME, store.Id)).Should().Be(GoPayLocaleService.LoadResources("en")[DESCRIPTION_NAME]);
+
+        store.DefaultLanguageId = _czech.Id;
+        await storeService.UpdateStoreAsync(store);
+        try
+        {
+            (await localeService.GetMerchantTextAsync(DESCRIPTION_NAME, store.Id)).Should().Be(GoPayLocaleService.LoadResources("cs")[DESCRIPTION_NAME]);
+        }
+        finally
+        {
+            store.DefaultLanguageId = 0;
+            await storeService.UpdateStoreAsync(store);
+        }
+
+        (await localeService.GetMerchantTextAsync("Plugins.Payments.GoPay.NoSuchText", store.Id)).Should().Be("Plugins.Payments.GoPay.NoSuchText");
+    }
+
+    [Test]
+    public async Task InstallAddsTheEventLogTaskOnce()
+    {
+        await NewPlugin().InstallAsync();
+        await NewPlugin().InstallAsync();
+
+        var tasks = (await GetService<IScheduleTaskService>().GetAllTasksAsync(true))
+            .Where(task => task.Type == GoPayDefaults.EventLogTask.Type)
+            .ToList();
+        tasks.Should().ContainSingle();
+        tasks[0].Name.Should().Be("Read event log (GoPay plugin)");
+        tasks[0].Seconds.Should().Be(GoPayDefaults.EventLogTaskPeriod);
+        tasks[0].Enabled.Should().BeTrue();
+        tasks[0].StopOnError.Should().BeFalse();
+    }
+
+    [Test]
+    public async Task InstallActivatesThePluginAsWidgetButNotAsPaymentMethod()
+    {
+        await NewPlugin().InstallAsync();
+
+        GetService<WidgetSettings>().ActiveWidgetSystemNames.Should().Contain(GoPayDefaults.SystemName);
+        GetService<PaymentSettings>().ActivePaymentMethodSystemNames.Should().NotContain(GoPayDefaults.SystemName);
+    }
+
+    [Test]
+    public async Task UninstallLeavesNoSettingNoTextNoTaskAndKeepsTheTables()
+    {
+        await NewPlugin().InstallAsync();
+
+        //what a merchant does afterwards: activates the payment option, overrides a setting for a store
+        var settingService = GetService<ISettingService>();
+        var paymentSettings = GetService<PaymentSettings>();
+        paymentSettings.ActivePaymentMethodSystemNames.Add(GoPayDefaults.SystemName);
+        await settingService.SaveSettingAsync(paymentSettings);
+        await SaveSettingsAsync(new GoPaySettings { TestGoId = "8123456789", UseProduction = true }, storeId: 1);
+        await GetService<IRepository<GoPayPayment>>().InsertAsync(new GoPayPayment
+        {
+            OrderId = 1,
+            GoPayPaymentId = "300000001",
+            GoId = "8123456789",
+            CurrencyCode = "CZK",
+            Rate = 1,
+            OrderNumber = "1",
+            State = GoPayDefaults.PaymentState.PAID,
+            CreatedOnUtc = DateTime.UtcNow
+        });
+
+        await NewPlugin().UninstallAsync();
+
+        (await GetPluginSettingsAsync()).Should().BeEmpty("no setting of the plugin stays, shared or of a store");
+        (await GetPluginResourcesAsync()).Should().BeEmpty("no text of the plugin stays in any language");
+        (await GetService<IScheduleTaskService>().GetTaskByTypeAsync(GoPayDefaults.EventLogTask.Type)).Should().BeNull();
+        GetService<WidgetSettings>().ActiveWidgetSystemNames.Should().NotContain(GoPayDefaults.SystemName);
+        GetService<PaymentSettings>().ActivePaymentMethodSystemNames.Should().NotContain(GoPayDefaults.SystemName);
+        (await GetService<IRepository<GoPayPayment>>().Table.CountAsync()).Should().Be(1, "the payment records are kept");
+    }
+
+    [Test]
+    public async Task UpdateAddsMissingTextsAndKeepsEditedOnes()
+    {
+        await NewPlugin().InstallAsync();
+
+        //the merchant edited the English text; the Czech one is missing, as a text added by a newer version would be
+        var localizationService = GetService<ILocalizationService>();
+        var edited = await localizationService.GetLocaleStringResourceByNameAsync(DESCRIPTION_NAME, _english.Id, false);
+        edited.ResourceValue = "Pay online";
+        await localizationService.UpdateLocaleStringResourceAsync(edited);
+        await localizationService.DeleteLocaleStringResourceAsync(
+            await localizationService.GetLocaleStringResourceByNameAsync(DESCRIPTION_NAME, _czech.Id, false));
+
+        await NewPlugin().UpdateAsync("0.1.0", "0.2.0");
+
+        (await localizationService.GetResourceAsync(DESCRIPTION_NAME, _english.Id)).Should().Be("Pay online");
+        (await localizationService.GetResourceAsync(DESCRIPTION_NAME, _czech.Id)).Should().Be(GoPayLocaleService.LoadResources("cs")[DESCRIPTION_NAME]);
+        (await GetPluginResourcesAsync(_english.Id)).Should().HaveCount(GoPayLocaleService.LoadResources("en").Count);
+    }
+}

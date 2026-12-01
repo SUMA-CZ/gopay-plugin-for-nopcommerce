@@ -1,0 +1,58 @@
+<Project Sdk="Microsoft.NET.Sdk" InitialTargets="CheckNopSrcDir" TreatAsLocalProperty="NopSrcDir">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Copyright>Copyright © SUMA</Copyright>
+    <Company>SUMA</Company>
+    <Authors>SUMA</Authors>
+    <Version>0.1.0</Version>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <RepositoryType>Git</RepositoryType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!--Set this parameter to true to get the dlls copied from the NuGet cache to the output of your project.
+    You need to set this parameter to true if your plugin has a nuget package
+    to ensure that the dlls copied from the NuGet cache to the output of your project-->
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+  </PropertyGroup>
+
+  <!--The "src" folder of nopCommerce. The project does not depend on $(SolutionDir), so it also builds on its own:
+  1. -p:NopSrcDir=... when given;
+  2. the folder of the solution being built, when that solution is NopCommerce.sln;
+  3. the nearest folder above this project that contains NopCommerce.sln.-->
+  <PropertyGroup>
+    <NopSrcDir Condition="'$(NopSrcDir)' == '' And '$(SolutionDir)' != '' And Exists('$([MSBuild]::EnsureTrailingSlash($(SolutionDir)))NopCommerce.sln')">$(SolutionDir)</NopSrcDir>
+    <NopSrcDir Condition="'$(NopSrcDir)' == ''">$([MSBuild]::GetDirectoryNameOfFileAbove($(MSBuildProjectDirectory), 'NopCommerce.sln'))</NopSrcDir>
+    <NopSrcDir Condition="'$(NopSrcDir)' != ''">$([MSBuild]::EnsureTrailingSlash($(NopSrcDir)))</NopSrcDir>
+    <OutputPath>$(NopSrcDir)Presentation\Nop.Web\Plugins\Payments.GoPay</OutputPath>
+    <OutDir>$(OutputPath)</OutDir>
+  </PropertyGroup>
+
+  <!--Files of the plugin folder. Wildcards, so that a new view, style, script or text file needs no change here-->
+  <ItemGroup>
+    <None Remove="plugin.json;logo.*;Views\**;Content\**;Localization\**" />
+    <Content Include="plugin.json;logo.*;Views\**\*.cshtml;Content\**\*.*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <!--Texts: Localization\<language>\<area>.json, read by GoPayLocaleService from the assembly-->
+    <EmbeddedResource Include="Localization\**\*.json" LogicalName="Localization/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!--Private="false": the shop already has Nop.Web and everything it references, nothing of it is copied into the plugin folder-->
+    <ProjectReference Include="$(NopSrcDir)Presentation\Nop.Web\Nop.Web.csproj" Private="false" />
+    <ClearPluginAssemblies Include="$(NopSrcDir)Build\ClearPluginAssemblies.proj" />
+  </ItemGroup>
+
+  <Target Name="CheckNopSrcDir">
+    <Error Condition="'$(NopSrcDir)' == '' Or !Exists('$(NopSrcDir)Presentation\Nop.Web\Nop.Web.csproj')" Text="nopCommerce source not found. Place this project below the 'src' folder of nopCommerce 5.00 (for example src/Plugins/Nop.Plugin.Payments.GoPay) or pass -p:NopSrcDir=&lt;path to src&gt;." />
+  </Target>
+
+  <!-- This target execute after "Build" target. Skip it with -p:SkipClearPluginAssemblies=true -->
+  <Target Name="NopTarget" AfterTargets="Build" Condition="'$(SkipClearPluginAssemblies)' != 'true'">
+    <!-- Delete unnecessary libraries from plugins path -->
+    <MSBuild Projects="@(ClearPluginAssemblies)" Properties="PluginPath=$(OutDir)" Targets="NopClear" />
+  </Target>
+
+</Project>

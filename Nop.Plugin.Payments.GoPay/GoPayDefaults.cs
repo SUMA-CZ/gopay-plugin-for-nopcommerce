@@ -1,0 +1,394 @@
+using Nop.Core;
+
+namespace Nop.Plugin.Payments.GoPay;
+
+/// <summary>
+/// Represents the plugin constants
+/// </summary>
+public class GoPayDefaults
+{
+    #region Names
+
+    /// <summary>
+    /// Gets the plugin system name
+    /// </summary>
+    public static string SystemName => "Payments.GoPay";
+
+    /// <summary>
+    /// Gets the plugin version (the same as in plugin.json)
+    /// </summary>
+    public static string PluginVersion => typeof(GoPayDefaults).Assembly.GetName().Version?.ToString(3);
+
+    /// <summary>
+    /// Gets the user agent used to request GoPay
+    /// </summary>
+    public static string UserAgent => $"nopCommerce-{NopVersion.FULL_VERSION} {SystemName}-{PluginVersion}";
+
+    /// <summary>
+    /// Gets the prefix of the plugin locale resources
+    /// </summary>
+    public static string LocaleResourcePrefix => "Plugins.Payments.GoPay";
+
+    /// <summary>
+    /// Gets the prefix of the locale resources of the plugin enumerations
+    /// </summary>
+    public static string EnumLocaleResourcePrefix => "Enums.Nop.Plugin.Payments.GoPay";
+
+    /// <summary>
+    /// Gets the code of the language the Czech texts are installed for (compared with the unique SEO code of a language)
+    /// </summary>
+    public static string CzechLanguageCode => "cs";
+
+    /// <summary>
+    /// Gets the prefix of a system log entry that is an alert: "GoPay alert [code]: ..." (documented behaviour, see <see cref="AlertCode"/>)
+    /// </summary>
+    public static string AlertPrefix => "GoPay alert";
+
+    /// <summary>
+    /// Gets the prefix of every other system log entry of the plugin: "Payments.GoPay: ..."
+    /// </summary>
+    public static string LogPrefix => SystemName;
+
+    #endregion
+
+    #region GoPay
+
+    /// <summary>
+    /// Gets the GoPay Payments API address of the test and of the production environment
+    /// </summary>
+    public static (string Test, string Production) ServiceUrl => ("https://gw.sandbox.gopay.com/gp-gw/api/4.0/", "https://gate.gopay.com/gp-gw/api/4.0/");
+
+    /// <summary>
+    /// Gets the release of the GoPay documentation the plugin was checked against
+    /// </summary>
+    public static string DocumentationRelease => "5.2.0";
+
+    /// <summary>
+    /// Gets the scopes requested with every access token (space-separated)
+    /// </summary>
+    public static string Scopes => "payment:read payment:write event:read shared:read";
+
+    /// <summary>
+    /// Gets the event types read from the event log (comma-separated)
+    /// </summary>
+    public static string EventTypes => "payments.*,refunds.*";
+
+    /// <summary>
+    /// Gets the currencies GoPay can charge
+    /// </summary>
+    public static IReadOnlyList<string> SupportedCurrencies => ["CZK", "EUR", "PLN", "USD", "GBP", "HUF", "RON"];
+
+    /// <summary>
+    /// Gets the path of the return address given to GoPay; appended to the URL of the order's store
+    /// </summary>
+    public static string ReturnPath => "Plugins/GoPay/Return";
+
+    /// <summary>
+    /// Gets the path of the notification address given to GoPay; appended to the URL of the order's store
+    /// </summary>
+    public static string NotificationPath => "Plugins/GoPay/Notification";
+
+    #endregion
+
+    #region Tunable numbers
+
+    /// <summary>
+    /// Gets the name, the type and the period (in seconds) of the schedule task that reads the event log.
+    /// The merchant can retime the task in admin
+    /// </summary>
+    public static (string Name, string Type, int Period) EventLogTask =>
+        ("Read event log (GoPay plugin)", "Nop.Plugin.Payments.GoPay.Services.EventLogTask", EventLogTaskPeriod);
+
+    /// <summary>
+    /// Gets the period (in seconds) the event log task is registered with
+    /// </summary>
+    public static int EventLogTaskPeriod => 300;
+
+    /// <summary>
+    /// Gets the overlap used when the event log is read: events are requested from the stored cursor minus this margin
+    /// </summary>
+    public static TimeSpan EventLogCursorMargin => TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// Gets the time limit of every call to GoPay
+    /// </summary>
+    public static TimeSpan RequestTimeout => TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// Gets the time before its expiration at which the access token is renewed
+    /// </summary>
+    public static TimeSpan TokenRenewalMargin => TimeSpan.FromSeconds(60);
+
+    /// <summary>
+    /// Gets the age at which a claim that was not completed may be taken over by another caller
+    /// </summary>
+    public static TimeSpan StaleClaimAge => TimeSpan.FromMinutes(10);
+
+    /// <summary>
+    /// Gets the shortest time between two "order opened" status checks of one payment
+    /// </summary>
+    public static TimeSpan OrderOpenedCheckInterval => TimeSpan.FromSeconds(60);
+
+    /// <summary>
+    /// Gets the number of days a row of the exchange log is kept
+    /// </summary>
+    public static int ExchangeRetentionDays => 30;
+
+    /// <summary>
+    /// Gets the highest number of rows kept in the exchange log
+    /// </summary>
+    public static int ExchangeRetentionRows => 20000;
+
+    /// <summary>
+    /// Gets the number of days the request and response content is kept in the exchange log
+    /// </summary>
+    public static int ExchangeContentRetentionDays => 7;
+
+    /// <summary>
+    /// Gets the time within which the same alert is not raised again
+    /// </summary>
+    public static TimeSpan AlertRepeatInterval => TimeSpan.FromHours(24);
+
+    /// <summary>
+    /// Gets the number of failed payment creations within <see cref="CreateFailureWindow"/> that raises the alert "payments cannot be created"
+    /// </summary>
+    public static int CreateFailureCount => 3;
+
+    /// <summary>
+    /// Gets the time window in which failed payment creations are counted
+    /// </summary>
+    public static TimeSpan CreateFailureWindow => TimeSpan.FromMinutes(10);
+
+    /// <summary>
+    /// Gets the time without a successful read of the event log after which the alert "event log unreadable" is raised
+    /// </summary>
+    public static TimeSpan EventLogUnreadableAfter => TimeSpan.FromMinutes(60);
+
+    #endregion
+
+    #region Claim keys
+
+    /// <summary>
+    /// Gets the key of the claim "this order is marked as paid"
+    /// </summary>
+    /// <param name="orderId">Order identifier</param>
+    /// <returns>Claim key</returns>
+    public static string GetPaidClaimKey(int orderId)
+    {
+        return $"paid:{orderId}";
+    }
+
+    /// <summary>
+    /// Gets the key of the claim "the order note about this state of this payment is written"
+    /// </summary>
+    /// <param name="goPayPaymentId">GoPay payment identifier</param>
+    /// <param name="state">GoPay payment state</param>
+    /// <returns>Claim key</returns>
+    public static string GetNoteClaimKey(string goPayPaymentId, string state)
+    {
+        return $"note:{goPayPaymentId}:{state}";
+    }
+
+    /// <summary>
+    /// Gets the key of the claim "this refund is booked on the order"
+    /// </summary>
+    /// <param name="goPayRefundId">GoPay refund identifier</param>
+    /// <returns>Claim key</returns>
+    public static string GetRefundClaimKey(string goPayRefundId)
+    {
+        return $"refund:{goPayRefundId}";
+    }
+
+    /// <summary>
+    /// Gets the key of the claim "the failure of this refund is recorded on the order"
+    /// </summary>
+    /// <param name="goPayRefundId">GoPay refund identifier</param>
+    /// <returns>Claim key</returns>
+    public static string GetRefundFailedClaimKey(string goPayRefundId)
+    {
+        return $"refund-failed:{goPayRefundId}";
+    }
+
+    #endregion
+
+    #region Nested classes
+
+    /// <summary>
+    /// Represents the route names
+    /// </summary>
+    public class Route
+    {
+        /// <summary>
+        /// Gets the configuration route name
+        /// </summary>
+        public static string Configuration => "Plugin.Payments.GoPay.Configure";
+
+        /// <summary>
+        /// Gets the name of the route the customer returns to from the gateway
+        /// </summary>
+        public static string Return => "Plugin.Payments.GoPay.Return";
+
+        /// <summary>
+        /// Gets the name of the route GoPay's notification is sent to
+        /// </summary>
+        public static string Notification => "Plugin.Payments.GoPay.Notification";
+
+        /// <summary>
+        /// Gets the name of the route of the "payment failed" page of an order whose payment could not be created
+        /// </summary>
+        public static string PaymentFailed => "Plugin.Payments.GoPay.PaymentFailed";
+
+        /// <summary>
+        /// Gets the name of the route that starts paying an order again
+        /// </summary>
+        public static string PayAgain => "Plugin.Payments.GoPay.PayAgain";
+    }
+
+    /// <summary>
+    /// Represents the alert codes. An alert is one system log entry
+    /// "GoPay alert [code]: sentence Store: ... Order: ... GoPay payment: ... GoPay: ...".
+    /// The prefix, the codes and the log levels are documented behaviour and do not change without a changelog entry
+    /// </summary>
+    public class AlertCode
+    {
+        /// <summary>
+        /// Credentials were rejected by GoPay (log level: Error)
+        /// </summary>
+        public const string CREDENTIALS_REJECTED = "credentials-rejected";
+
+        /// <summary>
+        /// Payments cannot be created (log level: Error)
+        /// </summary>
+        public const string PAYMENT_CREATE_FAILING = "payment-create-failing";
+
+        /// <summary>
+        /// GoPay refused a payment because of its currency (log level: Error)
+        /// </summary>
+        public const string CURRENCY_REFUSED = "currency-refused";
+
+        /// <summary>
+        /// The payment GoPay reports does not match its order (log level: Error)
+        /// </summary>
+        public const string PAYMENT_MISMATCH = "payment-mismatch";
+
+        /// <summary>
+        /// Money was received for a cancelled order (log level: Error)
+        /// </summary>
+        public const string PAID_ORDER_CANCELLED = "paid-order-cancelled";
+
+        /// <summary>
+        /// A second payment was received for an order that is already paid (log level: Error)
+        /// </summary>
+        public const string SECOND_PAYMENT = "second-payment";
+
+        /// <summary>
+        /// A requested refund failed (log level: Error)
+        /// </summary>
+        public const string REFUND_FAILED = "refund-failed";
+
+        /// <summary>
+        /// The event log could not be read for a longer time (log level: Warning)
+        /// </summary>
+        public const string EVENT_LOG_UNREADABLE = "event-log-unreadable";
+
+        /// <summary>
+        /// Gets the codes logged as a warning; every other code is logged as an error
+        /// </summary>
+        public static IReadOnlyList<string> WarningCodes => [EVENT_LOG_UNREADABLE];
+    }
+
+    /// <summary>
+    /// Represents the GoPay payment states the plugin knows. States are kept as the strings GoPay sent;
+    /// a value that is not listed here passes through every layer unchanged
+    /// </summary>
+    public class PaymentState
+    {
+        /// <summary>
+        /// The payment exists, nobody tried to pay it yet
+        /// </summary>
+        public const string CREATED = "CREATED";
+
+        /// <summary>
+        /// An attempt to pay is under way and its result is not known yet
+        /// </summary>
+        public const string PAYMENT_METHOD_CHOSEN = "PAYMENT_METHOD_CHOSEN";
+
+        /// <summary>
+        /// The payment was paid
+        /// </summary>
+        public const string PAID = "PAID";
+
+        /// <summary>
+        /// The customer gave up, the payment was declined or the merchant cancelled it
+        /// </summary>
+        public const string CANCELED = "CANCELED";
+
+        /// <summary>
+        /// The payment expired
+        /// </summary>
+        public const string TIMEOUTED = "TIMEOUTED";
+
+        /// <summary>
+        /// Part of the payment was refunded
+        /// </summary>
+        public const string PARTIALLY_REFUNDED = "PARTIALLY_REFUNDED";
+
+        /// <summary>
+        /// The payment was fully refunded
+        /// </summary>
+        public const string REFUNDED = "REFUNDED";
+
+        /// <summary>
+        /// Pre-authorisation, not used by the plugin
+        /// </summary>
+        public const string AUTHORIZED = "AUTHORIZED";
+
+        /// <summary>
+        /// Gets the states in which a payment can no longer become paid
+        /// </summary>
+        public static IReadOnlyList<string> Closed => [PAID, CANCELED, TIMEOUTED, PARTIALLY_REFUNDED, REFUNDED];
+    }
+
+    /// <summary>
+    /// Represents the sources of a signal that leads to the status check
+    /// </summary>
+    public class SignalSource
+    {
+        /// <summary>
+        /// The customer returned from the gateway
+        /// </summary>
+        public const string RETURN = "return";
+
+        /// <summary>
+        /// GoPay's notification
+        /// </summary>
+        public const string NOTIFICATION = "notification";
+
+        /// <summary>
+        /// An event read from the event log
+        /// </summary>
+        public const string EVENT_LOG = "event-log";
+
+        /// <summary>
+        /// A webhook
+        /// </summary>
+        public const string WEBHOOK = "webhook";
+
+        /// <summary>
+        /// The customer or the merchant opened the order
+        /// </summary>
+        public const string ORDER_OPENED = "order-opened";
+
+        /// <summary>
+        /// The button "Check status with GoPay now" in admin
+        /// </summary>
+        public const string ADMIN = "admin";
+
+        /// <summary>
+        /// The customer wants to pay again
+        /// </summary>
+        public const string PAY_AGAIN = "pay-again";
+    }
+
+    #endregion
+}
