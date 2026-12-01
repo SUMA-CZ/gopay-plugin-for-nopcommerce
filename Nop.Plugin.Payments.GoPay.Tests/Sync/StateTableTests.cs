@@ -163,50 +163,6 @@ public class StateTableTests : SyncTest
         (await ReloadPaymentAsync()).State.Should().Be(GoPayDefaults.PaymentState.TIMEOUTED);
     }
 
-    [TestCase(GoPayDefaults.PaymentState.PARTIALLY_REFUNDED, "Plugins.Payments.GoPay.Sync.State.PartiallyRefunded")]
-    [TestCase(GoPayDefaults.PaymentState.REFUNDED, "Plugins.Payments.GoPay.Sync.State.Refunded")]
-    public async Task RefundStatesAreRecordedAndNotedButDoNotChangeThePaidOrder(string state, string resourceName)
-    {
-        var (order, payment) = await CreateOrderWithPaymentAsync();
-        GoPayAnswers(payment, GoPayDefaults.PaymentState.PAID);
-        await SyncAsync();
-        GoPayAnswers(payment, state);
-
-        var result = await SyncAsync();
-
-        result.Outcome.Should().Be(GoPaySyncOutcome.Synchronized);
-        result.State.Should().Be(state);
-        result.MarkedAsPaid.Should().BeFalse();
-        (await ReloadPaymentAsync()).State.Should().Be(state);
-
-        var stored = await ReloadOrderAsync(order.Id);
-        stored.PaymentStatus.Should().Be(PaymentStatus.Paid, "refunds are not recorded on the order yet");
-        stored.RefundedAmount.Should().Be(0);
-        EventRecorder.Refunds.Should().BeEmpty();
-        EventRecorder.PaidOrderIds.Should().Equal(order.Id);
-        (await GetPaymentNotesAsync(order.Id)).Should().Equal(
-            Note(PAYMENT_ID, "Plugins.Payments.GoPay.Sync.State.Paid", "state PAID"),
-            Note(PAYMENT_ID, resourceName, $"state {state}"));
-        Alerts.Should().BeEmpty();
-    }
-
-    [TestCase(GoPayDefaults.PaymentState.PARTIALLY_REFUNDED)]
-    [TestCase(GoPayDefaults.PaymentState.REFUNDED)]
-    public async Task RefundStatesDoNotChangeAnUnpaidOrder(string state)
-    {
-        var (order, payment) = await CreateOrderWithPaymentAsync();
-        GoPayAnswers(payment, state);
-
-        var result = await SyncAsync();
-
-        result.Outcome.Should().Be(GoPaySyncOutcome.Synchronized);
-        result.State.Should().Be(state);
-        await AssertUnpaidAndPayableAsync(order);
-        (await GetPaymentNotesAsync(order.Id)).Should().ContainSingle();
-        (await ReloadPaymentAsync()).State.Should().Be(state);
-        (await Claims.Table.Select(claim => claim.ClaimKey).ToListAsync()).Should().Equal(GoPayDefaults.GetNoteClaimKey(PAYMENT_ID, state));
-    }
-
     [Test]
     public async Task AuthorizedIsRecordedNotedAndLoggedWithoutAnError()
     {

@@ -6,6 +6,7 @@ using Nop.Core.Domain.Orders;
 using Nop.Core.Domain.Payments;
 using Nop.Plugin.Payments.GoPay.Models.Public;
 using Nop.Plugin.Payments.GoPay.Services;
+using Nop.Services.Orders;
 using Nop.Services.Payments;
 using NUnit.Framework;
 
@@ -97,6 +98,39 @@ public class CustomerFlowTests : EndToEndTest
 
         await ShouldBePaidOnceAsync(order, payment.GoPayPaymentId);
         (await GetEventsAsync()).Should().ContainSingle().Which.ProcessedOnUtc.Should().NotBeNull();
+    }
+
+    [Test]
+    public async Task PaidOrderIsRefundedWhenGoPaySettlesTheRequestedRefund()
+    {
+        var order = await PlaceOrderAsync(80M);
+        await PostProcessPaymentAsync(order);
+        var payment = (await GetPaymentsAsync(order.Id)).Single();
+        GoPay.Pay(payment.GoPayPaymentId);
+        ShouldBeOrderCompletedPage(await ReturnAsync(payment.GoPayPaymentId), order);
+
+        //the merchant clicks "Refund": GoPay takes the request and the order stays paid
+        var paid = await ReloadOrderAsync(order.Id);
+        var message = (await GetService<IOrderProcessingService>().RefundAsync(paid)).Should().ContainSingle().Subject;
+
+        var refund = GoPay.Payments.Single().Refunds.Should().ContainSingle().Subject;
+        refund.Value<long>("amount").Should().Be(payment.AmountInMinorUnits);
+        message.Should().Contain(refund.Value<string>("id")).And.Contain("this is not a failure");
+        (await ReloadOrderAsync(order.Id)).PaymentStatus.Should().Be(PaymentStatus.Paid);
+
+        //GoPay settles it; the event log brings the news
+        GoPay.SettleRefund(payment.GoPayPaymentId, refund.Value<string>("id"));
+        await RunEventLogTaskAsync();
+
+        var refunded = await ReloadOrderAsync(order.Id);
+        refunded.PaymentStatus.Should().Be(PaymentStatus.Refunded);
+        refunded.RefundedAmount.Should().Be(paid.OrderTotal);
+        (await GetEventsAsync()).Should().OnlyContain(goPayEvent => goPayEvent.ProcessedOnUtc != null);
+        (await GetAlertsAsync()).Should().BeEmpty();
+
+        //a second run changes nothing
+        await RunEventLogTaskAsync();
+        (await ReloadOrderAsync(order.Id)).RefundedAmount.Should().Be(paid.OrderTotal);
     }
 
     [Test]

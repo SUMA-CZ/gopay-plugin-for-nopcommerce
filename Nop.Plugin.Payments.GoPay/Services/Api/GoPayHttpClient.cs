@@ -761,6 +761,74 @@ public class GoPayHttpClient
     }
 
     /// <summary>
+    /// Request a refund of a paid payment. GoPay only accepts the request (201); the refund is settled later.
+    /// GoPay refuses it (409) for a payment that is neither PAID nor PARTIALLY_REFUNDED, for an amount over what is left
+    /// of the payment, and for a part of a card payment the card company has not processed yet
+    /// </summary>
+    /// <param name="credentials">Credentials</param>
+    /// <param name="paymentId">GoPay payment identifier</param>
+    /// <param name="amountInMinorUnits">Amount to refund in minor units of the currency of the payment</param>
+    /// <param name="orderId">Order identifier, for the exchange log</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains the new refund
+    /// </returns>
+    public virtual async Task<RefundDetails> CreateRefundAsync(GoPayCredentials credentials, string paymentId, long amountInMinorUnits, int? orderId = null)
+    {
+        EnsureComplete(credentials);
+        if (string.IsNullOrWhiteSpace(paymentId))
+            throw new GoPayApiException("GoPay was not asked: there is no payment identifier");
+        if (amountInMinorUnits <= 0)
+            throw new GoPayApiException("GoPay was not asked: there is no amount to refund");
+
+        var uri = GetUri(credentials, $"payments/{Uri.EscapeDataString(paymentId.Trim())}/refunds");
+        var response = await SendAuthorizedAsync(credentials, HttpMethod.Post, uri,
+            GoPayJson.Serialize(new RefundCreateRequest { Amount = amountInMinorUnits }), orderId, paymentId.Trim());
+
+        var refund = Read<RefundDetails>(response).Value;
+        if (string.IsNullOrWhiteSpace(refund.Id))
+            throw CreateUnreadableException(response, "it has no refund identifier");
+
+        return refund;
+    }
+
+    /// <summary>
+    /// Get every refund issued against a payment, whoever issued it
+    /// </summary>
+    /// <param name="credentials">Credentials</param>
+    /// <param name="paymentId">GoPay payment identifier</param>
+    /// <param name="orderId">Order identifier, for the exchange log</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains the refunds
+    /// </returns>
+    public virtual async Task<IList<RefundDetails>> GetRefundsAsync(GoPayCredentials credentials, string paymentId, int? orderId = null)
+    {
+        EnsureComplete(credentials);
+        if (string.IsNullOrWhiteSpace(paymentId))
+            throw new GoPayApiException("GoPay was not asked: there is no payment identifier");
+
+        var uri = GetUri(credentials, $"payments/{Uri.EscapeDataString(paymentId.Trim())}/refunds");
+        var response = await SendAuthorizedAsync(credentials, HttpMethod.Get, uri, orderId: orderId, paymentId: paymentId.Trim());
+
+        if (!GoPayJson.TryParse(response.Content, out var token) || token is not JArray items)
+            throw CreateUnreadableException(response, "it is not a JSON array");
+
+        try
+        {
+            //a refund without an identifier cannot be told from the others
+            return items.OfType<JObject>()
+                .Select(item => GoPayJson.ToObject<RefundDetails>(item))
+                .Where(refund => !string.IsNullOrWhiteSpace(refund?.Id))
+                .ToList();
+        }
+        catch (Exception exception)
+        {
+            throw CreateUnreadableException(response, exception.Message, exception);
+        }
+    }
+
+    /// <summary>
     /// Get the events of the GoID that occurred at or after the passed time. All pages are read (next_page_url is followed to the end);
     /// when any page fails the method throws and returns nothing
     /// </summary>

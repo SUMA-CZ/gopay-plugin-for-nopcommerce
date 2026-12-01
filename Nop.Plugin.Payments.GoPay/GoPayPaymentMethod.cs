@@ -26,6 +26,7 @@ public class GoPayPaymentMethod : BasePlugin, IPaymentMethod, IWidgetPlugin
     private readonly GoPayLocaleService _localeService;
     private readonly GoPayPayAgainService _payAgainService;
     private readonly GoPayPaymentService _paymentService;
+    private readonly GoPayRefundService _refundService;
     private readonly IHttpContextAccessor _httpContextAccessor;
     private readonly ILogger _logger;
     private readonly INopUrlHelper _nopUrlHelper;
@@ -42,6 +43,7 @@ public class GoPayPaymentMethod : BasePlugin, IPaymentMethod, IWidgetPlugin
         GoPayLocaleService localeService,
         GoPayPayAgainService payAgainService,
         GoPayPaymentService paymentService,
+        GoPayRefundService refundService,
         IHttpContextAccessor httpContextAccessor,
         ILogger logger,
         INopUrlHelper nopUrlHelper,
@@ -54,6 +56,7 @@ public class GoPayPaymentMethod : BasePlugin, IPaymentMethod, IWidgetPlugin
         _localeService = localeService;
         _payAgainService = payAgainService;
         _paymentService = paymentService;
+        _refundService = refundService;
         _httpContextAccessor = httpContextAccessor;
         _logger = logger;
         _nopUrlHelper = nopUrlHelper;
@@ -183,9 +186,11 @@ public class GoPayPaymentMethod : BasePlugin, IPaymentMethod, IWidgetPlugin
     /// A task that represents the asynchronous operation
     /// The task result contains the result
     /// </returns>
-    public Task<RefundPaymentResult> RefundAsync(RefundPaymentRequest refundPaymentRequest)
+    public async Task<RefundPaymentResult> RefundAsync(RefundPaymentRequest refundPaymentRequest)
     {
-        return Task.FromResult(new RefundPaymentResult { Errors = new[] { "Refund method not supported" } });
+        //GoPay only accepts a refund request and settles it later, so the result always carries a message as an "error":
+        //nopCommerce then leaves the order as it is, and the status check records the refund once GoPay confirms it
+        return await _refundService.RequestAsync(refundPaymentRequest);
     }
 
     /// <summary>
@@ -425,12 +430,12 @@ public class GoPayPaymentMethod : BasePlugin, IPaymentMethod, IWidgetPlugin
     /// <summary>
     /// Gets a value indicating whether refund is supported
     /// </summary>
-    public bool SupportRefund => false;
+    public bool SupportRefund => true;
 
     /// <summary>
     /// Gets a value indicating whether partial refund is supported
     /// </summary>
-    public bool SupportPartiallyRefund => false;
+    public bool SupportPartiallyRefund => true;
 
     /// <summary>
     /// Gets a recurring payment type of payment method

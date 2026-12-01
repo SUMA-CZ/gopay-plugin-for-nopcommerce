@@ -23,6 +23,7 @@ public class GoPayEventService
     private readonly GoPayHttpClient _goPayHttpClient;
     private readonly GoPayLocaleService _localeService;
     private readonly GoPayPaymentRecordService _paymentRecordService;
+    private readonly GoPayRefundRecordService _refundRecordService;
     private readonly GoPaySettingsProvider _settingsProvider;
     private readonly GoPaySynchronizer _synchronizer;
     private readonly ILogger _logger;
@@ -37,6 +38,7 @@ public class GoPayEventService
         GoPayHttpClient goPayHttpClient,
         GoPayLocaleService localeService,
         GoPayPaymentRecordService paymentRecordService,
+        GoPayRefundRecordService refundRecordService,
         GoPaySettingsProvider settingsProvider,
         GoPaySynchronizer synchronizer,
         ILogger logger)
@@ -47,6 +49,7 @@ public class GoPayEventService
         _goPayHttpClient = goPayHttpClient;
         _localeService = localeService;
         _paymentRecordService = paymentRecordService;
+        _refundRecordService = refundRecordService;
         _settingsProvider = settingsProvider;
         _synchronizer = synchronizer;
         _logger = logger;
@@ -377,7 +380,8 @@ public class GoPayEventService
     #region Methods
 
     /// <summary>
-    /// Read the event log of every GoPay account that is active in a store or that a payment that is still open was created with.
+    /// Read the event log of every GoPay account that is active in a store or that a payment that is still open
+    /// (not paid yet, or with a refund GoPay has not settled) was created with.
     /// For each account the events since the stored cursor less <see cref="GoPayDefaults.EventLogCursorMargin"/> are read to the last page,
     /// the events not seen yet are stored and only then the cursor moves. After that every stored event that was not processed
     /// leads to one status check per payment; an event that could not be processed stays unprocessed for the next run,
@@ -394,6 +398,17 @@ public class GoPayEventService
         var openPayments = (await _paymentRecordService.GetOpenAsync())
             .Where(payment => _openPaymentStates.Contains(payment.State))
             .ToList();
+
+        //a payment with a refund GoPay has not settled yet is open as well: the event that settles it is still to come
+        foreach (var paymentRecordId in (await _refundRecordService.GetRequestedAsync()).Select(refund => refund.PaymentRecordId).Distinct())
+        {
+            if (openPayments.Any(payment => payment.Id == paymentRecordId))
+                continue;
+
+            var payment = await _paymentRecordService.GetByIdAsync(paymentRecordId);
+            if (payment is not null)
+                openPayments.Add(payment);
+        }
 
         var checkedPayments = new Dictionary<string, GoPaySyncResult>(StringComparer.OrdinalIgnoreCase);
         var failures = new List<(string Message, Exception Exception)>();

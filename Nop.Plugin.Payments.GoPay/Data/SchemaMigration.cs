@@ -25,6 +25,7 @@ public class SchemaMigration : Migration
         this.CreateTableIfNotExists<GoPayEvent>();
         this.CreateTableIfNotExists<GoPayAccountState>();
         this.CreateTableIfNotExists<GoPayExchange>();
+        this.CreateTableIfNotExists<GoPayRefund>();
     }
 
     /// <summary>

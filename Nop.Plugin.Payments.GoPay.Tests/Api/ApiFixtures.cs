@@ -16,7 +16,8 @@ namespace Nop.Plugin.Payments.GoPay.Tests.Api;
 /// payment are the ones the tests use, the payment secret and the access token are made up, and the contact data are the values sent.
 /// Built from the documentation only, never seen in the sandbox: the "charge" of "payment-paid", "payment-charge-failed" and
 /// "payment-unknown", the events of "events-page-1" and "-2" (the address of the next page has the recorded form),
-/// "error-403", "error-409-create", "error-500", "token-two-scopes" and "assumed-403-token-scope" (the sandbox grants card:read,
+/// "error-403", "error-409-create", "error-409-refund", "error-500", "refund-requested" and "refunds" (the documentation's
+/// examples; "refunds" with a state and a field the documentation does not have), "token-two-scopes" and "assumed-403-token-scope" (the sandbox grants card:read,
 /// so its answer to a scope it knows and does not grant is not known)
 /// </summary>
 public static class ApiFixtures

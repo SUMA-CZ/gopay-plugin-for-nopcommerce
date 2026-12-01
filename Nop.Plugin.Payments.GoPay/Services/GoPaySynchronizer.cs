@@ -34,11 +34,13 @@ public class GoPaySynchronizer
     private readonly GoPayClaimService _claimService;
     private readonly GoPayHttpClient _goPayHttpClient;
     private readonly GoPayLocaleService _localeService;
+    private readonly GoPayNoteService _noteService;
     private readonly GoPayPaymentRecordService _paymentRecordService;
+    private readonly GoPayRefundRecordService _refundRecordService;
+    private readonly GoPayRefundService _refundService;
     private readonly GoPaySettingsProvider _settingsProvider;
     private readonly ILogger _logger;
     private readonly IOrderProcessingService _orderProcessingService;
-    private readonly IOrderService _orderService;
     private readonly IRepository<Order> _orderRepository;
 
     #endregion
@@ -50,11 +52,13 @@ public class GoPaySynchronizer
         GoPayClaimService claimService,
         GoPayHttpClient goPayHttpClient,
         GoPayLocaleService localeService,
+        GoPayNoteService noteService,
         GoPayPaymentRecordService paymentRecordService,
+        GoPayRefundRecordService refundRecordService,
+        GoPayRefundService refundService,
         GoPaySettingsProvider settingsProvider,
         ILogger logger,
         IOrderProcessingService orderProcessingService,
-        IOrderService orderService,
         IRepository<Order> orderRepository)
     {
         _accountStateService = accountStateService;
@@ -62,11 +66,13 @@ public class GoPaySynchronizer
         _claimService = claimService;
         _goPayHttpClient = goPayHttpClient;
         _localeService = localeService;
+        _noteService = noteService;
         _paymentRecordService = paymentRecordService;
+        _refundRecordService = refundRecordService;
+        _refundService = refundService;
         _settingsProvider = settingsProvider;
         _logger = logger;
         _orderProcessingService = orderProcessingService;
-        _orderService = orderService;
         _orderRepository = orderRepository;
     }
 
@@ -314,48 +320,7 @@ public class GoPaySynchronizer
     #region Notes
 
     /// <summary>
-    /// Write a note about a payment to its order, once: whoever gets the claim writes it. The note is the plain sentence
-    /// followed by GoPay's own values, hidden from the customer
-    /// </summary>
-    /// <param name="claimKey">Key of the claim of the note</param>
-    /// <param name="payment">Payment record</param>
-    /// <param name="sentence">Plain sentence</param>
-    /// <param name="goPayValues">GoPay's own values</param>
-    /// <param name="afterNote">What belongs to the note and happens once with it (an alert, a log entry)</param>
-    /// <returns>
-    /// A task that represents the asynchronous operation
-    /// The task result contains true when this call had the claim; the note as written
-    /// </returns>
-    private async Task<(bool Written, string Note)> WriteNoteOnceAsync(string claimKey, GoPayPayment payment, string sentence, string goPayValues,
-        Func<string, Task> afterNote = null)
-    {
-        var note = await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.Note", payment.GoPayPaymentId, sentence, goPayValues);
-        if (!await _claimService.TryClaimAsync(claimKey, payment.OrderId))
-            return (false, note);
-
-        //a claim taken over from a request that did not finish can have its note written already
-        var notes = await _orderService.GetOrderNotesByOrderIdAsync(payment.OrderId);
-        if (notes.All(orderNote => orderNote.Note != note))
-        {
-            await _orderService.InsertOrderNoteAsync(new OrderNote
-            {
-                OrderId = payment.OrderId,
-                Note = note,
-                DisplayToCustomer = false,
-                CreatedOnUtc = DateTime.UtcNow
-            });
-        }
-
-        if (afterNote is not null)
-            await afterNote(note);
-
-        await _claimService.CompleteAsync(claimKey);
-
-        return (true, note);
-    }
-
-    /// <summary>
-    /// Write the note about the state of a payment that does not change its order: every state except "paid".
+    /// Write the note about the state of a payment that does not change its order: every state except the paid ones.
     /// The order stays as it is; in particular it is never cancelled, so it stays unpaid and can be paid again
     /// </summary>
     /// <param name="payment">Payment record with the state stored</param>
@@ -377,8 +342,6 @@ public class GoPaySynchronizer
                 ? await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.State.Failed")
                 : await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.State.Cancelled"),
             GoPayDefaults.PaymentState.TIMEOUTED => await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.State.Expired"),
-            GoPayDefaults.PaymentState.PARTIALLY_REFUNDED => await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.State.PartiallyRefunded"),
-            GoPayDefaults.PaymentState.REFUNDED => await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.State.Refunded"),
             GoPayDefaults.PaymentState.AUTHORIZED => await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.State.Authorized"),
             _ => await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.State.Unknown")
         };
@@ -388,7 +351,7 @@ public class GoPaySynchronizer
         //a state the plugin does not act on is recorded and logged, never an error
         var logged = GetStateOrder(payment.State) is null || payment.State == GoPayDefaults.PaymentState.AUTHORIZED;
 
-        var (written, _) = await WriteNoteOnceAsync(GoPayDefaults.GetNoteClaimKey(payment.GoPayPaymentId, payment.State), payment, sentence, goPayValues,
+        var (written, _) = await _noteService.WriteOnceAsync(GoPayDefaults.GetNoteClaimKey(payment.GoPayPaymentId, payment.State), payment, sentence, goPayValues,
             async note =>
             {
                 if (logged)
@@ -565,7 +528,8 @@ public class GoPaySynchronizer
 
         //the note, with its alert, before the claim of the order is completed: whoever finds that claim completed
         //can rely on the note of its owner being claimed already
-        var (written, _) = await WriteNoteOnceAsync(GoPayDefaults.GetNoteClaimKey(payment.GoPayPaymentId, payment.State), payment, sentence, goPayValues,
+        //one note about the payment being paid, whether it is seen as paid or, later, as refunded
+        var (written, _) = await _noteService.WriteOnceAsync(GoPayDefaults.GetNoteClaimKey(payment.GoPayPaymentId, GoPayDefaults.PaymentState.PAID), payment, sentence, goPayValues,
             async _ =>
             {
                 if (alertCode is not null)
@@ -576,6 +540,74 @@ public class GoPaySynchronizer
         //an order that carries this payment is done, whoever marked it
         if (owner || effect == PaidEffect.PaidByThisPayment)
             await _claimService.CompleteAsync(claimKey);
+    }
+
+    #endregion
+
+    #region Refunds
+
+    /// <summary>
+    /// Get a value indicating whether GoPay is to be asked for the refunds of a paid payment. It is asked when the payment
+    /// is reported as refunded, when the shop waits for a refund, and when the signal can be about a refund
+    /// (an event, a webhook, the admin button); the return and the notification of a payment that was just paid do not ask
+    /// </summary>
+    /// <param name="payment">Payment record with the state stored</param>
+    /// <param name="source">Where the signal came from</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains true when the refunds are to be read
+    /// </returns>
+    private async Task<bool> NeedsRefundsAsync(GoPayPayment payment, string source)
+    {
+        if (payment.State is GoPayDefaults.PaymentState.PARTIALLY_REFUNDED or GoPayDefaults.PaymentState.REFUNDED)
+            return true;
+
+        if (source is GoPayDefaults.SignalSource.EVENT_LOG or GoPayDefaults.SignalSource.WEBHOOK or GoPayDefaults.SignalSource.ADMIN)
+            return true;
+
+        return (await _refundRecordService.GetByPaymentRecordIdAsync(payment.Id)).Any(refund => refund.BookedOnUtc is null &&
+            refund.State != GoPayDefaults.RefundState.FAILED);
+    }
+
+    /// <summary>
+    /// Bring the order in step with the refunds of a paid payment: GoPay is asked for all of them and each one is
+    /// recorded on the order once (see <see cref="GoPayRefundService.ApplyAsync"/>)
+    /// </summary>
+    /// <param name="result">Result of the check</param>
+    /// <param name="payment">Payment record with the state stored</param>
+    /// <param name="credentials">Credentials of the account the payment was created with</param>
+    /// <param name="source">Where the signal came from</param>
+    /// <returns>A task that represents the asynchronous operation</returns>
+    private async Task ApplyRefundsAsync(GoPaySyncResult result, GoPayPayment payment, GoPayCredentials credentials, string source)
+    {
+        if (!await NeedsRefundsAsync(payment, source))
+            return;
+
+        IList<RefundDetails> refunds;
+        try
+        {
+            refunds = await _goPayHttpClient.GetRefundsAsync(credentials, payment.GoPayPaymentId, payment.OrderId);
+        }
+        catch (GoPayApiException exception)
+        {
+            await HandleFailedRequestAsync(result, exception, source);
+
+            return;
+        }
+
+        var (changed, inProgress) = await _refundService.ApplyAsync(payment, refunds ?? new List<RefundDetails>());
+        result.Changed |= changed;
+        if (changed)
+            result.Order = await GetOrderAsync(payment.OrderId) ?? result.Order;
+
+        if (!inProgress)
+            return;
+
+        //another request is recording refunds on the order and was not seen to finish: the signal has to come again
+        result.Outcome = GoPaySyncOutcome.NotChecked;
+        result.Failure = GoPaySyncFailure.EffectInProgress;
+        result.Message = await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.NotChecked.RefundInProgress", payment.GoPayPaymentId);
+        await LogAsync(LogLevel.Warning, result.Message, payment, source);
     }
 
     #endregion
@@ -684,7 +716,7 @@ public class GoPaySynchronizer
         await _paymentRecordService.UpdateAsync(current);
         result.Payment = current;
 
-        var (written, note) = await WriteNoteOnceAsync(GoPayDefaults.GetNoteClaimKey(payment.GoPayPaymentId, MISMATCH_NOTE), payment, sentence, reported,
+        var (written, note) = await _noteService.WriteOnceAsync(GoPayDefaults.GetNoteClaimKey(payment.GoPayPaymentId, MISMATCH_NOTE), payment, sentence, reported,
             async _ => await RaiseAlertAsync(GoPayDefaults.AlertCode.PAYMENT_MISMATCH, payment, result.Order, sentence, reported));
 
         result.Outcome = GoPaySyncOutcome.Refused;
@@ -783,8 +815,13 @@ public class GoPaySynchronizer
         result.Outcome = GoPaySyncOutcome.Synchronized;
 
         var goPayValues = await GetGoPayValuesAsync(payment);
-        if (payment.State == GoPayDefaults.PaymentState.PAID)
+        if (IsPaidState(payment.State))
+        {
+            //a refunded payment was paid first: an order that missed that is marked as paid before its refunds are recorded
             await ApplyPaidAsync(result, payment, goPayValues, source);
+            if (result.Outcome == GoPaySyncOutcome.Synchronized)
+                await ApplyRefundsAsync(result, payment, credentials, source);
+        }
         else
             result.Changed |= await WriteStateNoteAsync(payment, result.ChargeFailed, goPayValues, source);
     }
@@ -801,7 +838,8 @@ public class GoPaySynchronizer
     /// 4. The new state is stored and each effect on the order is applied at most once (see <see cref="GoPayClaimService"/>):
     /// one note per payment and state, and the order marked as paid by one request only, whatever number of signals
     /// and payments of the order arrive.
-    /// An order is never cancelled. Refunds are not recorded on the order yet.
+    /// For a paid payment the refunds GoPay knows are recorded on the order, each of them once.
+    /// An order is never cancelled.
     /// This method does not throw
     /// </summary>
     /// <param name="goPayPaymentId">GoPay payment identifier</param>

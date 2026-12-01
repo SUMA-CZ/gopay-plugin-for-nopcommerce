@@ -277,6 +277,17 @@ public class GoPayDefaults
         return $"refund-failed:{goPayRefundId}";
     }
 
+    /// <summary>
+    /// Gets the key of the claim "refunds are being booked on this order". It is held only while one request books,
+    /// so that two refunds of one order are never added to the refunded amount at the same moment
+    /// </summary>
+    /// <param name="orderId">Order identifier</param>
+    /// <returns>Claim key</returns>
+    public static string GetRefundBookingClaimKey(int orderId)
+    {
+        return $"refund-booking:{orderId}";
+    }
+
     #endregion
 
     #region Nested classes
@@ -415,6 +426,27 @@ public class GoPayDefaults
         /// Gets the states in which a payment can no longer become paid
         /// </summary>
         public static IReadOnlyList<string> Closed => [PAID, CANCELED, TIMEOUTED, PARTIALLY_REFUNDED, REFUNDED];
+    }
+
+    /// <summary>
+    /// Represents the GoPay refund states the plugin knows. States are kept as the strings GoPay sent
+    /// </summary>
+    public class RefundState
+    {
+        /// <summary>
+        /// GoPay accepted the refund and is processing it
+        /// </summary>
+        public const string REQUESTED = "REQUESTED";
+
+        /// <summary>
+        /// The refund was settled
+        /// </summary>
+        public const string SUCCESS = "SUCCESS";
+
+        /// <summary>
+        /// The refund could not be processed
+        /// </summary>
+        public const string FAILED = "FAILED";
     }
 
     /// <summary>

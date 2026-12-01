@@ -44,15 +44,15 @@ public class PaymentMethodTests : GoPayTest
     }
 
     [Test]
-    public void DeclaresARedirectionMethodWithoutRefundsAndRecurringPayments()
+    public void DeclaresARedirectionMethodWithRefundsAndWithoutRecurringPayments()
     {
         var paymentMethod = Context.Create<GoPayPaymentMethod>();
 
         paymentMethod.PaymentMethodType.Should().Be(PaymentMethodType.Redirection);
         paymentMethod.SkipPaymentInfo.Should().BeTrue();
         paymentMethod.RecurringPaymentType.Should().Be(RecurringPaymentType.NotSupported);
-        paymentMethod.SupportRefund.Should().BeFalse();
-        paymentMethod.SupportPartiallyRefund.Should().BeFalse();
+        paymentMethod.SupportRefund.Should().BeTrue();
+        paymentMethod.SupportPartiallyRefund.Should().BeTrue();
         paymentMethod.SupportCapture.Should().BeFalse();
         paymentMethod.SupportVoid.Should().BeFalse();
         paymentMethod.HideInWidgetList.Should().BeTrue();

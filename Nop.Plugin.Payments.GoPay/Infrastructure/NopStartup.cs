@@ -32,6 +32,7 @@ public class NopStartup : INopStartup
         services.AddScoped<GoPayClaimService>();
         services.AddScoped<GoPayEventRecordService>();
         services.AddScoped<GoPayPaymentRecordService>();
+        services.AddScoped<GoPayRefundRecordService>();
 
         //order sync
         services.AddScoped<GoPayAlertService>();
@@ -39,8 +40,10 @@ public class NopStartup : INopStartup
         services.AddScoped<GoPayCurrencyService>();
         services.AddScoped<GoPayEventService>();
         services.AddScoped<GoPayLocaleService>();
+        services.AddScoped<GoPayNoteService>();
         services.AddScoped<GoPayPayAgainService>();
         services.AddScoped<GoPayPaymentService>();
+        services.AddScoped<GoPayRefundService>();
         services.AddScoped<GoPaySettingsProvider>();
         services.AddScoped<GoPaySynchronizer>();
 

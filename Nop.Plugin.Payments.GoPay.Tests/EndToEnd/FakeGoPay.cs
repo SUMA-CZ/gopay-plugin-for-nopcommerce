@@ -81,7 +81,23 @@ public class FakeGoPay : HttpMessageHandler
         _payments.RemoveAll(payment => payment.Id == paymentId);
     }
 
-    private void SetState(string paymentId, string state, string fixture, string eventType)
+    /// <summary>
+    /// GoPay settles a requested refund: the payment becomes refunded, in part or in full, and the event log gets the event
+    /// </summary>
+    public void SettleRefund(string paymentId, string refundId, bool succeeded = true)
+    {
+        var payment = _payments.Single(payment => payment.Id == paymentId);
+        var refund = payment.Refunds.Single(refund => refund.Value<string>("id") == refundId);
+        refund["state"] = succeeded ? GoPayDefaults.RefundState.SUCCESS : GoPayDefaults.RefundState.FAILED;
+        refund["updated_at"] = DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'");
+
+        var refunded = payment.Refunds.Where(item => item.Value<string>("state") == GoPayDefaults.RefundState.SUCCESS).Sum(item => item.Value<long>("amount"));
+        var state = refunded <= 0 ? payment.State
+            : refunded >= payment.Amount ? GoPayDefaults.PaymentState.REFUNDED : GoPayDefaults.PaymentState.PARTIALLY_REFUNDED;
+        SetState(paymentId, state, payment.Fixture, succeeded ? GoPayDefaults.EventType.REFUNDS_SUCCEEDED : GoPayDefaults.EventType.REFUNDS_FAILED, refundId);
+    }
+
+    private void SetState(string paymentId, string state, string fixture, string eventType, string refundId = null)
     {
         var payment = _payments.Single(payment => payment.Id == paymentId);
         payment.State = state;
@@ -93,6 +109,8 @@ public class FakeGoPay : HttpMessageHandler
         item["type"] = eventType;
         item["occurred_at"] = DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'");
         item["data"] = new JObject { ["payment_id"] = paymentId };
+        if (refundId is not null)
+            item["data"]["refund_id"] = refundId;
         _events.Add(item);
     }
 
@@ -159,6 +177,25 @@ public class FakeGoPay : HttpMessageHandler
         if (method == "POST" && path.EndsWith("/payments", StringComparison.Ordinal))
             return CreatePayment(body);
 
+        if (path.EndsWith("/refunds", StringComparison.Ordinal))
+        {
+            var refunded = _payments.FirstOrDefault(payment => path.EndsWith($"/payments/{payment.Id}/refunds", StringComparison.Ordinal));
+            if (refunded is null)
+                return Answer(HttpStatusCode.NotFound, ApiFixtures.Read("error-404"));
+
+            if (method == "GET")
+                return Answer(HttpStatusCode.OK, new JArray(refunded.Refunds.Select(refund => refund.DeepClone())).ToString());
+
+            //GoPay only accepts the request; the test settles it
+            var refund = JObject.Parse(ApiFixtures.Read("refund-requested"));
+            refund["id"] = (3050000001 + _payments.Sum(payment => payment.Refunds.Count)).ToString();
+            refund["amount"] = JObject.Parse(body).Value<long>("amount");
+            refund["currency"] = refunded.Currency;
+            refunded.Refunds.Add(refund);
+
+            return Answer(HttpStatusCode.Created, refund.ToString());
+        }
+
         if (method == "GET" && path.Contains("/payments/", StringComparison.Ordinal))
         {
             var payment = _payments.FirstOrDefault(payment => path.EndsWith($"/payments/{payment.Id}", StringComparison.Ordinal));
@@ -199,6 +236,11 @@ public class FakeGoPay : HttpMessageHandler
         public string State { get; set; }
 
         public string GatewayUrl { get; set; }
+
+        /// <summary>
+        /// Gets the refunds of the payment, as GoPay lists them
+        /// </summary>
+        public List<JObject> Refunds { get; } = new();
 
         /// <summary>
         /// Gets or sets the recorded answer the state of the payment is answered with

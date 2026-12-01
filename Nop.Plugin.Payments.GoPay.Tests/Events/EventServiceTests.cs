@@ -387,6 +387,38 @@ public class EventServiceTests : EventsTest
     }
 
     [Test]
+    public async Task EnvironmentThatIsNotActiveIsReadWhileARefundOfItWaitsForGoPay()
+    {
+        UseEventLogStub();
+        await SaveSettingsAsync(NewSettings(productionGoId: PRODUCTION_GO_ID, useProduction: true));
+        var payment = await InsertPaymentAsync("300000001", state: GoPayDefaults.PaymentState.PAID);
+        var refund = await Get<GoPayRefundRecordService>().GetOrInsertAsync(new GoPayRefund
+        {
+            GoPayRefundId = "3050000001",
+            PaymentRecordId = payment.Id,
+            GoPayPaymentId = payment.GoPayPaymentId,
+            OrderId = payment.OrderId,
+            AmountInMinorUnits = 10000,
+            CurrencyCode = "CZK",
+            State = GoPayDefaults.RefundState.REQUESTED,
+            CreatedOnUtc = _now
+        });
+
+        await RunAsync();
+
+        _reads.Select(read => read.AccountKey).Should().BeEquivalentTo(new[] { AccountKey(PRODUCTION_GO_ID, true), AccountKey() },
+            "the event that settles the refund is still to come");
+
+        _reads.Clear();
+        refund.State = GoPayDefaults.RefundState.SUCCESS;
+        await Get<GoPayRefundRecordService>().UpdateAsync(refund);
+
+        await RunAsync();
+
+        _reads.Select(read => read.AccountKey).Should().Equal(AccountKey(PRODUCTION_GO_ID, true));
+    }
+
+    [Test]
     public async Task OneFailingAccountDoesNotStopTheOtherAndTheRunFailsAtItsEnd()
     {
         UseEventLogStub();

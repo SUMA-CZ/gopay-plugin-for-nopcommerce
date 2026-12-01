@@ -156,6 +156,20 @@ public class GoPayClaimService
     }
 
     /// <summary>
+    /// Give up a claim that was not completed, so that the next caller can have it. For a claim that is held only while
+    /// something is being done (see <see cref="GoPayDefaults.GetRefundBookingClaimKey"/>); a claim of an effect is completed instead
+    /// </summary>
+    /// <param name="claimKey">Key of the claim</param>
+    /// <returns>A task that represents the asynchronous operation</returns>
+    public virtual async Task ReleaseAsync(string claimKey)
+    {
+        if (string.IsNullOrWhiteSpace(claimKey))
+            return;
+
+        await _claimRepository.DeleteAsync(claim => claim.ClaimKey == claimKey && claim.CompletedOnUtc == null);
+    }
+
+    /// <summary>
     /// Get a claim
     /// </summary>
     /// <param name="claimKey">Key of the effect</param>

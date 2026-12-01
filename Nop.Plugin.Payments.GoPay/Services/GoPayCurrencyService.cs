@@ -262,6 +262,49 @@ public class GoPayCurrencyService
     }
 
     /// <summary>
+    /// Get the code of the primary store currency, the currency of an order total
+    /// </summary>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains the currency code; empty when the shop has no primary store currency
+    /// </returns>
+    public virtual async Task<string> GetPrimaryStoreCurrencyCodeAsync()
+    {
+        return (await _currencyService.GetCurrencyByIdAsync(_currencySettings.PrimaryStoreCurrencyId))?.CurrencyCode ?? string.Empty;
+    }
+
+    /// <summary>
+    /// Get the amount in the currency of the order total that an amount charged or refunded at GoPay stands for:
+    /// the way back of <see cref="GetAmountAsync"/>, with the rate stored with the payment
+    /// </summary>
+    /// <param name="amountInMinorUnits">Amount in minor units of the charged currency</param>
+    /// <param name="rate">Rate: units of the charged currency per unit of the order total</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains the amount in the primary store currency, rounded the way nopCommerce rounds a price
+    /// </returns>
+    public virtual async Task<decimal> GetOrderAmountAsync(long amountInMinorUnits, decimal rate)
+    {
+        var amount = FromMinorUnits(amountInMinorUnits);
+        if (rate > decimal.Zero)
+            amount /= rate;
+
+        var primaryStoreCurrency = await _currencyService.GetCurrencyByIdAsync(_currencySettings.PrimaryStoreCurrencyId);
+
+        return primaryStoreCurrency is null ? Math.Round(amount, 2) : await _priceCalculationService.RoundPriceAsync(amount, primaryStoreCurrency);
+    }
+
+    /// <summary>
+    /// Convert an amount in minor units, as GoPay sends it, to units of its currency
+    /// </summary>
+    /// <param name="amountInMinorUnits">Amount in minor units</param>
+    /// <returns>Amount</returns>
+    public virtual decimal FromMinorUnits(long amountInMinorUnits)
+    {
+        return (decimal)amountInMinorUnits / MINOR_UNITS;
+    }
+
+    /// <summary>
     /// Convert an amount to minor units of a currency, as GoPay expects it
     /// </summary>
     /// <param name="amount">Amount</param>
