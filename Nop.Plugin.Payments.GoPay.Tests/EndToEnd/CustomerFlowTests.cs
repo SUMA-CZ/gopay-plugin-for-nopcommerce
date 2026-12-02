@@ -13,7 +13,7 @@ using NUnit.Framework;
 namespace Nop.Plugin.Payments.GoPay.Tests.EndToEnd;
 
 /// <summary>
-/// The customer's way through the plugin with all its parts together (plan 1.11): the order is placed by nopCommerce,
+/// The customer's way through the plugin with all its parts together: the order is placed by nopCommerce,
 /// the payment is created, the customer returns, GoPay notifies, the schedule task reads the event log
 /// </summary>
 [TestFixture]

@@ -24,7 +24,7 @@ public class AlertServiceTests : PaymentTest
     private const string GOPAY_DETAILS = "HTTP 409, CONFLICT, Operation not allowed in the current state";
 
     /// <summary>
-    /// The codes and the levels as the plan documents them (D10)
+    /// The codes and the levels as the README documents them
     /// </summary>
     private static readonly Dictionary<string, LogLevel> _documented = new()
     {

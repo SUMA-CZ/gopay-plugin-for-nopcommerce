@@ -11,7 +11,7 @@ namespace Nop.Plugin.Payments.GoPay.Tests.Api;
 /// The client against GoPay's real sandbox. Run on demand ("test sandbox"); skipped unless GOPAY_TEST_GOID,
 /// GOPAY_TEST_CLIENT_ID and GOPAY_TEST_CLIENT_SECRET are set. Every test writes what was sent and what GoPay answered,
 /// redacted and with the GoID and the Client ID replaced, to TestResults/Sandbox/{test}.txt of the test project:
-/// the source of the recorded answers in Api/Fixtures and of the answers to the open questions 1, 5 and 7 of the plan.
+/// the source of the recorded answers in Api/Fixtures.
 /// The tests named Experiment do not judge GoPay's answer, they record it. Payments created here are cancelled again
 /// </summary>
 [TestFixture]
@@ -215,7 +215,7 @@ public class SandboxTests
     }
 
     /// <summary>
-    /// Open question 1 of the plan: how does GoPay answer a scope that is not granted.
+    /// How does GoPay answer a scope that is not granted.
     /// card:read is documented as off by default; the other scope does not exist
     /// </summary>
     [TestCase("card:read")]
@@ -415,7 +415,7 @@ public class SandboxTests
     }
 
     /// <summary>
-    /// Open question 5 of the plan: which characters does GoPay accept in the order number and in the description
+    /// Which characters does GoPay accept in the order number and in the description
     /// (the documentation says "alphanumeric characters" for both)
     /// </summary>
     [Test]
@@ -433,7 +433,7 @@ public class SandboxTests
     }
 
     /// <summary>
-    /// Open question 7 of the plan, first half: how does GoPay answer a currency the contract of the eshop does not cover
+    /// How does GoPay answer a currency the contract of the eshop does not cover
     /// </summary>
     [TestCase("CZK")]
     [TestCase("EUR")]
@@ -450,7 +450,7 @@ public class SandboxTests
     }
 
     /// <summary>
-    /// Open question 7 of the plan, second half: how does GoPay answer an amount over a limit, and a currency it does not list
+    /// How does GoPay answer an amount over a limit, and a currency it does not list
     /// </summary>
     [Test]
     public async Task Experiment7_AmountOverALimitAndUnknownCurrency()
