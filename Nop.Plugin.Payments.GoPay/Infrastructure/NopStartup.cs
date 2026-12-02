@@ -55,7 +55,6 @@ public class NopStartup : INopStartup
         services.AddScoped<GoPayWebhookService>();
 
         //checklist: every known way to set the plugin or the shop up wrongly is an item
-        services.AddScoped<IGoPayChecklistItem, AdditionalFeeChecklistItem>();
         services.AddScoped<IGoPayChecklistItem, AlertChannelsChecklistItem>();
         services.AddScoped<IGoPayChecklistItem, AutoCancelChecklistItem>();
         services.AddScoped<IGoPayChecklistItem, CredentialsChecklistItem>();

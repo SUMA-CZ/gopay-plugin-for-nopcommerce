@@ -288,7 +288,6 @@ is fixed. It covers:
 - nopCommerce's auto-cancel of unpaid orders with a delay shorter than GoPay's wait for a payment;
 - nopCommerce's setting `AllowRePostingPayments`;
 - alert channels that are switched on and cannot send;
-- an additional fee other than zero;
 - alerts raised in the last 7 days.
 
 ### Technical details

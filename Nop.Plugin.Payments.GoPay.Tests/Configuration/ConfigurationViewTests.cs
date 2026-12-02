@@ -140,7 +140,7 @@ public class ConfigurationViewTests
     public void EveryLinkOfTheChecklistToAPartOfThePageHasItsCard()
     {
         var parts = GoPayDefaults.AdminPath.ConfigurationPart;
-        foreach (var part in new[] { parts.Connection, parts.Currencies, parts.Alerts, parts.Advanced })
+        foreach (var part in new[] { parts.Connection, parts.Currencies, parts.Alerts })
             ViewSource.Should().Contain($@"<nop-card asp-name=""{part.Split('#')[1]}""");
     }
 

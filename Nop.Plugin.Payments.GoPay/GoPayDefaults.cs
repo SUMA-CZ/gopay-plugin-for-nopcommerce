@@ -482,8 +482,8 @@ public class GoPayDefaults
         /// <summary>
         /// Gets the parts of the configuration page the checklist leads to
         /// </summary>
-        public static (string Connection, string Currencies, string Alerts, string Advanced) ConfigurationPart =>
-            ($"{Configuration}#gopay-connection", $"{Configuration}#gopay-currencies", $"{Configuration}#gopay-alerts", $"{Configuration}#gopay-advanced");
+        public static (string Connection, string Currencies, string Alerts) ConfigurationPart =>
+            ($"{Configuration}#gopay-connection", $"{Configuration}#gopay-currencies", $"{Configuration}#gopay-alerts");
 
         /// <summary>
         /// Gets the list of payment methods

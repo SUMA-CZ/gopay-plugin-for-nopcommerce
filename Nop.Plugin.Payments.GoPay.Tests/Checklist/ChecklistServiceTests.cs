@@ -65,7 +65,7 @@ public class ChecklistServiceTests : GoPayTest
     {
         var items = Context.Get<IEnumerable<IGoPayChecklistItem>>().ToList();
 
-        items.Should().HaveCountGreaterThanOrEqualTo(11);
+        items.Should().HaveCountGreaterThanOrEqualTo(10);
         items.Select(item => item.Order).Should().OnlyHaveUniqueItems();
 
         //what the container gets is what the plugin has
@@ -117,7 +117,7 @@ public class ChecklistServiceTests : GoPayTest
 
         results.Where(result => result.Message == Text("ItemFailed", "the database is away")).Should().HaveCount(2, "two items read schedule tasks")
             .And.OnlyContain(result => result.Status == GoPayChecklistStatus.Warning);
-        results.Select(result => result.Message).Should().Contain(Text("Fee.None")).And.Contain(Text("Currency.NoneAccepted"));
+        results.Select(result => result.Message).Should().Contain(Text("Method.Inactive")).And.Contain(Text("Currency.NoneAccepted"));
     }
 
     [Test]

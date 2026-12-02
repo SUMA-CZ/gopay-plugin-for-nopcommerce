@@ -653,15 +653,6 @@ public class ChecklistItemTests : GoPayTest
     }
 
     [Test]
-    public async Task NonZeroAdditionalFeeIsAWarning()
-    {
-        ShouldBe(await CheckAsync<AdditionalFeeChecklistItem>(), (GoPayChecklistStatus.Ok, Text("Fee.None")));
-
-        _context.Settings.AdditionalFee = 1.5M;
-        ShouldBe(await CheckAsync<AdditionalFeeChecklistItem>(), (GoPayChecklistStatus.Warning, Text("Fee.Set")));
-    }
-
-    [Test]
     public async Task AlertsRaisedInTheLastSevenDaysAreListed()
     {
         ShouldBe(await CheckAsync<RecentAlertsChecklistItem>(), (GoPayChecklistStatus.Ok, Text("RecentAlerts.None", 7)));
