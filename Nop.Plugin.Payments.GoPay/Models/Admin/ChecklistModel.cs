@@ -16,6 +16,11 @@ public record ChecklistModel : BaseNopModel
     public IList<ChecklistItemModel> Items { get; set; } = new List<ChecklistItemModel>();
 
     /// <summary>
+    /// Gets or sets a value indicating whether the test environment is active
+    /// </summary>
+    public bool TestEnvironmentActive { get; set; }
+
+    /// <summary>
     /// Gets a value indicating whether every item is OK
     /// </summary>
     public bool AllOk => Items.All(item => item.Status == GoPayChecklistStatus.Ok);

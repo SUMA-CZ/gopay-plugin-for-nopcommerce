@@ -31,7 +31,7 @@ public class AdditionalFeeChecklistItem : GoPayChecklistItem
     {
         var results = new List<GoPayChecklistResult>();
         results.Add(context.Settings.AdditionalFee > decimal.Zero
-            ? await ResultAsync(GoPayChecklistStatus.Warning, GoPayDefaults.AdminPath.Configuration, "Fee.Set")
+            ? await ResultAsync(GoPayChecklistStatus.Warning, GoPayDefaults.AdminPath.ConfigurationPart.Advanced, "Fee.Set")
             : await ResultAsync(GoPayChecklistStatus.Ok, null, "Fee.None"));
 
         return results;

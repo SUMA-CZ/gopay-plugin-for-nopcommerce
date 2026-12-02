@@ -48,7 +48,7 @@ public class CredentialsChecklistItem : GoPayChecklistItem
         var credentials = context.Credentials;
         if (credentials is null)
         {
-            results.Add(await ResultAsync(GoPayChecklistStatus.Problem, GoPayDefaults.AdminPath.Configuration, "Credentials.Missing", environment));
+            results.Add(await ResultAsync(GoPayChecklistStatus.Problem, GoPayDefaults.AdminPath.ConfigurationPart.Connection, "Credentials.Missing", environment));
 
             return results;
         }
@@ -77,14 +77,14 @@ public class CredentialsChecklistItem : GoPayChecklistItem
         }
         else if (state?.CredentialsCheckedOnUtc is not null)
         {
-            results.Add(await ResultAsync(GoPayChecklistStatus.Problem, GoPayDefaults.AdminPath.Configuration, "Credentials.Rejected",
+            results.Add(await ResultAsync(GoPayChecklistStatus.Problem, GoPayDefaults.AdminPath.ConfigurationPart.Connection, "Credentials.Rejected",
                 environment, state.CredentialsError));
 
             return results;
         }
         else
         {
-            results.Add(await ResultAsync(GoPayChecklistStatus.Problem, GoPayDefaults.AdminPath.Configuration, "Credentials.NotChecked",
+            results.Add(await ResultAsync(GoPayChecklistStatus.Problem, GoPayDefaults.AdminPath.ConfigurationPart.Connection, "Credentials.NotChecked",
                 environment, noAnswer));
 
             return results;

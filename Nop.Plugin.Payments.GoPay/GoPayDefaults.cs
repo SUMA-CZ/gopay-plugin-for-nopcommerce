@@ -67,6 +67,11 @@ public class GoPayDefaults
     public static string NeutralLogoPath => "Content/neutral-logo.png";
 
     /// <summary>
+    /// Gets the path of the styles of the admin pages
+    /// </summary>
+    public static string AdminStylesPath => "~/Plugins/Payments.GoPay/Content/admin.css";
+
+    /// <summary>
     /// Gets the name of the attribute of an admin that keeps whether the "Advanced" part of the configuration page is folded away
     /// (nopCommerce's own script writes it when the admin folds or unfolds the part)
     /// </summary>
@@ -101,6 +106,16 @@ public class GoPayDefaults
     /// Gets the release of the GoPay documentation the plugin was checked against
     /// </summary>
     public static string DocumentationRelease => "5.2.0";
+
+    /// <summary>
+    /// Gets the article of GoPay's help on paying in the test environment; the test cards are taken from it
+    /// </summary>
+    public static string TestPaymentsHelpUrl => "https://help.gopay.com/en/articles/16847061-making-payments-in-the-test-environment";
+
+    /// <summary>
+    /// Gets the cards that pay in the test environment
+    /// </summary>
+    public static IReadOnlyList<(string Name, string Number)> TestCards => [("Mastercard", "5447 3800 0000 0006"), ("Visa", "4444 4444 4444 4448")];
 
     /// <summary>
     /// Gets the scopes requested with every access token (space-separated)
@@ -463,6 +478,12 @@ public class GoPayDefaults
         /// Gets the configuration page of the plugin
         /// </summary>
         public static string Configuration => "~/Admin/GoPay/Configure";
+
+        /// <summary>
+        /// Gets the parts of the configuration page the checklist leads to
+        /// </summary>
+        public static (string Connection, string Currencies, string Alerts, string Advanced) ConfigurationPart =>
+            ($"{Configuration}#gopay-connection", $"{Configuration}#gopay-currencies", $"{Configuration}#gopay-alerts", $"{Configuration}#gopay-advanced");
 
         /// <summary>
         /// Gets the list of payment methods

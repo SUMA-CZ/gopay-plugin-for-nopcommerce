@@ -649,6 +649,7 @@ public class GoPayAdminModelFactory
     {
         return new ChecklistModel
         {
+            TestEnvironmentActive = !(await _settingsProvider.GetSettingsAsync(storeScope)).UseProduction,
             Items = (await _checklistService.EvaluateAsync(storeScope, contactGoPay))
                 .Select(result => new ChecklistModel.ChecklistItemModel { Status = result.Status, Message = result.Message, Url = result.Url })
                 .ToList()

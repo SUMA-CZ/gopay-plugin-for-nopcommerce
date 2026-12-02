@@ -91,6 +91,35 @@ public class ConfigurationViewTests
     }
 
     [Test]
+    public void StoredClientSecretIsShownAsHidden()
+    {
+        foreach (var environment in new[] { "Test", "Production" })
+        {
+            Regex.Matches(ViewSource, $@"<input\b[^\n]*model\.{environment}ClientSecret\b[^\n]*placeholder=""@\(Model\.{environment}ClientSecretStored \? T\(""Plugins\.Payments\.GoPay\.Fields\.ClientSecret\.Hidden""\)\.Text : null\)""")
+                .Should().ContainSingle();
+        }
+    }
+
+    [Test]
+    public void EnvironmentIsChosenByTwoRadioButtonsTheStoreOverrideControls()
+    {
+        var radioButtons = Regex.Matches(ViewSource, @"<input type=""radio""[^\n]*NameFor\(model => model\.UseProduction\)[^\n]*").Select(match => match.Value).ToList();
+
+        radioButtons.Should().HaveCount(2);
+        radioButtons.Should().ContainSingle(input => input.Contains(@"value=""false"" checked=""@(!Model.UseProduction)"""));
+        radioButtons.Should().ContainSingle(input => input.Contains(@"value=""true"" checked=""@Model.UseProduction"""));
+        ViewSource.Should().Contain(@"asp-for=""UseProduction_OverrideForStore"" asp-parent-container=""gopay-environment""").And.Contain(@"id=""gopay-environment""");
+    }
+
+    [Test]
+    public void EveryLinkOfTheChecklistToAPartOfThePageHasItsCard()
+    {
+        var parts = GoPayDefaults.AdminPath.ConfigurationPart;
+        foreach (var part in new[] { parts.Connection, parts.Currencies, parts.Alerts, parts.Advanced })
+            ViewSource.Should().Contain($@"<nop-card asp-name=""{part.Split('#')[1]}""");
+    }
+
+    [Test]
     public void EverySettingHasAnOverrideCheckboxForTheSelectedStore()
     {
         var settingNames = typeof(GoPaySettings).GetProperties().Select(property => property.Name).ToList();
@@ -108,7 +137,7 @@ public class ConfigurationViewTests
     {
         ViewSource.Should().Contain(@"<form asp-controller=""GoPay"" asp-action=""Configure"" method=""post"">");
         ViewSource.Should().Contain(@"<button type=""submit"" name=""save""");
-        ViewSource.Should().Contain(@"Layout = ""_ConfigurePlugin"";");
+        ViewSource.Should().Contain(@"Layout = ""_AdminLayout"";");
         ViewSource.Should().Contain("@await Component.InvokeAsync(typeof(StoreScopeConfigurationViewComponent))");
     }
 

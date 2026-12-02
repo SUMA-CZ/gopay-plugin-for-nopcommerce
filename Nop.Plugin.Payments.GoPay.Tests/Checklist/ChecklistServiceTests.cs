@@ -144,6 +144,7 @@ public class ChecklistServiceTests : GoPayTest
 
         model.Checklist.Should().NotBeNull();
         model.Checklist.AllOk.Should().BeFalse("the payment option is not active in the shop of the tests");
+        model.Checklist.TestEnvironmentActive.Should().BeTrue();
         model.Checklist.Items.Should().Contain(item => item.Status == GoPayChecklistStatus.Problem && item.Message == Text("Method.Inactive") &&
             item.Url == GoPayDefaults.AdminPath.PaymentMethods);
         model.Checklist.Items.Should().Contain(item => item.Status == GoPayChecklistStatus.Ok && item.Message == Text("Credentials.Accepted", "Test environment", GO_ID));

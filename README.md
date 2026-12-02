@@ -200,7 +200,8 @@ link reads "Repeat quick setup". The six steps:
 3. Checkout: logo, and where to change the name and the description.
 4. Alerts.
 5. Things done at GoPay: payment methods, Apple Pay, webhook address and event types.
-6. Result: the checklist, and a link to the list of payment methods to activate the option.
+6. Result: the checklist, a link to the list of payment methods to activate the option and, in the test environment,
+   how to make a test payment with [GoPay's test cards](https://help.gopay.com/en/articles/16847061-making-payments-in-the-test-environment).
 
 The quick setup can be left at any step. What was saved stays saved. It has no setting of its own: everything can
 also be set on the configuration page.
@@ -209,7 +210,7 @@ also be set on the configuration page.
 
 | Part | Setting | Default | Notes |
 | --- | --- | --- | --- |
-| Status | Use production | off | Off means GoPay's test environment: no money is charged, yet the shop marks the orders as paid |
+| Connection | Environment | Test | Test or Production. In the test environment no money is charged, yet the shop marks the orders as paid |
 | Connection | GoID, Client ID, Client Secret (test environment) | empty | |
 | Connection | GoID, Client ID, Client Secret (production environment) | empty | Kept next to the test set, so switching needs no retyping |
 | Checkout | Logo in checkout | Neutral card-payment logo | Also: GoPay logo, No logo. Both logos are shipped with the plugin |
@@ -228,7 +229,8 @@ Behaviour of the page:
 
 - Saving checks the credentials with GoPay and says whether they were accepted, with GoPay's own answer. While GoPay
   has not accepted the credentials of the environment in use, the payment option is not offered.
-- The Client Secret is never shown again and never sent back to the browser. An empty field keeps the stored value.
+- The Client Secret is never shown again and never sent back to the browser. A stored one is shown as "Hidden"; an empty
+  field keeps it.
 - The Advanced part also shows the webhook address and event types and the link to "GoPay technical details".
 
 **Additional fee.** Charging customers a fee for a payment method may be against GoPay's terms and conditions. Check
@@ -265,7 +267,7 @@ shop whose customers do not know GoPay can rename the option, for example to "Pa
 
 ### Test environment and real customers
 
-While "Use production" is off, a customer who pays lands on GoPay's test gateway and the order looks paid. To keep
+While the test environment is in use, a customer who pays lands on GoPay's test gateway and the order looks paid. To keep
 real customers away, limit the plugin to an admin or test customer role until production is on (Configuration →
 Local plugins → Edit → Limited to customer roles). nopCommerce respects that limit only when "Ignore ACL rules
 (sitewide)" is switched off in the catalog settings. The checklist says whether it does.

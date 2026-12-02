@@ -48,7 +48,7 @@ public class CurrencyChecklistItem : GoPayChecklistItem
             .ToList();
         if (!accepted.Any())
         {
-            results.Add(await ResultAsync(GoPayChecklistStatus.Problem, GoPayDefaults.AdminPath.Configuration, "Currency.NoneAccepted"));
+            results.Add(await ResultAsync(GoPayChecklistStatus.Problem, GoPayDefaults.AdminPath.ConfigurationPart.Currencies, "Currency.NoneAccepted"));
 
             return results;
         }
@@ -73,7 +73,7 @@ public class CurrencyChecklistItem : GoPayChecklistItem
             var fallbackCode = settings.FallbackCurrencyCode?.Trim().ToUpperInvariant();
             var fallback = string.IsNullOrEmpty(fallbackCode) ? null : await _currencyService.GetCurrencyByCodeAsync(fallbackCode);
             if (string.IsNullOrEmpty(fallbackCode) || !accepted.Contains(fallbackCode))
-                results.Add(await ResultAsync(GoPayChecklistStatus.Problem, GoPayDefaults.AdminPath.Configuration, "Currency.FallbackNotAccepted", fallbackCode));
+                results.Add(await ResultAsync(GoPayChecklistStatus.Problem, GoPayDefaults.AdminPath.ConfigurationPart.Currencies, "Currency.FallbackNotAccepted", fallbackCode));
             else if (fallback is null)
                 results.Add(await ResultAsync(GoPayChecklistStatus.Problem, GoPayDefaults.AdminPath.Currencies, "Currency.FallbackNotInShop", fallbackCode));
             else if (fallback.Rate <= decimal.Zero)
@@ -86,9 +86,9 @@ public class CurrencyChecklistItem : GoPayChecklistItem
         }
 
         if (!shopCurrencies.Intersect(accepted).Any() && !fallbackWorks)
-            results.Add(await ResultAsync(GoPayChecklistStatus.Problem, GoPayDefaults.AdminPath.Configuration, "Currency.NobodyCanPay", string.Join(", ", shopCurrencies)));
+            results.Add(await ResultAsync(GoPayChecklistStatus.Problem, GoPayDefaults.AdminPath.ConfigurationPart.Currencies, "Currency.NobodyCanPay", string.Join(", ", shopCurrencies)));
         else if (notAccepted.Any() && !chargesFallback)
-            results.Add(await ResultAsync(GoPayChecklistStatus.Ok, GoPayDefaults.AdminPath.Configuration, "Currency.NotOffered", string.Join(", ", notAccepted)));
+            results.Add(await ResultAsync(GoPayChecklistStatus.Ok, GoPayDefaults.AdminPath.ConfigurationPart.Currencies, "Currency.NotOffered", string.Join(", ", notAccepted)));
 
         if (results.All(result => result.Status == GoPayChecklistStatus.Ok))
             results.Insert(0, await ResultAsync(GoPayChecklistStatus.Ok, null, "Currency.Accepted", string.Join(", ", accepted)));

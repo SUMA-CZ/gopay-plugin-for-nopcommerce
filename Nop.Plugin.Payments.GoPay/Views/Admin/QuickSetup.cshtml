@@ -4,6 +4,7 @@
     Layout = "_AdminLayout";
     ViewBag.PageTitle = T("Plugins.Payments.GoPay.QuickSetup.Title").Text;
     NopHtml.SetActiveMenuItemSystemName("Payment methods");
+    NopHtml.AddCssFileParts(GoPayDefaults.AdminStylesPath, excludeFromBundle: true);
     var hasForm = Model.Step <= 4;
 }
 
@@ -275,6 +276,32 @@
                             </p>
                         </div>
                     </div>
+                    @if (Model.Configuration.TestEnvironmentActive)
+                    {
+                        <div class="form-group row">
+                            <div class="col-md-9 offset-md-3">
+                                <div class="gopay-test-payment" id="gopay-test-payment">
+                                    <h3><i class="fas fa-flask" aria-hidden="true"></i>@T("Plugins.Payments.GoPay.QuickSetup.Step6.TestPayment.Title")</h3>
+                                    <p>@T("Plugins.Payments.GoPay.QuickSetup.Step6.TestPayment")</p>
+                                    <ol>
+                                        <li>@T("Plugins.Payments.GoPay.QuickSetup.Step6.TestPayment.Order")</li>
+                                        <li>
+                                            @T("Plugins.Payments.GoPay.QuickSetup.Step6.TestPayment.Card")
+                                            <div class="gopay-test-cards">
+                                                @foreach (var (name, number) in GoPayDefaults.TestCards)
+                                                {
+                                                    <div><i class="fas fa-credit-card" aria-hidden="true"></i><span>@name</span><code>@number</code></div>
+                                                }
+                                            </div>
+                                        </li>
+                                        <li>@T("Plugins.Payments.GoPay.QuickSetup.Step6.TestPayment.Amount")</li>
+                                        <li>@T("Plugins.Payments.GoPay.QuickSetup.Step6.TestPayment.Result")</li>
+                                    </ol>
+                                    <a class="gopay-doc-link" href="@GoPayDefaults.TestPaymentsHelpUrl" target="_blank" rel="noopener"><i class="fas fa-book" aria-hidden="true"></i>@T("Plugins.Payments.GoPay.QuickSetup.Step6.TestPayment.Link")<i class="fas fa-arrow-up-right-from-square fa-xs" aria-hidden="true"></i></a>
+                                </div>
+                            </div>
+                        </div>
+                    }
                                 break;
                         }
                     </div>

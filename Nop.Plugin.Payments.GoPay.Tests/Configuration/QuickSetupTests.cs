@@ -208,6 +208,7 @@ public class QuickSetupTests : ConfigurationTest
         fields.Should().OnlyContain(field => configureView.Contains($"asp-for=\"{field}\"") || configureView.Contains($"model => model.{field}") ||
             field == "AcceptedCurrencyCodes", "everything the quick setup sets can be set on the configuration page");
         view.Should().Contain("Step5.Methods").And.Contain("Step5.ApplePay").And.Contain("Step5.Webhooks").And.Contain("_Checklist.cshtml");
+        view.Should().Contain("@if (Model.Configuration.TestEnvironmentActive)").And.Contain("GoPayDefaults.TestCards").And.Contain("GoPayDefaults.TestPaymentsHelpUrl");
     }
 
     [Test]

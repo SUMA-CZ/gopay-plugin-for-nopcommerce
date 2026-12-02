@@ -131,7 +131,7 @@ public class ChecklistItemTests : GoPayTest
         var results = await CheckAsync<CredentialsChecklistItem>();
 
         ShouldBe(results, (GoPayChecklistStatus.Problem, Text("Credentials.Missing", "Test environment")));
-        results[0].Url.Should().Be(GoPayDefaults.AdminPath.Configuration);
+        results[0].Url.Should().Be(GoPayDefaults.AdminPath.ConfigurationPart.Connection);
         client.Verify(goPay => goPay.CheckCredentialsAsync(It.IsAny<GoPayCredentials>()), Times.Never);
     }
 

@@ -65,20 +65,20 @@ public class AlertChannelsChecklistItem : GoPayChecklistItem
                 var emailAccountSettings = await _settingService.LoadSettingAsync<EmailAccountSettings>(context.StoreScope);
                 var emailAccount = await _emailAccountService.GetEmailAccountByIdAsync(emailAccountSettings.DefaultEmailAccountId);
                 if (string.IsNullOrWhiteSpace(emailAccount?.Email))
-                    results.Add(await ResultAsync(GoPayChecklistStatus.Warning, GoPayDefaults.AdminPath.Configuration, "Alerts.NoEmailAddress"));
+                    results.Add(await ResultAsync(GoPayChecklistStatus.Warning, GoPayDefaults.AdminPath.ConfigurationPart.Alerts, "Alerts.NoEmailAddress"));
             }
         }
 
         if (settings.AlertSmsEnabled)
         {
             if (string.IsNullOrWhiteSpace(settings.AlertSmsPhoneNumber))
-                results.Add(await ResultAsync(GoPayChecklistStatus.Warning, GoPayDefaults.AdminPath.Configuration, "Alerts.NoPhoneNumber"));
+                results.Add(await ResultAsync(GoPayChecklistStatus.Warning, GoPayDefaults.AdminPath.ConfigurationPart.Alerts, "Alerts.NoPhoneNumber"));
             else if (await _smsPluginManager.LoadPrimaryPluginAsync(null, context.StoreScope) is null)
                 results.Add(await ResultAsync(GoPayChecklistStatus.Warning, GoPayDefaults.AdminPath.SmsProviders, "Alerts.NoSmsProvider"));
         }
 
         if (!settings.AlertEmailEnabled && !settings.AlertSmsEnabled)
-            results.Add(await ResultAsync(GoPayChecklistStatus.Ok, GoPayDefaults.AdminPath.Configuration, "Alerts.LogOnly"));
+            results.Add(await ResultAsync(GoPayChecklistStatus.Ok, GoPayDefaults.AdminPath.ConfigurationPart.Alerts, "Alerts.LogOnly"));
         else if (!results.Any())
             results.Add(await ResultAsync(GoPayChecklistStatus.Ok, null, "Alerts.Ok"));
 

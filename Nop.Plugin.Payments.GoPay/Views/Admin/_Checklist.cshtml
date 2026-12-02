@@ -4,52 +4,89 @@
 @{
     var open = Model.Items.Where(item => item.Status != GoPayChecklistStatus.Ok).OrderByDescending(item => item.Status).ToList();
     var ok = Model.Items.Where(item => item.Status == GoPayChecklistStatus.Ok).ToList();
+    var problems = open.Count(item => item.Status == GoPayChecklistStatus.Problem);
+    var warnings = open.Count - problems;
+
+    //the worst finding decides; with nothing found the test environment still is not "all good"
+    var (state, icon) = problems > 0
+        ? ("problem", "fas fa-circle-exclamation")
+        : warnings > 0
+            ? ("warning", "fas fa-triangle-exclamation")
+            : Model.TestEnvironmentActive ? ("warning", "fas fa-flask") : ("ok", "fas fa-circle-check");
 }
 
 <div id="gopay-checklist">
-    @if (Model.AllOk)
-    {
-        <div class="callout callout-success" id="gopay-checklist-ok">
-            <i class="fas fa-check"></i> @T("Plugins.Payments.GoPay.Checklist.AllOk")
+    <div class="gopay-summary gopay-summary-@state" id="gopay-checklist-summary">
+        <span class="gopay-summary-icon"><i class="@icon" aria-hidden="true"></i></span>
+        <div class="gopay-summary-body">
+            @if (Model.AllOk)
+            {
+                <div class="gopay-summary-title" id="gopay-checklist-ok">@T("Plugins.Payments.GoPay.Checklist.AllOk")</div>
+                if (Model.TestEnvironmentActive)
+                {
+                    <div class="gopay-summary-text">@T("Plugins.Payments.GoPay.Configuration.Status.TestEnvironment.Title")</div>
+                }
+            }
+            else if (problems > 0)
+            {
+                <div class="gopay-summary-title">@(problems == 1 ? T("Plugins.Payments.GoPay.Checklist.Summary.Problem") : T("Plugins.Payments.GoPay.Checklist.Summary.Problems", problems))</div>
+                <div class="gopay-summary-text">
+                    @T("Plugins.Payments.GoPay.Checklist.Summary.Problems.Text")
+                    @if (warnings > 0)
+                    {
+                        @T("Plugins.Payments.GoPay.Checklist.Summary.AlsoWarnings", warnings)
+                    }
+                </div>
+            }
+            else
+            {
+                <div class="gopay-summary-title">@(warnings == 1 ? T("Plugins.Payments.GoPay.Checklist.Summary.Warning") : T("Plugins.Payments.GoPay.Checklist.Summary.Warnings", warnings))</div>
+                <div class="gopay-summary-text">@T("Plugins.Payments.GoPay.Checklist.Summary.Warnings.Text")</div>
+            }
         </div>
-    }
-    else
+        <a class="btn btn-default" id="gopay-checklist-again" href="@Url.RouteUrl(GoPayDefaults.Route.Configuration)">
+            <i class="fas fa-sync-alt"></i> @T("Plugins.Payments.GoPay.Checklist.CheckAgain")
+        </a>
+    </div>
+    @if (open.Any())
     {
-        <ul class="list-unstyled" id="gopay-checklist-open">
+        <ul class="gopay-checks" id="gopay-checklist-open">
             @foreach (var item in open)
             {
-                <li class="callout @(item.Status == GoPayChecklistStatus.Problem ? "callout-danger" : "callout-warning")" data-status="@item.Status">
-                    <strong>@T(item.Status == GoPayChecklistStatus.Problem ? "Plugins.Payments.GoPay.Checklist.Problem" : "Plugins.Payments.GoPay.Checklist.Warning")</strong>
-                    @item.Message
-                    @if (!string.IsNullOrEmpty(item.Url))
-                    {
-                        <a href="@Url.Content(item.Url)">@T("Plugins.Payments.GoPay.Checklist.FixHere")</a>
-                    }
+                var isProblem = item.Status == GoPayChecklistStatus.Problem;
+                <li class="@(isProblem ? "gopay-check-problem" : "gopay-check-warning")" data-status="@item.Status">
+                    <i class="fas @(isProblem ? "fa-circle-exclamation" : "fa-triangle-exclamation")" aria-hidden="true"></i>
+                    <div>
+                        <span class="sr-only">@T(isProblem ? "Plugins.Payments.GoPay.Checklist.Problem" : "Plugins.Payments.GoPay.Checklist.Warning")</span>
+                        @item.Message
+                        @if (!string.IsNullOrEmpty(item.Url))
+                        {
+                            <a href="@Url.Content(item.Url)">@T("Plugins.Payments.GoPay.Checklist.FixHere") <i class="fas fa-arrow-right fa-xs" aria-hidden="true"></i></a>
+                        }
+                    </div>
                 </li>
             }
         </ul>
     }
     @if (ok.Any())
     {
-        <details id="gopay-checklist-all">
+        <details class="gopay-checks-ok mt-2" id="gopay-checklist-all">
             <summary>@T("Plugins.Payments.GoPay.Checklist.ShowOk", ok.Count)</summary>
-            <ul>
+            <ul class="gopay-checks">
                 @foreach (var item in ok)
                 {
-                    <li>
-                        @item.Message
-                        @if (!string.IsNullOrEmpty(item.Url))
-                        {
-                            <a href="@Url.Content(item.Url)">@T("Plugins.Payments.GoPay.Checklist.Open")</a>
-                        }
+                    <li class="gopay-check-ok">
+                        <i class="fas fa-check" aria-hidden="true"></i>
+                        <div>
+                            @item.Message
+                            @if (!string.IsNullOrEmpty(item.Url))
+                            {
+                                <a href="@Url.Content(item.Url)">@T("Plugins.Payments.GoPay.Checklist.Open")</a>
+                            }
+                        </div>
                     </li>
                 }
             </ul>
         </details>
     }
-    <p>
-        <a class="btn btn-default" id="gopay-checklist-again" href="@Url.RouteUrl(GoPayDefaults.Route.Configuration)">
-            <i class="fas fa-sync-alt"></i> @T("Plugins.Payments.GoPay.Checklist.CheckAgain")
-        </a>
-    </p>
 </div>
