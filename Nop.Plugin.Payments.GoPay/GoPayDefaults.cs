@@ -47,14 +47,14 @@ public class GoPayDefaults
     public static string CzechLanguageCode => "cs";
 
     /// <summary>
-    /// Gets the prefix of a system log entry that is an alert: "GoPay alert [code]: ..." (documented behaviour, see <see cref="AlertCode"/>)
+    /// Gets the prefix of a system log entry that is an alert: "[GoPay] Alert [code]: ..." (documented behaviour, see <see cref="AlertCode"/>)
     /// </summary>
-    public static string AlertPrefix => "GoPay alert";
+    public static string AlertPrefix => $"{LogPrefix} Alert";
 
     /// <summary>
-    /// Gets the prefix of every other system log entry of the plugin: "Payments.GoPay: ..."
+    /// Gets the prefix of every system log entry of the plugin: "[GoPay] ..." (documented behaviour)
     /// </summary>
-    public static string LogPrefix => SystemName;
+    public static string LogPrefix => "[GoPay]";
 
     /// <summary>
     /// Gets the path of the GoPay logo in the plugin directory
@@ -553,7 +553,7 @@ public class GoPayDefaults
 
     /// <summary>
     /// Represents the alert codes. An alert is one system log entry
-    /// "GoPay alert [code]: sentence Store: ... Order: ... GoPay payment: ... GoPay: ...".
+    /// "[GoPay] Alert [code]: sentence Store: ... Order: ... GoPay payment: ... GoPay: ...".
     /// The prefix, the codes and the log levels are documented behaviour and do not change without a changelog entry
     /// </summary>
     public class AlertCode

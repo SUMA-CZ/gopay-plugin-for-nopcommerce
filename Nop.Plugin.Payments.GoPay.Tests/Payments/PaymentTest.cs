@@ -297,7 +297,7 @@ public abstract class PaymentTest : GoPayTest
 
         var alerts = await GetAlertsAsync();
         alerts.Should().ContainSingle();
-        alerts[0].ShortMessage.Should().StartWith($"GoPay alert [{alertCode}]: ");
+        alerts[0].ShortMessage.Should().StartWith($"[GoPay] Alert [{alertCode}]: ");
         alerts[0].LogLevel.Should().Be(LogLevel.Error);
         alerts[0].ShortMessage.Should().Contain($" Order: {order.CustomOrderNumber} (ID {order.Id}) ");
 

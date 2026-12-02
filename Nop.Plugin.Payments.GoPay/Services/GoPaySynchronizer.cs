@@ -145,7 +145,7 @@ public class GoPaySynchronizer
     {
         try
         {
-            var text = $"{GoPayDefaults.LogPrefix}: {message} Order: {payment?.OrderId}. GoPay payment: {payment?.GoPayPaymentId}. Signal: {source}.";
+            var text = $"{GoPayDefaults.LogPrefix} {message} Order: {payment?.OrderId}. GoPay payment: {payment?.GoPayPaymentId}. Signal: {source}.";
             switch (level)
             {
                 case LogLevel.Error:

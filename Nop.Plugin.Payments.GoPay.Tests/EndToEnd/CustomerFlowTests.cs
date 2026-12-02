@@ -217,7 +217,7 @@ public class CustomerFlowTests : EndToEndTest
         //one alert
         var alert = (await GetAlertsAsync()).Should().ContainSingle().Subject;
         alert.LogLevel.Should().Be(LogLevel.Error);
-        alert.ShortMessage.Should().StartWith($"GoPay alert [credentials-rejected]: {failedSentence} ")
+        alert.ShortMessage.Should().StartWith($"[GoPay] Alert [credentials-rejected]: {failedSentence} ")
             .And.Contain($" Order: {order.CustomOrderNumber} (ID {order.Id}) ")
             .And.EndWith(" GoPay: HTTP 401, UNAUTHORIZED, Invalid client_id or client_secret");
 

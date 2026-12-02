@@ -8,9 +8,9 @@ was checked against.
 
 Two things are listed here whenever they change, because shops depend on them:
 
-- **The alert contract.** The system-log prefix `GoPay alert`, the alert codes, their log levels and the order of the
-  parts of an alert entry are documented behaviour (README, "Alerts"). Tools that forward the system log rely on
-  them.
+- **The alert contract.** The system-log prefixes `[GoPay]` (every entry) and `[GoPay] Alert` (alerts), the alert
+  codes, their log levels and the order of the parts of an alert entry are documented behaviour (README, "Alerts").
+  Tools that forward the system log rely on them.
 - **Default texts.** An update adds texts that are missing and never overwrites existing ones, so a changed default
   text does not reach a shop that already has the old one. Changed texts are listed with their resource names.
 

@@ -34,7 +34,7 @@ public class PaymentFailedTests : PaymentTest
     {
         var store = await GetService<IStoreService>().GetStoreByIdAsync(order.StoreId);
 
-        return $"GoPay alert [{alertCode}]: {sentence} Store: {store.Name} (ID {store.Id}) Order: {order.CustomOrderNumber} (ID {order.Id}) " +
+        return $"[GoPay] Alert [{alertCode}]: {sentence} Store: {store.Name} (ID {store.Id}) Order: {order.CustomOrderNumber} (ID {order.Id}) " +
             $"GoPay payment: {goPayPaymentId} GoPay: {goPayDetails}";
     }
 
@@ -156,7 +156,7 @@ public class PaymentFailedTests : PaymentTest
         (await GetAlertsAsync()).Should().BeEmpty("the rejection is known already");
         var log = (await GetService<ILogger>().GetAllLogsAsync()).Should().ContainSingle().Subject;
         log.LogLevel.Should().Be(LogLevel.Error);
-        log.ShortMessage.Should().Be($"Payments.GoPay: {sentence} Order: {order.CustomOrderNumber} (ID {order.Id}). GoPay: {goPayDetails}");
+        log.ShortMessage.Should().Be($"[GoPay] {sentence} Order: {order.CustomOrderNumber} (ID {order.Id}). GoPay: {goPayDetails}");
         (await Get<GoPayAccountStateService>().GetAsync(false, GO_ID)).CredentialsError.Should().Be(goPayDetails);
     }
 
@@ -191,7 +191,7 @@ public class PaymentFailedTests : PaymentTest
         var (note, alert) = await ShouldHaveFailedAsync(result, order, GoPayDefaults.AlertCode.PAYMENT_CREATE_FAILING);
         var sentence = "The payment could not be created because GoPay did not answer. The order stays unpaid and the customer can pay it again.";
         note.Should().StartWith($"{sentence} GoPay: ").And.Contain("Connection refused");
-        alert.ShortMessage.Should().StartWith($"GoPay alert [payment-create-failing]: {sentence} Store: ").And.Contain(" GoPay payment: - GoPay: ").And.Contain("Connection refused");
+        alert.ShortMessage.Should().StartWith($"[GoPay] Alert [payment-create-failing]: {sentence} Store: ").And.Contain(" GoPay payment: - GoPay: ").And.Contain("Connection refused");
     }
 
     [Test]
@@ -265,7 +265,7 @@ public class PaymentFailedTests : PaymentTest
 
         //what went wrong is in the system log, next to the alert
         (await GetService<ILogger>().GetAllLogsAsync()).Should().Contain(log =>
-            log.ShortMessage.StartsWith("Payments.GoPay: ") && log.ShortMessage.Contains(ApiFixtures.PAYMENT_ID) && log.FullMessage.Contains("the database is busy"));
+            log.ShortMessage.StartsWith("[GoPay] ") && log.ShortMessage.Contains(ApiFixtures.PAYMENT_ID) && log.FullMessage.Contains("the database is busy"));
     }
 
     [Test]

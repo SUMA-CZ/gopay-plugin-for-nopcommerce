@@ -247,7 +247,7 @@ public class NotificationControllerTests : EventsTest
 
         (await NotifyAsync()).Should().Be(StatusCodes.Status503ServiceUnavailable);
 
-        _logger.Verify(logger => logger.ErrorAsync(It.Is<string>(message => message.StartsWith($"{GoPayDefaults.LogPrefix}: ")), failure, null), Times.Once);
+        _logger.Verify(logger => logger.ErrorAsync(It.Is<string>(message => message.StartsWith($"{GoPayDefaults.LogPrefix} ")), failure, null), Times.Once);
         var exchange = await Exchanges.Table.SingleAsync();
         exchange.StatusCode.Should().Be(StatusCodes.Status503ServiceUnavailable);
         exchange.Error.Should().Be("the database is gone");

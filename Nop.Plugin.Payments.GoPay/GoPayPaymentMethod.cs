@@ -88,7 +88,7 @@ public class GoPayPaymentMethod : BasePlugin, IPaymentMethod, IWidgetPlugin
     {
         try
         {
-            await _logger.ErrorAsync($"{GoPayDefaults.LogPrefix}: {message}", exception);
+            await _logger.ErrorAsync($"{GoPayDefaults.LogPrefix} {message}", exception);
         }
         catch
         {

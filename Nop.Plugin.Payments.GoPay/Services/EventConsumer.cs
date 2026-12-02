@@ -163,7 +163,7 @@ public class EventConsumer :
             try
             {
                 await _serviceProvider.GetRequiredService<ILogger>()
-                    .WarningAsync($"{GoPayDefaults.LogPrefix}: A page model could not be completed by the plugin. {exception.Message}", exception);
+                    .WarningAsync($"{GoPayDefaults.LogPrefix} A page model could not be completed by the plugin. {exception.Message}", exception);
             }
             catch
             {

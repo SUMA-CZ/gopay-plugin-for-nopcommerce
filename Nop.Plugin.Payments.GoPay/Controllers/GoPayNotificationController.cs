@@ -175,7 +175,7 @@ public class GoPayNotificationController : Controller
             try
             {
                 var message = await _localeService.GetMerchantTextAsync("Plugins.Payments.GoPay.Events.Notification.Failed", payment?.StoreId ?? 0, id);
-                await _logger.ErrorAsync($"{GoPayDefaults.LogPrefix}: {message}", exception);
+                await _logger.ErrorAsync($"{GoPayDefaults.LogPrefix} {message}", exception);
             }
             catch
             {
@@ -236,7 +236,7 @@ public class GoPayNotificationController : Controller
             reason = exception.Message;
             try
             {
-                await _logger.ErrorAsync($"{GoPayDefaults.LogPrefix}: A webhook could not be received. {exception.Message}", exception);
+                await _logger.ErrorAsync($"{GoPayDefaults.LogPrefix} A webhook could not be received. {exception.Message}", exception);
             }
             catch
             {

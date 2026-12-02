@@ -819,7 +819,7 @@ public class EventServiceTests : EventsTest
         (await GetEventAsync("01A")).ProcessedOnUtc.Should().NotBeNull();
         (await GetEventAsync("01B")).ProcessedOnUtc.Should().BeNull();
         var warning = _warnings.Should().ContainSingle().Subject;
-        warning.Should().StartWith("Payments.GoPay: Plugins.Payments.GoPay.Events.GivenUp(01A|payments.paid|300000001|")
+        warning.Should().StartWith("[GoPay] Plugins.Payments.GoPay.Events.GivenUp(01A|payments.paid|300000001|")
             .And.Contain($"The check of {PAYMENT_ID} ended with {failure}.");
         (await GetAccountStateAsync()).EventsProcessed.Should().Be(1);
 

@@ -73,7 +73,7 @@ public class GoPayCheckoutService
     {
         try
         {
-            await _logger.ErrorAsync($"{GoPayDefaults.LogPrefix}: {message} {exception.Message}", exception);
+            await _logger.ErrorAsync($"{GoPayDefaults.LogPrefix} {message} {exception.Message}", exception);
         }
         catch
         {
@@ -152,7 +152,7 @@ public class GoPayCheckoutService
                 //why the option is missing for a customer is otherwise hard to find out; the checklist names the cause as well
                 if (settings.DebugLog)
                 {
-                    await _logger.InformationAsync($"{GoPayDefaults.LogPrefix}: The payment option is not offered to a customer shopping in " +
+                    await _logger.InformationAsync($"{GoPayDefaults.LogPrefix} The payment option is not offered to a customer shopping in " +
                         $"{customerCurrency?.CurrencyCode}: the currency is not accepted and no fallback currency can be charged. Store: {store.Id}.");
                 }
 

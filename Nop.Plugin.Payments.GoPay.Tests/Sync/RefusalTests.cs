@@ -155,7 +155,7 @@ public class RefusalTests : SyncTest
         Alerts.Should().BeEmpty();
         LogEntries.Should().ContainSingle();
         LogEntries[0].Level.Should().Be("Warning");
-        LogEntries[0].Message.Should().StartWith("Payments.GoPay: ").And.Contain(PAYMENT_ID);
+        LogEntries[0].Message.Should().StartWith("[GoPay] ").And.Contain(PAYMENT_ID);
     }
 
     [Test]
@@ -201,7 +201,7 @@ public class RefusalTests : SyncTest
         Alerts.Should().BeEmpty();
         LogEntries.Should().ContainSingle();
         LogEntries[0].Level.Should().Be("Warning");
-        LogEntries[0].Message.Should().Be($"Payments.GoPay: {result.Message} Order: {order.Id}. GoPay payment: {PAYMENT_ID}. Signal: notification.");
+        LogEntries[0].Message.Should().Be($"[GoPay] {result.Message} Order: {order.Id}. GoPay payment: {PAYMENT_ID}. Signal: notification.");
 
         //the signal comes again once GoPay answers
         GoPayAnswers(payment, GoPayDefaults.PaymentState.PAID);

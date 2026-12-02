@@ -311,7 +311,7 @@ public class GoPayRefundService
         catch (Exception exception)
         {
             //GoPay has the request; the status check finds a refund it has no record of and records it on the order as well
-            await _logger.ErrorAsync($"{GoPayDefaults.LogPrefix}: The refund {refundId} of GoPay payment {payment.GoPayPaymentId} " +
+            await _logger.ErrorAsync($"{GoPayDefaults.LogPrefix} The refund {refundId} of GoPay payment {payment.GoPayPaymentId} " +
                 $"was requested, but the shop could not store it. Order: {order.Id}. {exception.Message}", exception);
         }
 
@@ -502,7 +502,7 @@ public class GoPayRefundService
         {
             try
             {
-                await _logger.ErrorAsync($"{GoPayDefaults.LogPrefix}: The refund of the order {request?.Order?.Id} could not be requested. {exception.Message}", exception);
+                await _logger.ErrorAsync($"{GoPayDefaults.LogPrefix} The refund of the order {request?.Order?.Id} could not be requested. {exception.Message}", exception);
                 result.AddError(await GetTextAsync(request?.Order?.StoreId ?? 0, "Plugins.Payments.GoPay.Refund.Failed.Error", exception.Message));
             }
             catch

@@ -428,7 +428,7 @@ button expects an immediate result, so the plugin answers it this way:
   when GoPay confirms the refund."
 - nopCommerce writes the same text into an order note that starts with "Unable to refund order." or "Unable to
   partially refund order.", and into the system log at level Error. That log entry is nopCommerce's own and has no
-  alert prefix. A log forwarder that works by level alone will forward it.
+  `[GoPay]` prefix. A log forwarder that works by level alone will forward it.
 - The order is not changed yet.
 - When GoPay confirms the refund, the plugin records it on the order with nopCommerce's offline refund, and the
   order becomes "Refunded" or "Partially refunded". The confirmation comes through the event log, a webhook, opening
@@ -457,7 +457,7 @@ The plugin alerts the merchant when a person has to act.
 Every alert is one entry in nopCommerce's system log (System → Log) in this form:
 
 ```
-GoPay alert [<code>]: <sentence> Store: <name> (ID <id>) Order: <order number> (ID <id>) GoPay payment: <id> GoPay: <GoPay's own values>
+[GoPay] Alert [<code>]: <sentence> Store: <name> (ID <id>) Order: <order number> (ID <id>) GoPay payment: <id> GoPay: <GoPay's own values>
 ```
 
 A part that does not apply is `-`.
@@ -473,11 +473,13 @@ A part that does not apply is `-`.
 | `refund-failed` | Error | A requested refund failed at GoPay |
 | `event-log-unreadable` | Warning | The event log could not be read for 60 minutes |
 
-The prefix `GoPay alert`, the codes, the levels and the order of the parts are documented behaviour. Tools that
-forward the system log can rely on them. They change only with a changelog entry.
+Every log entry the plugin writes starts with `[GoPay]`; an alert starts with `[GoPay] Alert`. These prefixes, the
+codes, the levels and the order of the parts are documented behaviour. Tools that forward the system log can rely on
+them. They change only with a changelog entry.
 
-Other log entries of the plugin start with `Payments.GoPay:` and are not alerts. This includes a repeated
-occurrence of a cause the merchant was already alerted about.
+Entries that start with `[GoPay]` but not with `[GoPay] Alert` are not alerts. This includes a repeated occurrence of
+a cause the merchant was already alerted about, written at the level of the alert. A tool that should forward alerts
+only matches `[GoPay] Alert`.
 
 ### E-mail and SMS
 
@@ -604,7 +606,7 @@ Not verified yet:
 ## Troubleshooting
 
 Start with the checklist on the configuration page. Then "GoPay technical details" and the system log (entries
-start with `GoPay alert` or `Payments.GoPay:`).
+start with `[GoPay]`, alerts with `[GoPay] Alert`).
 
 | Symptom | Look at |
 | --- | --- |

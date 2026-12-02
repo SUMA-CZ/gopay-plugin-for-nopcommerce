@@ -100,7 +100,7 @@ public class AlertChannelTests : GoPayTest
             .And.Contain("GoPay payment: 300000001")
             .And.Contain($"GoPay: {GOPAY_DETAILS}");
         email.Priority.Should().Be(QueuedEmailPriority.High);
-        (await GetLogAsync()).Should().ContainSingle().Which.Should().StartWith("GoPay alert [second-payment]: ");
+        (await GetLogAsync()).Should().ContainSingle().Which.Should().StartWith("[GoPay] Alert [second-payment]: ");
     }
 
     [Test]
@@ -212,7 +212,7 @@ public class AlertChannelTests : GoPayTest
 
         await RaiseAsync(await CreateOrderAsync());
 
-        (await GetLogAsync()).Should().ContainSingle("no provider is not a failure").Which.Should().StartWith("GoPay alert [");
+        (await GetLogAsync()).Should().ContainSingle("no provider is not a failure").Which.Should().StartWith("[GoPay] Alert [");
         (await GetAlertEmailsAsync()).Should().ContainSingle();
     }
 
@@ -232,8 +232,8 @@ public class AlertChannelTests : GoPayTest
         (await GetAlertEmailsAsync()).Should().ContainSingle();
         var log = await GetLogAsync();
         log.Should().HaveCount(2);
-        log[0].Should().StartWith("GoPay alert [second-payment]: ");
-        log[1].Should().Be("Payments.GoPay: The alert 'second-payment' could not be sent by SMS. no credit");
+        log[0].Should().StartWith("[GoPay] Alert [second-payment]: ");
+        log[1].Should().Be("[GoPay] The alert 'second-payment' could not be sent by SMS. no credit");
     }
 
     [Test]
@@ -250,8 +250,8 @@ public class AlertChannelTests : GoPayTest
         _sms.Should().ContainSingle();
         var log = await GetLogAsync();
         log.Should().HaveCount(2);
-        log[0].Should().StartWith("GoPay alert [second-payment]: ");
-        log[1].Should().Be("Payments.GoPay: The alert 'second-payment' could not be sent by e-mail. no queue");
+        log[0].Should().StartWith("[GoPay] Alert [second-payment]: ");
+        log[1].Should().Be("[GoPay] The alert 'second-payment' could not be sent by e-mail. no queue");
     }
 
     #endregion

@@ -286,7 +286,7 @@ public class GoPayEventService
             var message = await _localeService.GetMerchantTextAsync("Plugins.Payments.GoPay.Events.GivenUp", result.Payment?.StoreId ?? 0,
                 goPayEvent.EventId, goPayEvent.Type, goPayEvent.GoPayPaymentId,
                 goPayEvent.ReceivedOnUtc.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture), result.Message);
-            await _logger.WarningAsync($"{GoPayDefaults.LogPrefix}: {message?.Trim()}");
+            await _logger.WarningAsync($"{GoPayDefaults.LogPrefix} {message?.Trim()}");
         }
         catch
         {

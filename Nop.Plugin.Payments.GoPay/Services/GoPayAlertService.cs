@@ -168,7 +168,7 @@ public class GoPayAlertService
     {
         try
         {
-            await _logger.WarningAsync($"{GoPayDefaults.LogPrefix}: The alert '{alertCode}' could not be sent by {channel}. {exception.Message}", exception);
+            await _logger.WarningAsync($"{GoPayDefaults.LogPrefix} The alert '{alertCode}' could not be sent by {channel}. {exception.Message}", exception);
         }
         catch
         {
@@ -183,7 +183,7 @@ public class GoPayAlertService
     /// <summary>
     /// Raise an alert. The occurrence is recorded with its cause; when the merchant is to be alerted now (see the thresholds
     /// and the repeat interval in <see cref="GoPayDefaults"/>) the alert goes to the system log as one entry
-    /// "GoPay alert [code]: sentence Store: ... Order: ... GoPay payment: ... GoPay: ..." at the level the code has
+    /// "[GoPay] Alert [code]: sentence Store: ... Order: ... GoPay payment: ... GoPay: ..." at the level the code has
     /// (see <see cref="GoPayDefaults.AlertCode"/>), then by e-mail and by SMS when the settings of the store say so.
     /// An occurrence the merchant is not alerted about is written to the system log as an ordinary entry of the plugin.
     /// A channel that fails affects neither the caller nor the other channels: this method never throws
@@ -241,7 +241,7 @@ public class GoPayAlertService
         {
             await _logger.InsertLogAsync(logLevel, raise
                 ? $"{GoPayDefaults.AlertPrefix} [{alertCode}]:{text}"
-                : $"{GoPayDefaults.LogPrefix}:{text}");
+                : $"{GoPayDefaults.LogPrefix}{text}");
         }
         catch
         {

@@ -107,7 +107,7 @@ public class SeamTests : EndToEndTest
         (await NotifyAsync(goPayPayment.Id)).Should().Be(StatusCodes.Status200OK, "a refusal to act will not change by another call");
 
         (await ReloadOrderAsync(order.Id)).PaymentStatus.Should().Be(PaymentStatus.Pending);
-        (await GetAlertsAsync()).Should().ContainSingle().Which.ShortMessage.Should().StartWith("GoPay alert [payment-mismatch]: ");
+        (await GetAlertsAsync()).Should().ContainSingle().Which.ShortMessage.Should().StartWith("[GoPay] Alert [payment-mismatch]: ");
         ShouldBePage(await ReturnAsync(goPayPayment.Id), PaymentResultPage.Verifying).CanPayAgain.Should().BeFalse();
     }
 
@@ -175,7 +175,7 @@ public class SeamTests : EndToEndTest
 
     private static async Task<IList<Log>> GetGivenUpEntriesAsync()
     {
-        return (await GetLogAsync()).Where(log => log.ShortMessage.StartsWith("Payments.GoPay: The event ", StringComparison.Ordinal)).ToList();
+        return (await GetLogAsync()).Where(log => log.ShortMessage.StartsWith("[GoPay] The event ", StringComparison.Ordinal)).ToList();
     }
 
     [Test]
@@ -291,7 +291,7 @@ public class SeamTests : EndToEndTest
         ShouldBePage(await ReturnAsync(payment.GoPayPaymentId), PaymentResultPage.Verifying);
 
         var alert = (await GetAlertsAsync()).Should().ContainSingle("the merchant is alerted when the credentials stop being accepted").Subject;
-        alert.ShortMessage.Should().StartWith("GoPay alert [credentials-rejected]: ")
+        alert.ShortMessage.Should().StartWith("[GoPay] Alert [credentials-rejected]: ")
             .And.EndWith(" GoPay: HTTP 401, UNAUTHORIZED, Invalid client_id or client_secret");
         (await IsOfferedAsync(await CreateCartAsync(10M))).Should().BeFalse("the option leaves the checkout");
 
@@ -327,7 +327,7 @@ public class SeamTests : EndToEndTest
         await RunEventLogTaskAsync();
 
         GoPay.Requests.Should().HaveCount(requests);
-        (await GetAlertsAsync()).Should().ContainSingle().Which.ShortMessage.Should().StartWith("GoPay alert [credentials-rejected]: ");
+        (await GetAlertsAsync()).Should().ContainSingle().Which.ShortMessage.Should().StartWith("[GoPay] Alert [credentials-rejected]: ");
         (await IsOfferedAsync(await CreateCartAsync(10M))).Should().BeFalse();
 
         //the order placed just before still tries to create its payment: its note, and no second alert

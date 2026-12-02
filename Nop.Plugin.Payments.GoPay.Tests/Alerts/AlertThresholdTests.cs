@@ -34,7 +34,7 @@ public class AlertThresholdTests : GoPayTest
 
     private static async Task<IList<string>> GetAlertsAsync()
     {
-        return (await GetLogAsync()).Select(log => log.ShortMessage).Where(message => message.StartsWith("GoPay alert [")).ToList();
+        return (await GetLogAsync()).Select(log => log.ShortMessage).Where(message => message.StartsWith("[GoPay] Alert [")).ToList();
     }
 
     private async Task RaiseAsync(string alertCode, int? storeId = 1, string key = null, string goPayPaymentId = null)
@@ -67,11 +67,11 @@ public class AlertThresholdTests : GoPayTest
         var log = await GetLogAsync();
         log.Should().HaveCount(2, "a failure that does not alert is still logged");
         log.Should().OnlyContain(entry => entry.LogLevel == LogLevel.Error &&
-            entry.ShortMessage.StartsWith($"Payments.GoPay: {SENTENCE} Store: ") && entry.ShortMessage.EndsWith(" Order: - GoPay payment: - GoPay: -"));
+            entry.ShortMessage.StartsWith($"[GoPay] {SENTENCE} Store: ") && entry.ShortMessage.EndsWith(" Order: - GoPay payment: - GoPay: -"));
 
         await RaiseAsync(GoPayDefaults.AlertCode.PAYMENT_CREATE_FAILING);
 
-        (await GetAlertsAsync()).Should().ContainSingle().Which.Should().StartWith($"GoPay alert [payment-create-failing]: {SENTENCE} Store: ");
+        (await GetAlertsAsync()).Should().ContainSingle().Which.Should().StartWith($"[GoPay] Alert [payment-create-failing]: {SENTENCE} Store: ");
 
         //and not again for every customer after that
         await RaiseAsync(GoPayDefaults.AlertCode.PAYMENT_CREATE_FAILING);
@@ -157,7 +157,7 @@ public class AlertThresholdTests : GoPayTest
         await RaiseAsync(GoPayDefaults.AlertCode.EVENT_LOG_UNREADABLE, null, accountKey);
         await RaiseAsync(GoPayDefaults.AlertCode.EVENT_LOG_UNREADABLE, null, accountKey);
 
-        (await GetAlertsAsync()).Should().ContainSingle().Which.Should().StartWith("GoPay alert [event-log-unreadable]: ");
+        (await GetAlertsAsync()).Should().ContainSingle().Which.Should().StartWith("[GoPay] Alert [event-log-unreadable]: ");
     }
 
     [Test]

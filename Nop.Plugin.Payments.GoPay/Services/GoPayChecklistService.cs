@@ -75,7 +75,7 @@ public class GoPayChecklistService
             {
                 results.Add(new GoPayChecklistResult(GoPayChecklistStatus.Warning, string.Format(
                     await _localizationService.GetResourceAsync("Plugins.Payments.GoPay.Checklist.ItemFailed"), exception.Message)));
-                await _logger.WarningAsync($"{GoPayDefaults.LogPrefix}: The checklist item {item.GetType().Name} could not be evaluated. {exception.Message}", exception);
+                await _logger.WarningAsync($"{GoPayDefaults.LogPrefix} The checklist item {item.GetType().Name} could not be evaluated. {exception.Message}", exception);
             }
         }
 

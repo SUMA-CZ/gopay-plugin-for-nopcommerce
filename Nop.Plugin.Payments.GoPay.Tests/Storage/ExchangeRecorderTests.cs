@@ -98,7 +98,7 @@ public class ExchangeRecorderTests : GoPayTest
 
     private void VerifyLoggedOnce(string messageStart)
     {
-        _logger.Verify(logger => logger.ErrorAsync(It.Is<string>(message => message.StartsWith($"{GoPayDefaults.LogPrefix}: {messageStart}")),
+        _logger.Verify(logger => logger.ErrorAsync(It.Is<string>(message => message.StartsWith($"{GoPayDefaults.LogPrefix} {messageStart}")),
             It.IsAny<Exception>(), It.IsAny<Customer>()), Times.Once);
     }
 

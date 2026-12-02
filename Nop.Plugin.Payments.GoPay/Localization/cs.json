@@ -94,7 +94,7 @@
   "Plugins.Payments.GoPay.Configuration.AdditionalFee.Info": "Účtovat zákazníkům poplatek za platební metodu může být v rozporu s obchodními podmínkami GoPay. Než nastavíte jiný poplatek než nulový, ověřte si je; toto nastavení používáte na vlastní riziko.",
   "Plugins.Payments.GoPay.Configuration.Advanced": "Rozšířené",
   "Plugins.Payments.GoPay.Configuration.Alerts": "Upozornění",
-  "Plugins.Payments.GoPay.Configuration.Alerts.Explanation": "Plugin vás upozorní, když musí zasáhnout člověk: GoPay odmítne přihlašovací údaje, nedaří se vytvářet platby, přijdou peníze za zrušenou objednávku, selže vrácení peněz. Každé upozornění se zapíše do systémového logu („GoPay alert [kód]: …“). Zde zvolíte, zda se pošle také e-mailem a SMS. Stejné upozornění se do 24 hodin neposílá znovu. Text e-mailu je šablona zpráv „GoPay.Alert“.",
+  "Plugins.Payments.GoPay.Configuration.Alerts.Explanation": "Plugin vás upozorní, když musí zasáhnout člověk: GoPay odmítne přihlašovací údaje, nedaří se vytvářet platby, přijdou peníze za zrušenou objednávku, selže vrácení peněz. Každé upozornění se zapíše do systémového logu („[GoPay] Alert [kód]: …“). Zde zvolíte, zda se pošle také e-mailem a SMS. Stejné upozornění se do 24 hodin neposílá znovu. Text e-mailu je šablona zpráv „GoPay.Alert“.",
   "Plugins.Payments.GoPay.Configuration.Checkout": "Pokladna",
   "Plugins.Payments.GoPay.Configuration.Checkout.Description": "Popis pod názvem je text „{0}“. Změníte ho, pro každý jazyk zvlášť, mezi textovými zdroji jazyka. Texty stránek, které zákazník vidí po platbě, začínají na „Plugins.Payments.GoPay.Pages.“.",
   "Plugins.Payments.GoPay.Configuration.Checkout.Description.Link": "Otevřít seznam jazyků",

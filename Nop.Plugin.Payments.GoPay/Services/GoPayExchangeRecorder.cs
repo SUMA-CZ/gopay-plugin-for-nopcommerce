@@ -92,7 +92,7 @@ public class GoPayExchangeRecorder : IGoPayExchangeRecorder
     {
         try
         {
-            await _logger.ErrorAsync($"{GoPayDefaults.LogPrefix}: {message}", exception);
+            await _logger.ErrorAsync($"{GoPayDefaults.LogPrefix} {message}", exception);
         }
         catch
         {

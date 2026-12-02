@@ -145,7 +145,7 @@ public class GoPayWebhookService
                 });
             }
 
-            await _logger.WarningAsync($"{GoPayDefaults.LogPrefix}: A webhook was refused and ignored: {reason}.");
+            await _logger.WarningAsync($"{GoPayDefaults.LogPrefix} A webhook was refused and ignored: {reason}.");
         }
         catch
         {
@@ -232,7 +232,7 @@ public class GoPayWebhookService
         }
         catch (Exception exception)
         {
-            await _logger.ErrorAsync($"{GoPayDefaults.LogPrefix}: The event {goPayEvent.Id} of a webhook could not be stored. {exception.Message}", exception);
+            await _logger.ErrorAsync($"{GoPayDefaults.LogPrefix} The event {goPayEvent.Id} of a webhook could not be stored. {exception.Message}", exception);
 
             return (StatusCodes.Status500InternalServerError, account, exception.Message);
         }
@@ -258,7 +258,7 @@ public class GoPayWebhookService
         catch (Exception exception)
         {
             //the event stays unprocessed and the task that reads the event log tries again
-            await _logger.WarningAsync($"{GoPayDefaults.LogPrefix}: The event {goPayEvent.Id} of a webhook was stored and could not be processed yet. {exception.Message}", exception);
+            await _logger.WarningAsync($"{GoPayDefaults.LogPrefix} The event {goPayEvent.Id} of a webhook was stored and could not be processed yet. {exception.Message}", exception);
         }
 
         return (StatusCodes.Status200OK, account, null);

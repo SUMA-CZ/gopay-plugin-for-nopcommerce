@@ -112,14 +112,14 @@ public class GoPayCancellationService
 
                 var (_, note) = await _noteService.WriteOnceAsync(GoPayDefaults.GetNoteClaimKey(payment.GoPayPaymentId, NOT_CANCELLED_NOTE), payment,
                     await _localeService.GetMerchantTextAsync("Plugins.Payments.GoPay.Cancel.NotCancelled", payment.StoreId), failure);
-                await _logger.WarningAsync($"{GoPayDefaults.LogPrefix}: {note} Order: {order.Id}.");
+                await _logger.WarningAsync($"{GoPayDefaults.LogPrefix} {note} Order: {order.Id}.");
             }
         }
         catch (Exception exception)
         {
             try
             {
-                await _logger.ErrorAsync($"{GoPayDefaults.LogPrefix}: The GoPay payments of the cancelled order {order?.Id} could not be cancelled. {exception.Message}", exception);
+                await _logger.ErrorAsync($"{GoPayDefaults.LogPrefix} The GoPay payments of the cancelled order {order?.Id} could not be cancelled. {exception.Message}", exception);
             }
             catch
             {

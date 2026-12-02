@@ -189,7 +189,7 @@ public class GoPayPublicController : BasePublicController
     {
         try
         {
-            await _logger.ErrorAsync($"{GoPayDefaults.LogPrefix}: {message} {exception.Message}", exception);
+            await _logger.ErrorAsync($"{GoPayDefaults.LogPrefix} {message} {exception.Message}", exception);
         }
         catch
         {

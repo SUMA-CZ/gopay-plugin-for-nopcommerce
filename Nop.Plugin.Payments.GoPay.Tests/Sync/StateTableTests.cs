@@ -181,7 +181,7 @@ public class StateTableTests : SyncTest
         (await GetOrderNotesAsync(order.Id)).Should().Equal(note);
         LogEntries.Should().ContainSingle();
         LogEntries[0].Level.Should().Be("Warning");
-        LogEntries[0].Message.Should().StartWith($"Payments.GoPay: {note}").And.Contain($"Order: {order.Id}.").And.Contain("Signal: notification.");
+        LogEntries[0].Message.Should().StartWith($"[GoPay] {note}").And.Contain($"Order: {order.Id}.").And.Contain("Signal: notification.");
         Alerts.Should().BeEmpty();
     }
 

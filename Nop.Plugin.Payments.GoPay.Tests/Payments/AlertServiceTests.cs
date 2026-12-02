@@ -14,7 +14,7 @@ namespace Nop.Plugin.Payments.GoPay.Tests.Payments;
 
 /// <summary>
 /// The alert in the system log (ALR-1, ALR-4, ALR-6): one entry per alert,
-/// "GoPay alert [code]: sentence Store: ... Order: ... GoPay payment: ... GoPay: ...", at the level of the code.
+/// "[GoPay] Alert [code]: sentence Store: ... Order: ... GoPay payment: ... GoPay: ...", at the level of the code.
 /// The prefix, the codes and the levels are documented behaviour
 /// </summary>
 [TestFixture]
@@ -60,7 +60,7 @@ public class AlertServiceTests : PaymentTest
 
         codes.Should().BeEquivalentTo(_documented.Keys);
         GoPayDefaults.AlertCode.WarningCodes.Should().BeEquivalentTo(_documented.Where(code => code.Value == LogLevel.Warning).Select(code => code.Key));
-        GoPayDefaults.AlertPrefix.Should().Be("GoPay alert");
+        GoPayDefaults.AlertPrefix.Should().Be("[GoPay] Alert");
     }
 
     [TestCaseSource(nameof(DocumentedCodes))]
@@ -78,7 +78,7 @@ public class AlertServiceTests : PaymentTest
         });
 
         var log = (await GetLogAsync()).Should().ContainSingle().Subject;
-        log.ShortMessage.Should().Be($"GoPay alert [{alertCode}]: {SENTENCE} Store: {store.Name} (ID {store.Id}) Order: N-{order.Id} (ID {order.Id}) " +
+        log.ShortMessage.Should().Be($"[GoPay] Alert [{alertCode}]: {SENTENCE} Store: {store.Name} (ID {store.Id}) Order: N-{order.Id} (ID {order.Id}) " +
             $"GoPay payment: {ApiFixtures.PAYMENT_ID} GoPay: {GOPAY_DETAILS}");
         log.LogLevel.Should().Be(logLevel);
         log.FullMessage.Should().BeNullOrEmpty();
@@ -95,8 +95,8 @@ public class AlertServiceTests : PaymentTest
         await alertService.RaiseAsync(GoPayDefaults.AlertCode.EVENT_LOG_UNREADABLE, new GoPayAlertContext { Message = SENTENCE, GoPayPaymentId = " ", GoPayDetails = string.Empty });
 
         (await GetLogAsync()).Select(log => log.ShortMessage).Should().Equal(
-            $"GoPay alert [event-log-unreadable]: {SENTENCE} Store: {store.Name} (ID {store.Id}) Order: - GoPay payment: - GoPay: -",
-            $"GoPay alert [event-log-unreadable]: {SENTENCE} Store: - Order: - GoPay payment: - GoPay: -");
+            $"[GoPay] Alert [event-log-unreadable]: {SENTENCE} Store: {store.Name} (ID {store.Id}) Order: - GoPay payment: - GoPay: -",
+            $"[GoPay] Alert [event-log-unreadable]: {SENTENCE} Store: - Order: - GoPay payment: - GoPay: -");
     }
 
     [Test]
@@ -125,9 +125,9 @@ public class AlertServiceTests : PaymentTest
 
         var log = await GetLogAsync();
         log.Select(entry => entry.ShortMessage).Should().Equal(
-            $"GoPay alert [second-payment]: {GetText("Plugins.Payments.GoPay.Alerts.second-payment")} Store: {first.Name} (ID {first.Id}) Order: - GoPay payment: - GoPay: -",
-            $"GoPay alert [second-payment]: {GetText("Plugins.Payments.GoPay.Alerts.second-payment", "cs")} Store: Second store (ID {second.Id}) Order: - GoPay payment: - GoPay: -",
-            $"GoPay alert [not-a-code]: Store: {first.Name} (ID {first.Id}) Order: - GoPay payment: - GoPay: -");
+            $"[GoPay] Alert [second-payment]: {GetText("Plugins.Payments.GoPay.Alerts.second-payment")} Store: {first.Name} (ID {first.Id}) Order: - GoPay payment: - GoPay: -",
+            $"[GoPay] Alert [second-payment]: {GetText("Plugins.Payments.GoPay.Alerts.second-payment", "cs")} Store: Second store (ID {second.Id}) Order: - GoPay payment: - GoPay: -",
+            $"[GoPay] Alert [not-a-code]: Store: {first.Name} (ID {first.Id}) Order: - GoPay payment: - GoPay: -");
         log[2].LogLevel.Should().Be(LogLevel.Error, "only the documented warning codes are warnings");
     }
 
@@ -152,7 +152,7 @@ public class AlertServiceTests : PaymentTest
         });
 
         var log = (await GetLogAsync()).Should().ContainSingle().Subject;
-        log.ShortMessage.Should().StartWith("GoPay alert [credentials-rejected]: The secret ").And.Contain("HTTP 401")
+        log.ShortMessage.Should().StartWith("[GoPay] Alert [credentials-rejected]: The secret ").And.Contain("HTTP 401")
             .And.NotContain(ApiFixtures.CLIENT_SECRET).And.NotContain(ApiFixtures.AccessToken).And.NotContain(ApiFixtures.PAYMENT_SECRET);
     }
 
@@ -165,7 +165,7 @@ public class AlertServiceTests : PaymentTest
 
         await Get<GoPayAlertService>().RaiseAsync(GoPayDefaults.AlertCode.REFUND_FAILED, new GoPayAlertContext { Message = SENTENCE, StoreId = 7 });
 
-        (await GetAlertsAsync()).Should().ContainSingle().Which.ShortMessage.Should().Be($"GoPay alert [refund-failed]: {SENTENCE} Store: ID 7 Order: - GoPay payment: - GoPay: -");
+        (await GetAlertsAsync()).Should().ContainSingle().Which.ShortMessage.Should().Be($"[GoPay] Alert [refund-failed]: {SENTENCE} Store: ID 7 Order: - GoPay payment: - GoPay: -");
     }
 
     [Test]
