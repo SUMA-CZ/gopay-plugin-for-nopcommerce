@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using Nop.Plugin.Payments.GoPay.Services;
 using Nop.Plugin.Payments.GoPay.Services.Api;
+using Nop.Services.Orders;
 
 namespace Nop.Plugin.Payments.GoPay.Tests.Infrastructure;
 
@@ -79,8 +80,13 @@ public class GoPayTestContext : IServiceProvider
             return _instances[type] = items;
         }
 
+        //a service of nopCommerce is built when it is first called: the test container makes every service and every settings
+        //class anew for each constructor that asks for it, so one IOrderProcessingService takes about half a second
+        if (type.IsInterface && type.Assembly == typeof(IOrderProcessingService).Assembly)
+            return _instances[type] = LazyService.Create(type, _serviceProvider);
+
         if (type.Assembly != typeof(GoPayDefaults).Assembly)
-            return _serviceProvider.GetRequiredService(type);
+            return _instances[type] = _serviceProvider.GetRequiredService(type);
 
         if (type.IsAbstract || type.IsInterface)
             throw new InvalidOperationException($"{type.Name} cannot be built; give an instance with Use<{type.Name}>(...)");

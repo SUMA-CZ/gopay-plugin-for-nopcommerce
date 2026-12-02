@@ -33,7 +33,7 @@ build/package.sh <nopCommerce checkout>/src [output folder]
 ```
 
 Tests of the category `Sandbox` call GoPay's sandbox and need `GOPAY_TEST_GOID`, `GOPAY_TEST_CLIENT_ID` and
-`GOPAY_TEST_CLIENT_SECRET`. The full suite is slow; use a filter while working.
+`GOPAY_TEST_CLIENT_SECRET`. The full suite takes a few minutes.
 
 ## Architecture
 
