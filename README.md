@@ -98,7 +98,7 @@ Both ways give the same plugin.
 1. Download `Payments.GoPay-<version>.zip` from the
    [releases](https://github.com/SUMA-CZ/gopay-plugin-for-nopcommerce/releases).
 2. In nopCommerce admin open Configuration → Local plugins and use "Upload plugin or theme".
-3. Find the plugin in the list ("Online payment", system name `Payments.GoPay`), click Install and restart the
+3. Find the plugin in the list ("GoPay", system name `Payments.GoPay`), click Install and restart the
    application when admin asks for it.
 
 ### From source
@@ -188,7 +188,7 @@ These things are done at GoPay, not in the plugin.
 
 Every admin page of the plugin needs the nopCommerce permission to manage payment methods.
 
-Open Configuration → Payment methods → "Online payment" → Configure.
+Open Configuration → Payment methods → "GoPay" → Configure.
 
 ### Quick setup
 
@@ -254,14 +254,14 @@ All texts are nopCommerce string resources, editable per language.
 
 | Text | Where |
 | --- | --- |
-| Name of the payment option (default "Online payment") | Friendly name of the plugin: Configuration → Local plugins → Edit |
+| Name of the payment option (default "GoPay") | Friendly name of the plugin: Configuration → Local plugins → Edit |
 | Description under the name | Resource `Plugins.Payments.GoPay.PaymentMethodDescription` |
 | Order description sent to GoPay ("Payment for order number: {0}") | Resource `Plugins.Payments.GoPay.Payment.Description` |
 | Pages the customer sees after paying | Resources starting with `Plugins.Payments.GoPay.Pages.` |
 | Alert e-mail | Message template `GoPay.Alert` |
 
-No default text for customers mentions GoPay. A shop whose customers do not know GoPay can call the option
-"Pay by card".
+The name of the option is "GoPay" by default. The description and the pages after paying do not mention GoPay. A
+shop whose customers do not know GoPay can rename the option, for example to "Pay by card".
 
 ### Test environment and real customers
 

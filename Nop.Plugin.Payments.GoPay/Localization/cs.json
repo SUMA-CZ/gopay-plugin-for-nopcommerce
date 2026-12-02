@@ -4,7 +4,7 @@
   "Enums.Nop.Plugin.Payments.GoPay.Domain.GoPayLogo.None": "Bez loga",
   "Enums.Nop.Plugin.Payments.GoPay.Domain.UnacceptedCurrencyBehavior.ChargeFallbackCurrency": "Strhnout platbu v náhradní měně",
   "Enums.Nop.Plugin.Payments.GoPay.Domain.UnacceptedCurrencyBehavior.DoNotOffer": "Tuto platební možnost nenabízet",
-  "Plugins.FriendlyName.Payments.GoPay": "Platba online",
+  "Plugins.FriendlyName.Payments.GoPay": "GoPay",
   "Plugins.Payments.GoPay.AlertMessages.Email.Body": "<p>%GoPay.AlertMessage%</p>\n<p>Obchod: %GoPay.AlertStore%<br />\nObjednávka: %GoPay.AlertOrder%<br />\nPlatba GoPay: %GoPay.AlertPaymentId%<br />\nGoPay: %GoPay.AlertDetails%</p>\n<p>Stejné upozornění se do 24 hodin neposílá znovu. Tento e-mail odeslal platební plugin GoPay obchodu <a href=\"%Store.URL%\">%Store.Name%</a>.</p>\n",
   "Plugins.Payments.GoPay.AlertMessages.Email.Subject": "%Store.Name%. Upozornění GoPay: %GoPay.AlertCode%",
   "Plugins.Payments.GoPay.AlertMessages.Sms": "Upozornění GoPay [{0}], obchod {1}, objednávka {2}. Podrobnosti jsou v systémovém logu obchodu.",

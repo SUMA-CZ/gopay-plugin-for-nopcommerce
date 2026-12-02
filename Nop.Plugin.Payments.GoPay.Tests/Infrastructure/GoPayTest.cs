@@ -87,7 +87,7 @@ public abstract class GoPayTest : BaseNopTest
                 {
                     PluginType = typeof(GoPayPaymentMethod),
                     SystemName = GoPayDefaults.SystemName,
-                    FriendlyName = "Online payment",
+                    FriendlyName = "GoPay",
                     Installed = true,
                     ReferencedAssembly = typeof(GoPayPaymentMethod).Assembly,
                     Factory = () => Context.Create<GoPayPaymentMethod>()

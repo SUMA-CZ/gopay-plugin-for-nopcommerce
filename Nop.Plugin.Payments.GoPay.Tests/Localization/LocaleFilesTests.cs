@@ -63,12 +63,12 @@ public class LocaleFilesTests
     [Test]
     public void PaymentOptionHasANameInBothLanguages()
     {
-        //the name nopCommerce shows in checkout, on the order and in e-mails; no customer text mentions GoPay (CHK-2)
+        //the name nopCommerce shows in checkout, on the order and in e-mails: "GoPay", as in the list of plugins; the merchant renames it per language
         GoPayDefaults.FriendlyNameLocaleResource.Should().Be("Plugins.FriendlyName.Payments.GoPay");
         foreach (var language in _languages)
         {
             GoPayLocaleService.LoadResources(language)[GoPayDefaults.FriendlyNameLocaleResource]
-                .Should().NotBeNullOrWhiteSpace().And.NotContainEquivalentOf("gopay");
+                .Should().Be("GoPay");
         }
     }
 

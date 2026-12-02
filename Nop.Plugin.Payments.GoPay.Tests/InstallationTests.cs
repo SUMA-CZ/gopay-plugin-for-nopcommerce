@@ -137,8 +137,8 @@ public class InstallationTests : GoPayTest
         //nopCommerce reads the name of a payment option the way its checkout, order page and e-mails do
         var localizationService = GetService<ILocalizationService>();
         var plugin = await GetService<IPaymentPluginManager>().LoadPluginBySystemNameAsync(GoPayDefaults.SystemName);
-        (await localizationService.GetLocalizedFriendlyNameAsync(plugin, _english.Id, false)).Should().Be("Online payment");
-        (await localizationService.GetLocalizedFriendlyNameAsync(plugin, _czech.Id, false)).Should().Be("Platba online");
+        (await localizationService.GetLocalizedFriendlyNameAsync(plugin, _english.Id, false)).Should().Be("GoPay");
+        (await localizationService.GetLocalizedFriendlyNameAsync(plugin, _czech.Id, false)).Should().Be("GoPay");
     }
 
     [Test]
@@ -177,7 +177,7 @@ public class InstallationTests : GoPayTest
         await NewPlugin().UpdateAsync("0.1.0", "0.2.0");
 
         (await localizationService.GetLocalizedFriendlyNameAsync(plugin, _czech.Id, false)).Should().BeEmpty();
-        (await localizationService.GetLocalizedFriendlyNameAsync(plugin, _czech.Id)).Should().Be("Online payment", "the name of plugin.json is shown");
+        (await localizationService.GetLocalizedFriendlyNameAsync(plugin, _czech.Id)).Should().Be("GoPay", "the name of plugin.json is shown");
     }
 
     [Test]

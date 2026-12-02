@@ -1,6 +1,6 @@
 {
   "Group": "Payment methods",
-  "FriendlyName": "Online payment",
+  "FriendlyName": "GoPay",
   "SystemName": "Payments.GoPay",
   "Version": "0.9.0",
   "SupportedVersions": [ "5.00" ],

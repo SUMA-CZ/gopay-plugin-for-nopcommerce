@@ -209,7 +209,7 @@ public class CheckoutServiceTests : CheckoutTest
         await ConfigureAsync();
         var option = (await GetService<ICheckoutModelFactory>().PreparePaymentMethodModelAsync(cart, 0)).PaymentMethods
             .Should().ContainSingle(method => method.PaymentMethodSystemName == GoPayDefaults.SystemName).Subject;
-        option.Name.Should().Be("Online payment");
+        option.Name.Should().Be("GoPay");
         option.Description.Should().Be(GetText(DESCRIPTION));
         option.Fee.Should().BeNullOrEmpty("there is no fee by default");
 

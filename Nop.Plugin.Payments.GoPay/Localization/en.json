@@ -4,7 +4,7 @@
   "Enums.Nop.Plugin.Payments.GoPay.Domain.GoPayLogo.None": "No logo",
   "Enums.Nop.Plugin.Payments.GoPay.Domain.UnacceptedCurrencyBehavior.ChargeFallbackCurrency": "Charge the fallback currency",
   "Enums.Nop.Plugin.Payments.GoPay.Domain.UnacceptedCurrencyBehavior.DoNotOffer": "Do not offer this payment option",
-  "Plugins.FriendlyName.Payments.GoPay": "Online payment",
+  "Plugins.FriendlyName.Payments.GoPay": "GoPay",
   "Plugins.Payments.GoPay.AlertMessages.Email.Body": "<p>%GoPay.AlertMessage%</p>\n<p>Store: %GoPay.AlertStore%<br />\nOrder: %GoPay.AlertOrder%<br />\nGoPay payment: %GoPay.AlertPaymentId%<br />\nGoPay: %GoPay.AlertDetails%</p>\n<p>The same alert is not sent again within 24 hours. This e-mail was sent by the GoPay payment plugin of <a href=\"%Store.URL%\">%Store.Name%</a>.</p>\n",
   "Plugins.Payments.GoPay.AlertMessages.Email.Subject": "%Store.Name%. GoPay alert: %GoPay.AlertCode%",
   "Plugins.Payments.GoPay.AlertMessages.Sms": "GoPay alert [{0}], store {1}, order {2}. See the system log of the shop.",
