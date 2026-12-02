@@ -2,7 +2,7 @@
   "Group": "Payment methods",
   "FriendlyName": "GoPay",
   "SystemName": "Payments.GoPay",
-  "Version": "0.9.0",
+  "Version": "1.0.0",
   "SupportedVersions": [ "5.00" ],
   "Author": "SUMA",
   "DisplayOrder": 1,
