@@ -64,8 +64,8 @@
             }
             <div class="card card-default" id="gopay-technical-addresses">
                 <div class="card-header">@T("Plugins.Payments.GoPay.TechnicalDetails.Addresses")</div>
-                <div class="card-body">
-                    <table class="table table-sm">
+                <div class="card-body table-responsive">
+                    <table class="table table-sm text-break">
                         <thead>
                             <tr>
                                 <th>@T("Plugins.Payments.GoPay.TechnicalDetails.Store")</th>
@@ -85,6 +85,7 @@
                 <div class="card-header">@T("Plugins.Payments.GoPay.TechnicalDetails.Exchanges", Model.Exchanges.Count)</div>
                 <div class="card-body">
                     <p>@T("Plugins.Payments.GoPay.TechnicalDetails.Exchanges.Hint")</p>
+                    <div class="table-responsive">
                     <table class="table table-sm table-bordered">
                         <thead>
                             <tr>
@@ -103,25 +104,26 @@
                                 <td>@exchange.CreatedOnUtc</td>
                                 <td>@exchange.Direction</td>
                                 <td>@exchange.Environment</td>
-                                <td>@exchange.Request</td>
+                                <td class="text-break">@exchange.Request</td>
                                 <td>@exchange.StatusCode</td>
                                 <td>@exchange.DurationMilliseconds ms</td>
-                                <td>@exchange.Error</td>
+                                <td class="text-break">@exchange.Error</td>
                             </tr>
                             @if (!string.IsNullOrEmpty(exchange.RequestContent) || !string.IsNullOrEmpty(exchange.ResponseContent))
                             {
                                 <tr>
-                                    <td colspan="7">
+                                    <td colspan="7" class="text-break">
                                         <details>
                                             <summary>@T("Plugins.Payments.GoPay.TechnicalDetails.Exchange.Content")</summary>
-                                            <pre>@exchange.RequestContent</pre>
-                                            <pre>@exchange.ResponseContent</pre>
+                                            <pre style="white-space: pre-wrap;">@exchange.RequestContent</pre>
+                                            <pre style="white-space: pre-wrap;">@exchange.ResponseContent</pre>
                                         </details>
                                     </td>
                                 </tr>
                             }
                         }
                     </table>
+                    </div>
                 </div>
             </div>
             <textarea id="gopay-details-text" class="form-control" rows="6" readonly="readonly">@Model.Text</textarea>

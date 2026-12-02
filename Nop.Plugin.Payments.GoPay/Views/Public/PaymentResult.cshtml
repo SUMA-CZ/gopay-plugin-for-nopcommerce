@@ -34,11 +34,12 @@
             <div class="buttons">
                 @if (Model.CanPayAgain)
                 {
-                    <form asp-route="@GoPayDefaults.Route.PayAgain" asp-route-orderId="@Model.OrderId" method="post" class="pay-again-form">
+                    @*side by side with the continue button; the themes have no rule for a form among the buttons*@
+                    <form asp-route="@GoPayDefaults.Route.PayAgain" asp-route-orderId="@Model.OrderId" method="post" class="pay-again-form" style="display: inline-block;">
                         <button type="submit" class="button-1 pay-again-button">@Model.PayAgainText</button>
                     </form>
                 }
-                <button type="button" class="@(Model.CanPayAgain ? "button-2" : "button-1") order-completed-continue-button" onclick="setLocation('@Url.RouteUrl(NopRouteNames.General.HOMEPAGE)')">@T("Checkout.ThankYou.Continue")</button>
+                <button type="button" class="button-1 order-completed-continue-button" onclick="setLocation('@Url.RouteUrl(NopRouteNames.General.HOMEPAGE)')">@T("Checkout.ThankYou.Continue")</button>
             </div>
         </div>
     </div>

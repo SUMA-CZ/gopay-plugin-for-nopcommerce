@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using AwesomeAssertions;
 using Microsoft.AspNetCore.Mvc;
 using Moq;
@@ -232,5 +233,17 @@ public class TechnicalDetailsTests : GoPayTest
         view.Should().Contain("name=\"test-connection\"").And.Contain("name=\"read-event-log\"").And.Contain("id=\"gopay-copy-details\"");
         view.Should().Contain("@Model.Text");
         File.ReadAllText(Path.Combine(PluginSource.Directory, "Views", "Admin", "Configure.cshtml")).Should().Contain("GoPayDefaults.Route.TechnicalDetails");
+    }
+
+    [Test]
+    public void WideTablesScrollInsideTheirCardAndLongValuesWrap()
+    {
+        var view = File.ReadAllText(Path.Combine(PluginSource.Directory, "Views", "Admin", "TechnicalDetails.cshtml"));
+
+        //the addresses and the exchanges are wider than the page of a common screen
+        Regex.Matches(view, "table-responsive").Should().HaveCount(2);
+        view.Should().Contain(@"<table class=""table table-sm text-break"">");
+        view.Should().Contain(@"<td class=""text-break"">@exchange.Request</td>").And.Contain(@"<td class=""text-break"">@exchange.Error</td>");
+        Regex.Matches(view, @"<pre style=""white-space: pre-wrap;"">").Should().HaveCount(2);
     }
 }

@@ -152,4 +152,14 @@ public class PaymentResultViewTests
         //other plugins report a finished purchase there; an unpaid order is not one
         ViewSource.Should().NotContain("CheckoutCompleted").And.NotContain("WidgetViewComponent").And.NotContain("CheckoutProgress");
     }
+
+    [Test]
+    public void BothButtonsHaveTheClassTheThemesStyleOnCheckoutPages()
+    {
+        var source = ViewSource;
+
+        //the default theme has no rule for "button-2" on a checkout page: such a button is shown as the browser draws it
+        source.Should().NotContain("button-2");
+        source.Should().Contain(@"class=""button-1 order-completed-continue-button""");
+    }
 }

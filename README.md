@@ -64,8 +64,9 @@ Card data never reaches the shop.
   that is not HTTPS in production, and its notifications need an address it can reach.
 - The shop's server can reach the URL of its first store. nopCommerce starts schedule tasks that way, see
   [The schedule task](#the-schedule-task).
-- Database: the plugin uses nopCommerce's own data layer only. It was developed and run on PostgreSQL. It has not
-  been verified on SQL Server and MySQL yet.
+- Database: the plugin uses nopCommerce's own data layer only. It was developed on PostgreSQL. On SQL Server and
+  MySQL the following was run: install from the zip, credentials check, creating a payment, the return page, the
+  schedule task and the admin pages. A paid payment and a refund were run on PostgreSQL only.
 
 ## Installation
 
@@ -142,8 +143,9 @@ DROP TABLE "GoPayPayment", "GoPayRefund", "GoPayClaim", "GoPayEvent", "GoPayAcco
 
 These things are done at GoPay, not in the plugin.
 
-- **Credentials.** GoPay gives every e-shop a GoID, a Client ID and a Client Secret. If you do not have them, ask
-  GoPay's integration support (`integration@gopay.com`). The sandbox has values of its own.
+- **Credentials.** GoPay gives every e-shop a GoID, a Client ID and a Client Secret. GoPay sends them by e-mail, or
+  your GoPay representative gives them to you. If you do not have them, ask GoPay's integration support
+  (`integration@gopay.com`). The sandbox has values of its own.
 - **Payment methods.** The gateway offers every method that is enabled for the e-shop in the GoPay account. To stop
   offering a method, switch it off at GoPay (Settings → Payment methods). The plugin has no setting for it, because
   API v4 gives the shop no say in it.
@@ -382,7 +384,8 @@ The customer never sees GoPay's codes or error texts. Those go to the merchant.
   carries GoPay's own values next to the plain sentence.
 - GoPay's payment ID of the payment that paid the order is in the order's capture transaction ID.
 - The "GoPay payments" block lists the order's payments: ID, date, amount, state, refunds, the data GoPay returned,
-  and the button "Check status with GoPay now".
+  and the button "Check status with GoPay now". The button needs the permission to manage payment methods. Admins
+  who only manage orders see the block without the button.
 
 ### Switching environment or credentials
 
@@ -573,7 +576,9 @@ Not verified yet:
 
 - Webhooks sent by GoPay. The receiver and the signature check are covered by automated tests with generated keys.
 - SMS alerts with a configured SMS provider.
-- SQL Server and MySQL.
+- A paid payment and a refund on SQL Server and MySQL.
+- A payment that expired at GoPay, in a running shop. Automated tests cover it.
+- The `DROP TABLE` statements for SQL Server and MySQL.
 
 ## Troubleshooting
 
