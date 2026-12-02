@@ -21,8 +21,6 @@
     var isCheckoutHidden = await genericAttributeService.GetAttributeAsync<bool>(customer, hideCheckout);
     var isCurrenciesHidden = await genericAttributeService.GetAttributeAsync<bool>(customer, hideCurrencies);
     var isAlertsHidden = await genericAttributeService.GetAttributeAsync<bool>(customer, hideAlerts);
-
-    var pluginPath = "~/Plugins/Payments.GoPay/";
 }
 
 <form asp-controller="GoPay" asp-action="Configure" method="post">
@@ -97,263 +95,23 @@
                         </div>
                     </div>
                     <nop-card asp-name="gopay-connection" asp-icon="fas fa-plug" asp-title="@T("Plugins.Payments.GoPay.Configuration.Connection")" asp-hide-block-attribute-name="@hideConnection" asp-hide="@isConnectionHidden" asp-advanced="false">
-                        <div class="card-body" id="gopay-connection-body" data-environment="@(Model.UseProduction ? "production" : "test")">
-                            <div class="form-group row">
-                                <div class="col-md-3">
-                                    <nop-override-store-checkbox asp-for="UseProduction_OverrideForStore" asp-parent-container="gopay-environment" asp-store-scope="@Model.ActiveStoreScopeConfiguration" />
-                                    <div class="label-wrapper">
-                                        <label class="col-form-label" id="gopay-environment-label">@T("Plugins.Payments.GoPay.Configuration.Environment")</label>
-                                        <div title="@T("Plugins.Payments.GoPay.Configuration.Environment.Hint")" data-toggle="tooltip" class="ico-help"><i class="fas fa-circle-question"></i></div>
-                                    </div>
-                                </div>
-                                <div class="col-md-9">
-                                    <div class="gopay-switch" id="gopay-environment" role="radiogroup" aria-labelledby="gopay-environment-label">
-                                        <input type="radio" id="gopay-environment-test" name="@Html.NameFor(model => model.UseProduction)" value="false" checked="@(!Model.UseProduction)" />
-                                        <label class="gopay-switch-test" for="gopay-environment-test"><i class="fas fa-flask" aria-hidden="true"></i>@T("Plugins.Payments.GoPay.Configuration.Environment.Test")</label>
-                                        <input type="radio" id="gopay-environment-production" name="@Html.NameFor(model => model.UseProduction)" value="true" checked="@Model.UseProduction" />
-                                        <label class="gopay-switch-production" for="gopay-environment-production"><i class="fas fa-bolt" aria-hidden="true"></i>@T("Plugins.Payments.GoPay.Configuration.Environment.Production")</label>
-                                    </div>
-                                    <p class="gopay-help gopay-when-test">@T("Plugins.Payments.GoPay.Configuration.Environment.Test.Text")</p>
-                                    <p class="gopay-help gopay-when-production">@T("Plugins.Payments.GoPay.Configuration.Environment.Production.Text")</p>
-                                    <span asp-validation-for="UseProduction"></span>
-                                </div>
-                            </div>
-                            <div class="gopay-credentials gopay-credentials-test">
-                                <h3><i class="fas fa-key" aria-hidden="true"></i>@T("Plugins.Payments.GoPay.Configuration.Connection.TestCredentials")<span class="gopay-badge gopay-badge-test">@T("Plugins.Payments.GoPay.Configuration.Connection.InUse")</span></h3>
-                                <div class="form-group row">
-                                    <div class="col-md-3">
-                                        <nop-override-store-checkbox asp-for="TestGoId_OverrideForStore" asp-input="TestGoId" asp-store-scope="@Model.ActiveStoreScopeConfiguration" />
-                                        <nop-label asp-for="TestGoId" />
-                                    </div>
-                                    <div class="col-md-9">
-                                        <nop-editor asp-for="TestGoId" />
-                                        <span asp-validation-for="TestGoId"></span>
-                                    </div>
-                                </div>
-                                <div class="form-group row">
-                                    <div class="col-md-3">
-                                        <nop-override-store-checkbox asp-for="TestClientId_OverrideForStore" asp-input="TestClientId" asp-store-scope="@Model.ActiveStoreScopeConfiguration" />
-                                        <nop-label asp-for="TestClientId" />
-                                    </div>
-                                    <div class="col-md-9">
-                                        <nop-editor asp-for="TestClientId" />
-                                        <span asp-validation-for="TestClientId"></span>
-                                    </div>
-                                </div>
-                                <div class="form-group row">
-                                    <div class="col-md-3">
-                                        <nop-override-store-checkbox asp-for="TestClientSecret_OverrideForStore" asp-input="TestClientSecret" asp-store-scope="@Model.ActiveStoreScopeConfiguration" />
-                                        <nop-label asp-for="TestClientSecret" />
-                                    </div>
-                                    <div class="col-md-9">
-                                        @*written by hand and always empty: neither the stored nor a just posted Client Secret is sent to the browser*@
-                                        <div class="gopay-secret">
-                                            <input type="password" class="form-control" id="@Html.IdFor(model => model.TestClientSecret)" name="@Html.NameFor(model => model.TestClientSecret)" value="" placeholder="@(Model.TestClientSecretStored ? T("Plugins.Payments.GoPay.Fields.ClientSecret.Hidden").Text : null)" autocomplete="new-password" />
-                                            @if (Model.TestClientSecretStored)
-                                            {
-                                                <i class="fas fa-lock" aria-hidden="true"></i>
-                                            }
-                                        </div>
-                                        <span asp-validation-for="TestClientSecret"></span>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="gopay-credentials gopay-credentials-production">
-                                <h3><i class="fas fa-key" aria-hidden="true"></i>@T("Plugins.Payments.GoPay.Configuration.Connection.ProductionCredentials")<span class="gopay-badge gopay-badge-production">@T("Plugins.Payments.GoPay.Configuration.Connection.InUse")</span></h3>
-                                <div class="form-group row">
-                                    <div class="col-md-3">
-                                        <nop-override-store-checkbox asp-for="ProductionGoId_OverrideForStore" asp-input="ProductionGoId" asp-store-scope="@Model.ActiveStoreScopeConfiguration" />
-                                        <nop-label asp-for="ProductionGoId" />
-                                    </div>
-                                    <div class="col-md-9">
-                                        <nop-editor asp-for="ProductionGoId" />
-                                        <span asp-validation-for="ProductionGoId"></span>
-                                    </div>
-                                </div>
-                                <div class="form-group row">
-                                    <div class="col-md-3">
-                                        <nop-override-store-checkbox asp-for="ProductionClientId_OverrideForStore" asp-input="ProductionClientId" asp-store-scope="@Model.ActiveStoreScopeConfiguration" />
-                                        <nop-label asp-for="ProductionClientId" />
-                                    </div>
-                                    <div class="col-md-9">
-                                        <nop-editor asp-for="ProductionClientId" />
-                                        <span asp-validation-for="ProductionClientId"></span>
-                                    </div>
-                                </div>
-                                <div class="form-group row">
-                                    <div class="col-md-3">
-                                        <nop-override-store-checkbox asp-for="ProductionClientSecret_OverrideForStore" asp-input="ProductionClientSecret" asp-store-scope="@Model.ActiveStoreScopeConfiguration" />
-                                        <nop-label asp-for="ProductionClientSecret" />
-                                    </div>
-                                    <div class="col-md-9">
-                                        <div class="gopay-secret">
-                                            <input type="password" class="form-control" id="@Html.IdFor(model => model.ProductionClientSecret)" name="@Html.NameFor(model => model.ProductionClientSecret)" value="" placeholder="@(Model.ProductionClientSecretStored ? T("Plugins.Payments.GoPay.Fields.ClientSecret.Hidden").Text : null)" autocomplete="new-password" />
-                                            @if (Model.ProductionClientSecretStored)
-                                            {
-                                                <i class="fas fa-lock" aria-hidden="true"></i>
-                                            }
-                                        </div>
-                                        <span asp-validation-for="ProductionClientSecret"></span>
-                                    </div>
-                                </div>
-                            </div>
+                        <div class="card-body">
+                            <partial name="~/Plugins/Payments.GoPay/Views/Admin/_ConnectionFields.cshtml" />
                         </div>
                     </nop-card>
                     <nop-card asp-name="gopay-checkout" asp-icon="fas fa-credit-card" asp-title="@T("Plugins.Payments.GoPay.Configuration.Checkout")" asp-hide-block-attribute-name="@hideCheckout" asp-hide="@isCheckoutHidden" asp-advanced="false">
                         <div class="card-body">
-                            <div class="form-group row">
-                                <div class="col-md-3">
-                                    <nop-override-store-checkbox asp-for="LogoId_OverrideForStore" asp-input="LogoId" asp-store-scope="@Model.ActiveStoreScopeConfiguration" />
-                                    <nop-label asp-for="LogoId" />
-                                </div>
-                                <div class="col-md-9">
-                                    <nop-select asp-for="LogoId" asp-items="Model.AvailableLogos" />
-                                    <span asp-validation-for="LogoId"></span>
-                                </div>
-                            </div>
-                            <div class="form-group row">
-                                <div class="col-md-3">
-                                    <div class="label-wrapper"><label class="col-form-label">@T("Plugins.Payments.GoPay.Configuration.Checkout.Preview")</label></div>
-                                </div>
-                                <div class="col-md-9">
-                                    <div class="gopay-preview" id="gopay-logo-preview" aria-hidden="true">
-                                        <img src="@Url.Content(pluginPath + GoPayDefaults.NeutralLogoPath)" data-logo="@((int)GoPayLogo.Neutral)" alt="" hidden="@(Model.LogoId != (int)GoPayLogo.Neutral)" />
-                                        <img src="@Url.Content(pluginPath + GoPayDefaults.GoPayLogoPath)" data-logo="@((int)GoPayLogo.GoPay)" alt="" hidden="@(Model.LogoId != (int)GoPayLogo.GoPay)" />
-                                        <div class="gopay-preview-text"><span></span><span></span><span></span></div>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="form-group row">
-                                <div class="col-md-9 offset-md-3">
-                                    <div class="gopay-note">
-                                        <i class="fas fa-pen" aria-hidden="true"></i>
-                                        <div>
-                                            <p>
-                                                @T("Plugins.Payments.GoPay.Configuration.Checkout.Name")
-                                                <a href="@Url.Content(GoPayDefaults.AdminPath.Plugins)">@T("Plugins.Payments.GoPay.Configuration.Checkout.Name.Link")</a>
-                                            </p>
-                                            <p>
-                                                @T("Plugins.Payments.GoPay.Configuration.Checkout.Description", GoPayDefaults.DescriptionLocaleResource)
-                                                <a href="@Url.Content(GoPayDefaults.AdminPath.Languages)">@T("Plugins.Payments.GoPay.Configuration.Checkout.Description.Link")</a>
-                                            </p>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
+                            <partial name="~/Plugins/Payments.GoPay/Views/Admin/_CheckoutFields.cshtml" />
                         </div>
                     </nop-card>
                     <nop-card asp-name="gopay-currencies" asp-icon="fas fa-coins" asp-title="@T("Plugins.Payments.GoPay.Configuration.Currencies")" asp-hide-block-attribute-name="@hideCurrencies" asp-hide="@isCurrenciesHidden" asp-advanced="false">
                         <div class="card-body">
-                            <div class="form-group row">
-                                <div class="col-md-3">
-                                    <nop-override-store-checkbox asp-for="AcceptedCurrencyCodes_OverrideForStore" asp-parent-container="gopay-accepted-currencies" asp-store-scope="@Model.ActiveStoreScopeConfiguration" />
-                                    <nop-label asp-for="AcceptedCurrencyCodes" />
-                                </div>
-                                <div class="col-md-9" id="gopay-accepted-currencies">
-                                    <div class="gopay-currencies">
-                                        @foreach (var currency in Model.AvailableCurrencies)
-                                        {
-                                            var currencyInputId = $"{Html.IdFor(model => model.AcceptedCurrencyCodes)}_{currency.Value}";
-                                            <div>
-                                                <input type="checkbox" id="@currencyInputId" name="@Html.NameFor(model => model.AcceptedCurrencyCodes)" value="@currency.Value" checked="@currency.Selected" />
-                                                <label for="@currencyInputId"><i class="fas fa-check" aria-hidden="true"></i>@currency.Text</label>
-                                            </div>
-                                        }
-                                    </div>
-                                    <span asp-validation-for="AcceptedCurrencyCodes"></span>
-                                </div>
-                            </div>
-                            <div class="form-group row">
-                                <div class="col-md-3">
-                                    <nop-override-store-checkbox asp-for="UnacceptedCurrencyBehaviorId_OverrideForStore" asp-input="UnacceptedCurrencyBehaviorId" asp-store-scope="@Model.ActiveStoreScopeConfiguration" />
-                                    <nop-label asp-for="UnacceptedCurrencyBehaviorId" />
-                                </div>
-                                <div class="col-md-9">
-                                    <nop-select asp-for="UnacceptedCurrencyBehaviorId" asp-items="Model.AvailableUnacceptedCurrencyBehaviors" />
-                                    <span asp-validation-for="UnacceptedCurrencyBehaviorId"></span>
-                                </div>
-                            </div>
-                            <div class="form-group row">
-                                <div class="col-md-3">
-                                    <nop-override-store-checkbox asp-for="FallbackCurrencyCode_OverrideForStore" asp-input="FallbackCurrencyCode" asp-store-scope="@Model.ActiveStoreScopeConfiguration" />
-                                    <nop-label asp-for="FallbackCurrencyCode" />
-                                </div>
-                                <div class="col-md-9">
-                                    <select asp-for="FallbackCurrencyCode" asp-items="Model.AvailableFallbackCurrencies" class="form-control"></select>
-                                    <span asp-validation-for="FallbackCurrencyCode"></span>
-                                </div>
-                            </div>
-                            <div class="form-group row">
-                                <div class="col-md-9 offset-md-3">
-                                    <div class="gopay-note" id="gopay-currencies-explanation">
-                                        <i class="fas fa-circle-info" aria-hidden="true"></i>
-                                        <div>
-                                            <p>@T("Plugins.Payments.GoPay.Configuration.Currencies.Explanation.DoNotOffer")</p>
-                                            <p>@T("Plugins.Payments.GoPay.Configuration.Currencies.Explanation.ChargeFallbackCurrency")</p>
-                                            <p>@T("Plugins.Payments.GoPay.Configuration.Currencies.Explanation.Example")</p>
-                                            <p>@T("Plugins.Payments.GoPay.Configuration.Currencies.Explanation.Contract")</p>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
+                            <partial name="~/Plugins/Payments.GoPay/Views/Admin/_CurrenciesFields.cshtml" />
                         </div>
                     </nop-card>
                     <nop-card asp-name="gopay-alerts" asp-icon="fas fa-bell" asp-title="@T("Plugins.Payments.GoPay.Configuration.Alerts")" asp-hide-block-attribute-name="@hideAlerts" asp-hide="@isAlertsHidden" asp-advanced="false">
                         <div class="card-body">
-                            <div class="form-group row">
-                                <div class="col-md-3">
-                                    <nop-override-store-checkbox asp-for="AlertEmailEnabled_OverrideForStore" asp-input="AlertEmailEnabled" asp-store-scope="@Model.ActiveStoreScopeConfiguration" />
-                                    <nop-label asp-for="AlertEmailEnabled" />
-                                </div>
-                                <div class="col-md-9">
-                                    <div class="custom-control custom-switch gopay-toggle">
-                                        <input asp-for="AlertEmailEnabled" class="custom-control-input" />
-                                        <label class="custom-control-label" for="@Html.IdFor(model => model.AlertEmailEnabled)"></label>
-                                    </div>
-                                    <span asp-validation-for="AlertEmailEnabled"></span>
-                                </div>
-                            </div>
-                            <div class="form-group row">
-                                <div class="col-md-3">
-                                    <nop-override-store-checkbox asp-for="AlertEmailAddress_OverrideForStore" asp-input="AlertEmailAddress" asp-store-scope="@Model.ActiveStoreScopeConfiguration" />
-                                    <nop-label asp-for="AlertEmailAddress" />
-                                </div>
-                                <div class="col-md-9">
-                                    <nop-editor asp-for="AlertEmailAddress" />
-                                    <span asp-validation-for="AlertEmailAddress"></span>
-                                </div>
-                            </div>
-                            <div class="form-group row">
-                                <div class="col-md-3">
-                                    <nop-override-store-checkbox asp-for="AlertSmsEnabled_OverrideForStore" asp-input="AlertSmsEnabled" asp-store-scope="@Model.ActiveStoreScopeConfiguration" />
-                                    <nop-label asp-for="AlertSmsEnabled" />
-                                </div>
-                                <div class="col-md-9">
-                                    <div class="custom-control custom-switch gopay-toggle">
-                                        <input asp-for="AlertSmsEnabled" class="custom-control-input" />
-                                        <label class="custom-control-label" for="@Html.IdFor(model => model.AlertSmsEnabled)"></label>
-                                    </div>
-                                    <span asp-validation-for="AlertSmsEnabled"></span>
-                                </div>
-                            </div>
-                            <div class="form-group row">
-                                <div class="col-md-3">
-                                    <nop-override-store-checkbox asp-for="AlertSmsPhoneNumber_OverrideForStore" asp-input="AlertSmsPhoneNumber" asp-store-scope="@Model.ActiveStoreScopeConfiguration" />
-                                    <nop-label asp-for="AlertSmsPhoneNumber" />
-                                </div>
-                                <div class="col-md-9">
-                                    <nop-editor asp-for="AlertSmsPhoneNumber" />
-                                    <span asp-validation-for="AlertSmsPhoneNumber"></span>
-                                </div>
-                            </div>
-                            <div class="form-group row">
-                                <div class="col-md-9 offset-md-3">
-                                    <div class="gopay-note">
-                                        <i class="fas fa-circle-info" aria-hidden="true"></i>
-                                        <div><p>@T("Plugins.Payments.GoPay.Configuration.Alerts.Explanation")</p></div>
-                                    </div>
-                                </div>
-                            </div>
+                            <partial name="~/Plugins/Payments.GoPay/Views/Admin/_AlertsFields.cshtml" />
                         </div>
                     </nop-card>
                     <nop-card asp-name="gopay-advanced" asp-icon="fas fa-cogs" asp-title="@T("Plugins.Payments.GoPay.Configuration.Advanced")" asp-hide-block-attribute-name="@GoPayDefaults.HideAdvancedBlockAttribute" asp-hide="@Model.HideAdvancedBlock" asp-advanced="false">
@@ -402,17 +160,10 @@
                                     <span asp-validation-for="DebugLog"></span>
                                 </div>
                             </div>
+                            <partial name="~/Plugins/Payments.GoPay/Views/Admin/_Webhooks.cshtml" />
                             <div class="form-group row">
-                                <div class="col-md-3">
-                                    <div class="label-wrapper"><label class="col-form-label">@T("Plugins.Payments.GoPay.QuickSetup.Step5.WebhookAddress")</label></div>
-                                </div>
-                                <div class="col-md-9 gopay-code" id="gopay-webhook">
-                                    @foreach (var url in Model.WebhookUrls)
-                                    {
-                                        <div><code>@url</code></div>
-                                    }
-                                    <div><code>@string.Join(", ", Model.WebhookEventTypes)</code></div>
-                                    <p class="gopay-help">@T("Plugins.Payments.GoPay.Configuration.Webhooks")</p>
+                                <div class="col-md-9 offset-md-3">
+                                    <p class="gopay-help mt-0">@T("Plugins.Payments.GoPay.Configuration.Webhooks")</p>
                                 </div>
                             </div>
                             <div class="form-group row">
@@ -427,31 +178,3 @@
         </div>
     </section>
 </form>
-
-<script>
-    $(function () {
-        //the credentials of the chosen environment stand out
-        function showEnvironment() {
-            $('#gopay-connection-body').attr('data-environment', $('#gopay-environment-production').is(':checked') ? 'production' : 'test');
-        }
-
-        $('#gopay-environment input').on('change', showEnvironment);
-        showEnvironment();
-
-        $('#@Html.IdFor(model => model.LogoId)').on('change', function () {
-            var logo = $(this).val();
-            $('#gopay-logo-preview img').each(function () {
-                this.hidden = this.getAttribute('data-logo') !== logo;
-            });
-        });
-
-        //the fallback currency matters only with the choice that charges it
-        function showFallbackCurrency() {
-            var charged = $('#@Html.IdFor(model => model.UnacceptedCurrencyBehaviorId)').val() === '@((int)UnacceptedCurrencyBehavior.ChargeFallbackCurrency)';
-            $('#@Html.IdFor(model => model.FallbackCurrencyCode)').closest('.form-group').toggle(charged);
-        }
-
-        $('#@Html.IdFor(model => model.UnacceptedCurrencyBehaviorId)').on('change', showFallbackCurrency);
-        showFallbackCurrency();
-    });
-</script>

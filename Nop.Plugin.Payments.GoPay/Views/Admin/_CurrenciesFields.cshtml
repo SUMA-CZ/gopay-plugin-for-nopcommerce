@@ -1,0 +1,67 @@
+@model ConfigurationModel
+
+<div class="form-group row">
+    <div class="col-md-3">
+        <nop-override-store-checkbox asp-for="AcceptedCurrencyCodes_OverrideForStore" asp-parent-container="gopay-accepted-currencies" asp-store-scope="@Model.ActiveStoreScopeConfiguration" />
+        <nop-label asp-for="AcceptedCurrencyCodes" />
+    </div>
+    <div class="col-md-9" id="gopay-accepted-currencies">
+        <div class="gopay-currencies">
+            @foreach (var currency in Model.AvailableCurrencies)
+            {
+                var currencyInputId = $"{Html.IdFor(model => model.AcceptedCurrencyCodes)}_{currency.Value}";
+                <div>
+                    <input type="checkbox" id="@currencyInputId" name="@Html.NameFor(model => model.AcceptedCurrencyCodes)" value="@currency.Value" checked="@currency.Selected" />
+                    <label for="@currencyInputId"><i class="fas fa-check" aria-hidden="true"></i>@currency.Text</label>
+                </div>
+            }
+        </div>
+        <span asp-validation-for="AcceptedCurrencyCodes"></span>
+    </div>
+</div>
+<div class="form-group row">
+    <div class="col-md-3">
+        <nop-override-store-checkbox asp-for="UnacceptedCurrencyBehaviorId_OverrideForStore" asp-input="UnacceptedCurrencyBehaviorId" asp-store-scope="@Model.ActiveStoreScopeConfiguration" />
+        <nop-label asp-for="UnacceptedCurrencyBehaviorId" />
+    </div>
+    <div class="col-md-9">
+        <nop-select asp-for="UnacceptedCurrencyBehaviorId" asp-items="Model.AvailableUnacceptedCurrencyBehaviors" />
+        <span asp-validation-for="UnacceptedCurrencyBehaviorId"></span>
+    </div>
+</div>
+<div class="form-group row">
+    <div class="col-md-3">
+        <nop-override-store-checkbox asp-for="FallbackCurrencyCode_OverrideForStore" asp-input="FallbackCurrencyCode" asp-store-scope="@Model.ActiveStoreScopeConfiguration" />
+        <nop-label asp-for="FallbackCurrencyCode" />
+    </div>
+    <div class="col-md-9">
+        <select asp-for="FallbackCurrencyCode" asp-items="Model.AvailableFallbackCurrencies" class="form-control"></select>
+        <span asp-validation-for="FallbackCurrencyCode"></span>
+    </div>
+</div>
+<div class="form-group row">
+    <div class="col-md-9 offset-md-3">
+        <div class="gopay-note" id="gopay-currencies-explanation">
+            <i class="fas fa-circle-info" aria-hidden="true"></i>
+            <div>
+                <p>@T("Plugins.Payments.GoPay.Configuration.Currencies.Explanation.DoNotOffer")</p>
+                <p>@T("Plugins.Payments.GoPay.Configuration.Currencies.Explanation.ChargeFallbackCurrency")</p>
+                <p>@T("Plugins.Payments.GoPay.Configuration.Currencies.Explanation.Example")</p>
+                <p>@T("Plugins.Payments.GoPay.Configuration.Currencies.Explanation.Contract")</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    $(function () {
+        //the fallback currency matters only with the choice that charges it
+        function showFallbackCurrency() {
+            var charged = $('#@Html.IdFor(model => model.UnacceptedCurrencyBehaviorId)').val() === '@((int)UnacceptedCurrencyBehavior.ChargeFallbackCurrency)';
+            $('#@Html.IdFor(model => model.FallbackCurrencyCode)').closest('.form-group').toggle(charged);
+        }
+
+        $('#@Html.IdFor(model => model.UnacceptedCurrencyBehaviorId)').on('change', showFallbackCurrency);
+        showFallbackCurrency();
+    });
+</script>

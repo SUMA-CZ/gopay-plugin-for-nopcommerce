@@ -11,15 +11,24 @@ using NUnit.Framework;
 namespace Nop.Plugin.Payments.GoPay.Tests.Configuration;
 
 /// <summary>
-/// The view of the configuration page. The shop compiles it when the page is first opened; here it is compiled the same way
-/// (Razor to C#, C# against the assemblies of the shop), so that a mistake in it fails a test. The view is not rendered
+/// The views of the configuration page and of the quick setup, which share their fields. The shop compiles a view when it is
+/// first needed; here they are compiled the same way (Razor to C#, C# against the assemblies of the shop), so that a mistake
+/// in them fails a test. The views are not rendered
 /// </summary>
 [TestFixture]
 public class ConfigurationViewTests
 {
     private const string VIEW_PATH = "/Views/Admin/Configure.cshtml";
 
-    private static string ViewSource => File.ReadAllText(Path.Combine(PluginSource.Directory, VIEW_PATH.TrimStart('/')));
+    /// <summary>
+    /// The source of the configuration page with its partial views put in
+    /// </summary>
+    private static string ViewSource => Regex.Replace(ReadView(VIEW_PATH), @"<partial name=""~/Plugins/Payments\.GoPay(/[^""]+)"" />", match => ReadView(match.Groups[1].Value));
+
+    private static string ReadView(string path)
+    {
+        return File.ReadAllText(Path.Combine(PluginSource.Directory, path.TrimStart('/')));
+    }
 
     /// <summary>
     /// Everything the test run has loaded or can load: .NET, ASP.NET Core, nopCommerce and the plugin
@@ -32,8 +41,14 @@ public class ConfigurationViewTests
             .ToList();
     }
 
-    [Test]
-    public void ViewCompiles()
+    [TestCase(VIEW_PATH, "NopEditorTagHelper", "NopOverrideStoreCheckboxHelper", "NopLabelTagHelper", "PartialTagHelper")]
+    [TestCase("/Views/Admin/QuickSetup.cshtml", "PartialTagHelper")]
+    [TestCase("/Views/Admin/_ConnectionFields.cshtml", "NopEditorTagHelper", "NopOverrideStoreCheckboxHelper", "NopLabelTagHelper")]
+    [TestCase("/Views/Admin/_CheckoutFields.cshtml", "NopSelectTagHelper", "NopOverrideStoreCheckboxHelper", "NopLabelTagHelper")]
+    [TestCase("/Views/Admin/_CurrenciesFields.cshtml", "NopSelectTagHelper", "NopOverrideStoreCheckboxHelper", "NopLabelTagHelper")]
+    [TestCase("/Views/Admin/_AlertsFields.cshtml", "NopEditorTagHelper", "NopOverrideStoreCheckboxHelper", "NopLabelTagHelper")]
+    [TestCase("/Views/Admin/_Webhooks.cshtml")]
+    public void ViewCompiles(string viewPath, params string[] tagHelpers)
     {
         var references = GetReferences();
         references.Should().NotBeEmpty();
@@ -50,13 +65,14 @@ public class ConfigurationViewTests
             builder.SetCSharpLanguageVersion(LanguageVersion.Latest);
         });
 
-        var document = engine.Process(fileSystem.GetItem(VIEW_PATH, FileKinds.Legacy)).GetCSharpDocument();
+        var document = engine.Process(fileSystem.GetItem(viewPath, FileKinds.Legacy)).GetCSharpDocument();
         document.Diagnostics.Where(diagnostic => diagnostic.Severity == RazorDiagnosticSeverity.Error)
             .Select(diagnostic => diagnostic.ToString())
             .Should().BeEmpty("the view must be valid Razor");
 
-        //the tag helpers of nopCommerce were found: their elements became C#, they are not written out as text
-        document.GeneratedCode.Should().Contain("NopEditorTagHelper").And.Contain("NopOverrideStoreCheckboxHelper").And.Contain("NopLabelTagHelper");
+        //the tag helpers were found: their elements became C#, they are not written out as text
+        foreach (var tagHelper in tagHelpers)
+            document.GeneratedCode.Should().Contain(tagHelper);
 
         var compilation = CSharpCompilation.Create("ConfigurationView",
             [CSharpSyntaxTree.ParseText(document.GeneratedCode, new CSharpParseOptions(LanguageVersion.Latest))],
@@ -71,13 +87,22 @@ public class ConfigurationViewTests
     public void ClientSecretInputsAreWrittenByHandAndAlwaysEmpty()
     {
         //each input is on one line
-        var passwordInputs = Regex.Matches(ViewSource, @"<input\b[^\n]*type=""password""[^\n]*").Select(match => match.Value).ToList();
+        var inputs = Regex.Matches(ViewSource, @"<input\b[^\n]*NameFor\(model => model\.\w*ClientSecret\)[^\n]*").Select(match => match.Value).ToList();
 
-        passwordInputs.Should().HaveCount(2, "one Client Secret per environment");
-        passwordInputs.Should().OnlyContain(input => input.Contains(@"value="""""), "the field is always rendered empty");
-        passwordInputs.Should().OnlyContain(input => !input.Contains("asp-for"), "an input bound to the model would get the posted value back");
-        passwordInputs.Should().ContainSingle(input => input.Contains("model.TestClientSecret"));
-        passwordInputs.Should().ContainSingle(input => input.Contains("model.ProductionClientSecret"));
+        inputs.Should().HaveCount(2, "one Client Secret per environment");
+        inputs.Should().OnlyContain(input => input.Contains(@"value="""""), "the field is always rendered empty");
+        inputs.Should().OnlyContain(input => !input.Contains("asp-for"), "an input bound to the model would get the posted value back");
+        inputs.Should().ContainSingle(input => input.Contains("model.TestClientSecret"));
+        inputs.Should().ContainSingle(input => input.Contains("model.ProductionClientSecret"));
+        inputs.Should().OnlyContain(input => input.Contains(@"type=""text""") && input.Contains(@"autocomplete=""off""") && input.Contains(@"spellcheck=""false"""),
+            "a browser offers to store what is typed into a password field, and keeps or checks what is typed into others");
+    }
+
+    [Test]
+    public void NoViewHasAPasswordField()
+    {
+        foreach (var file in PluginSource.GetFiles(".cshtml"))
+            File.ReadAllText(file).Should().NotContain(@"type=""password""", $"a browser offers to store what is typed into it ({Path.GetFileName(file)})");
     }
 
     [Test]
@@ -144,7 +169,7 @@ public class ConfigurationViewTests
     [Test]
     public void PartsOfThePageComeInTheOrderOfTheSpecification()
     {
-        var view = File.ReadAllText(Path.Combine(PluginSource.Directory, "Views", "Admin", "Configure.cshtml"));
+        var view = ViewSource;
         var positions = new[] { "Status", "Connection", "Checkout", "Currencies", "Alerts", "Advanced" }
             .Select(part => view.IndexOf($"T(\"Plugins.Payments.GoPay.Configuration.{part}\")", StringComparison.Ordinal))
             .ToList();

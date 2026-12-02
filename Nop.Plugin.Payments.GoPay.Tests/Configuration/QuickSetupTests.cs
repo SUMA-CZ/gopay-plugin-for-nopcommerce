@@ -187,26 +187,37 @@ public class QuickSetupTests : ConfigurationTest
     }
 
     [Test]
+    public async Task NoOverrideCheckboxesAreShownForASelectedStore()
+    {
+        SelectStoreScope(1);
+
+        (await OpenAsync(1)).Configuration.ActiveStoreScopeConfiguration.Should().Be(0, "a saved step overrides all of its values");
+    }
+
+    [Test]
     public async Task FifthStepGivesTheWebhookAddressAndTheEventTypesToSendToGoPay()
     {
         var model = await OpenAsync(5);
 
-        model.WebhookUrls.Should().NotBeEmpty().And.OnlyContain(url => url.EndsWith("/Plugins/GoPay/Webhook"));
-        model.WebhookEventTypes.Should().Equal("payments.paid", "payments.canceled", "payments.timeouted", "refunds.succeeded", "refunds.failed");
+        model.Configuration.WebhookUrls.Should().NotBeEmpty().And.OnlyContain(url => url.EndsWith("/Plugins/GoPay/Webhook"));
+        model.Configuration.WebhookEventTypes.Should().Equal("payments.paid", "payments.canceled", "payments.timeouted", "refunds.succeeded", "refunds.failed");
     }
 
     [Test]
     public void QuickSetupHasNoSettingOfItsOwnAndItsViewShowsOnlyFieldsOfTheConfiguration()
     {
         typeof(QuickSetupModel).GetProperties().Select(property => property.Name).Should().BeEquivalentTo(
-            "Step", "StepCount", "Configuration", "Checklist", "WebhookUrls", "WebhookEventTypes", "CustomProperties");
+            "Step", "StepCount", "Configuration", "Checklist", "CustomProperties");
 
         var view = File.ReadAllText(Path.Combine(PluginSource.Directory, "Views", "Admin", "QuickSetup.cshtml"));
         var configureView = File.ReadAllText(Path.Combine(PluginSource.Directory, "Views", "Admin", "Configure.cshtml"));
-        var fields = System.Text.RegularExpressions.Regex.Matches(view, @"asp-for=""Configuration\.(\w+)""").Select(match => match.Groups[1].Value).Distinct().ToList();
-        fields.Should().NotBeEmpty();
-        fields.Should().OnlyContain(field => configureView.Contains($"asp-for=\"{field}\"") || configureView.Contains($"model => model.{field}") ||
-            field == "AcceptedCurrencyCodes", "everything the quick setup sets can be set on the configuration page");
+        foreach (var fields in new[] { "_ConnectionFields", "_CheckoutFields", "_CurrenciesFields", "_AlertsFields", "_Webhooks" })
+        {
+            view.Should().Contain($@"<partial name=""~/Plugins/Payments.GoPay/Views/Admin/{fields}.cshtml"" for=""Configuration"" />");
+            configureView.Should().Contain($@"<partial name=""~/Plugins/Payments.GoPay/Views/Admin/{fields}.cshtml"" />", "both pages show the same fields");
+        }
+        System.Text.RegularExpressions.Regex.Matches(view, @"<(nop-editor|nop-select|nop-textarea|input|select|textarea)\b[^>]*>").Select(match => match.Value)
+            .Should().Equal([@"<input type=""hidden"" asp-for=""Step"" />"], "the quick setup has no field of its own");
         view.Should().Contain("Step5.Methods").And.Contain("Step5.ApplePay").And.Contain("Step5.Webhooks").And.Contain("_Checklist.cshtml");
         view.Should().Contain("@if (Model.Configuration.TestEnvironmentActive)").And.Contain("GoPayDefaults.TestCards").And.Contain("GoPayDefaults.TestPaymentsHelpUrl");
     }

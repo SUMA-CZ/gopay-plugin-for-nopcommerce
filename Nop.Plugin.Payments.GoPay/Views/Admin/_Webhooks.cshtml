@@ -1,0 +1,19 @@
+@model ConfigurationModel
+
+<div class="form-group row">
+    <div class="col-md-3">
+        <div class="label-wrapper"><label class="col-form-label">@T("Plugins.Payments.GoPay.QuickSetup.Step5.WebhookAddress")</label></div>
+    </div>
+    <div class="col-md-9 gopay-code" id="gopay-webhook-urls">
+        @foreach (var url in Model.WebhookUrls)
+        {
+            <div><code>@url</code></div>
+        }
+    </div>
+</div>
+<div class="form-group row">
+    <div class="col-md-3">
+        <div class="label-wrapper"><label class="col-form-label">@T("Plugins.Payments.GoPay.QuickSetup.Step5.WebhookEvents")</label></div>
+    </div>
+    <div class="col-md-9 gopay-code" id="gopay-webhook-events"><code>@string.Join(", ", Model.WebhookEventTypes)</code></div>
+</div>

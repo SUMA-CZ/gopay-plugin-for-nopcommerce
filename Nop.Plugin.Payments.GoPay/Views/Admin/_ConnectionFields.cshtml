@@ -1,0 +1,115 @@
+@model ConfigurationModel
+
+<div id="gopay-connection-body" data-environment="@(Model.UseProduction ? "production" : "test")">
+    <div class="form-group row">
+        <div class="col-md-3">
+            <nop-override-store-checkbox asp-for="UseProduction_OverrideForStore" asp-parent-container="gopay-environment" asp-store-scope="@Model.ActiveStoreScopeConfiguration" />
+            <div class="label-wrapper">
+                <label class="col-form-label" id="gopay-environment-label">@T("Plugins.Payments.GoPay.Configuration.Environment")</label>
+                <div title="@T("Plugins.Payments.GoPay.Configuration.Environment.Hint")" data-toggle="tooltip" class="ico-help"><i class="fas fa-circle-question"></i></div>
+            </div>
+        </div>
+        <div class="col-md-9">
+            <div class="gopay-switch" id="gopay-environment" role="radiogroup" aria-labelledby="gopay-environment-label">
+                <input type="radio" id="gopay-environment-test" name="@Html.NameFor(model => model.UseProduction)" value="false" checked="@(!Model.UseProduction)" />
+                <label class="gopay-switch-test" for="gopay-environment-test"><i class="fas fa-flask" aria-hidden="true"></i>@T("Plugins.Payments.GoPay.Configuration.Environment.Test")</label>
+                <input type="radio" id="gopay-environment-production" name="@Html.NameFor(model => model.UseProduction)" value="true" checked="@Model.UseProduction" />
+                <label class="gopay-switch-production" for="gopay-environment-production"><i class="fas fa-bolt" aria-hidden="true"></i>@T("Plugins.Payments.GoPay.Configuration.Environment.Production")</label>
+            </div>
+            <p class="gopay-help gopay-when-test">@T("Plugins.Payments.GoPay.Configuration.Environment.Test.Text")</p>
+            <p class="gopay-help gopay-when-production">@T("Plugins.Payments.GoPay.Configuration.Environment.Production.Text")</p>
+            <span asp-validation-for="UseProduction"></span>
+        </div>
+    </div>
+    <div class="gopay-credentials gopay-credentials-test">
+        <h3><i class="fas fa-key" aria-hidden="true"></i>@T("Plugins.Payments.GoPay.Configuration.Connection.TestCredentials")<span class="gopay-badge gopay-badge-test">@T("Plugins.Payments.GoPay.Configuration.Connection.InUse")</span></h3>
+        <div class="form-group row">
+            <div class="col-md-3">
+                <nop-override-store-checkbox asp-for="TestGoId_OverrideForStore" asp-input="TestGoId" asp-store-scope="@Model.ActiveStoreScopeConfiguration" />
+                <nop-label asp-for="TestGoId" />
+            </div>
+            <div class="col-md-9">
+                <nop-editor asp-for="TestGoId" />
+                <span asp-validation-for="TestGoId"></span>
+            </div>
+        </div>
+        <div class="form-group row">
+            <div class="col-md-3">
+                <nop-override-store-checkbox asp-for="TestClientId_OverrideForStore" asp-input="TestClientId" asp-store-scope="@Model.ActiveStoreScopeConfiguration" />
+                <nop-label asp-for="TestClientId" />
+            </div>
+            <div class="col-md-9">
+                <nop-editor asp-for="TestClientId" />
+                <span asp-validation-for="TestClientId"></span>
+            </div>
+        </div>
+        <div class="form-group row">
+            <div class="col-md-3">
+                <nop-override-store-checkbox asp-for="TestClientSecret_OverrideForStore" asp-input="TestClientSecret" asp-store-scope="@Model.ActiveStoreScopeConfiguration" />
+                <nop-label asp-for="TestClientSecret" />
+            </div>
+            <div class="col-md-9">
+                @*written by hand and always empty: neither the stored nor a just posted Client Secret is sent to the browser*@
+                <div class="gopay-secret">
+                    <input type="text" class="form-control" id="@Html.IdFor(model => model.TestClientSecret)" name="@Html.NameFor(model => model.TestClientSecret)" value="" placeholder="@(Model.TestClientSecretStored ? T("Plugins.Payments.GoPay.Fields.ClientSecret.Hidden").Text : null)" autocomplete="off" spellcheck="false" />
+                    @if (Model.TestClientSecretStored)
+                    {
+                        <i class="fas fa-lock" aria-hidden="true"></i>
+                    }
+                </div>
+                <span asp-validation-for="TestClientSecret"></span>
+            </div>
+        </div>
+    </div>
+    <div class="gopay-credentials gopay-credentials-production">
+        <h3><i class="fas fa-key" aria-hidden="true"></i>@T("Plugins.Payments.GoPay.Configuration.Connection.ProductionCredentials")<span class="gopay-badge gopay-badge-production">@T("Plugins.Payments.GoPay.Configuration.Connection.InUse")</span></h3>
+        <div class="form-group row">
+            <div class="col-md-3">
+                <nop-override-store-checkbox asp-for="ProductionGoId_OverrideForStore" asp-input="ProductionGoId" asp-store-scope="@Model.ActiveStoreScopeConfiguration" />
+                <nop-label asp-for="ProductionGoId" />
+            </div>
+            <div class="col-md-9">
+                <nop-editor asp-for="ProductionGoId" />
+                <span asp-validation-for="ProductionGoId"></span>
+            </div>
+        </div>
+        <div class="form-group row">
+            <div class="col-md-3">
+                <nop-override-store-checkbox asp-for="ProductionClientId_OverrideForStore" asp-input="ProductionClientId" asp-store-scope="@Model.ActiveStoreScopeConfiguration" />
+                <nop-label asp-for="ProductionClientId" />
+            </div>
+            <div class="col-md-9">
+                <nop-editor asp-for="ProductionClientId" />
+                <span asp-validation-for="ProductionClientId"></span>
+            </div>
+        </div>
+        <div class="form-group row">
+            <div class="col-md-3">
+                <nop-override-store-checkbox asp-for="ProductionClientSecret_OverrideForStore" asp-input="ProductionClientSecret" asp-store-scope="@Model.ActiveStoreScopeConfiguration" />
+                <nop-label asp-for="ProductionClientSecret" />
+            </div>
+            <div class="col-md-9">
+                <div class="gopay-secret">
+                    <input type="text" class="form-control" id="@Html.IdFor(model => model.ProductionClientSecret)" name="@Html.NameFor(model => model.ProductionClientSecret)" value="" placeholder="@(Model.ProductionClientSecretStored ? T("Plugins.Payments.GoPay.Fields.ClientSecret.Hidden").Text : null)" autocomplete="off" spellcheck="false" />
+                    @if (Model.ProductionClientSecretStored)
+                    {
+                        <i class="fas fa-lock" aria-hidden="true"></i>
+                    }
+                </div>
+                <span asp-validation-for="ProductionClientSecret"></span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    $(function () {
+        //the credentials of the chosen environment stand out
+        function showEnvironment() {
+            $('#gopay-connection-body').attr('data-environment', $('#gopay-environment-production').is(':checked') ? 'production' : 'test');
+        }
+
+        $('#gopay-environment input').on('change', showEnvironment);
+        showEnvironment();
+    });
+</script>

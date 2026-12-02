@@ -418,16 +418,15 @@ public class GoPayAdminModelFactory
         {
             Step = Math.Clamp(step, 1, GoPayDefaults.QuickSetupSteps),
             StepCount = GoPayDefaults.QuickSetupSteps,
-            Configuration = configuration ?? await PrepareConfigurationModelAsync(false),
-            WebhookEventTypes = GoPayDefaults.EventType.Checked.ToList()
+            Configuration = configuration ?? await PrepareConfigurationModelAsync(false)
         };
 
-        var storeScope = await _storeContext.GetActiveStoreScopeConfigurationAsync();
-        model.WebhookUrls = model.Configuration.WebhookUrls.Any() ? model.Configuration.WebhookUrls : await GetWebhookUrlsAsync(storeScope);
+        //no override checkboxes: with a store selected, every value of a saved step becomes a value of that store
+        model.Configuration.ActiveStoreScopeConfiguration = 0;
 
         //the result of the setup
         if (model.Step == GoPayDefaults.QuickSetupSteps)
-            model.Checklist = await PrepareChecklistModelAsync(storeScope, true);
+            model.Checklist = await PrepareChecklistModelAsync(await _storeContext.GetActiveStoreScopeConfigurationAsync(), true);
 
         return model;
     }

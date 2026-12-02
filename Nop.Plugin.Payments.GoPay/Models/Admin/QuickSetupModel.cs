@@ -29,15 +29,5 @@ public record QuickSetupModel : BaseNopModel
     /// </summary>
     public ChecklistModel Checklist { get; set; }
 
-    /// <summary>
-    /// Gets or sets the addresses webhooks are received at, one per store, for the request to GoPay
-    /// </summary>
-    public IList<string> WebhookUrls { get; set; } = new List<string>();
-
-    /// <summary>
-    /// Gets or sets the event types to ask GoPay for
-    /// </summary>
-    public IList<string> WebhookEventTypes { get; set; } = new List<string>();
-
     #endregion
 }
