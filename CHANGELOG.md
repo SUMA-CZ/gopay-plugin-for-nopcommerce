@@ -1,0 +1,54 @@
+# Changelog
+
+All notable changes to this plugin are documented in this file. The format is based on
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+Each release states the nopCommerce version it supports and the release of GoPay's Payments API v4 documentation it
+was checked against.
+
+Two things are listed here whenever they change, because shops depend on them:
+
+- **The alert contract.** The system-log prefix `GoPay alert`, the alert codes, their log levels and the order of the
+  parts of an alert entry are documented behaviour (README, "Alerts"). Tools that forward the system log rely on
+  them.
+- **Default texts.** An update adds texts that are missing and never overwrites existing ones, so a changed default
+  text does not reach a shop that already has the old one. Changed texts are listed with their resource names.
+
+## [1.0.0] - unreleased
+
+First release.
+
+- nopCommerce 5.00 (.NET 10), built and tested against `release-5.00.1`.
+- GoPay Payments API v4, checked against documentation release 5.2.0 of 27 October 2026.
+
+### Added
+
+- Payment option for multi-step and one-page checkout with a redirect to GoPay's hosted gateway.
+- Accepted currencies (CZK, EUR, PLN, USD, GBP, HUF, RON) and an optional fallback currency for customers shopping
+  in any other currency.
+- Order sync by the customer's return, GoPay's notification, the schedule task "Read event log (GoPay plugin)",
+  signed webhooks, and a status check when an order is opened. The order is marked as paid once, whatever number of
+  signals arrive.
+- Result pages for the customer and paying an unpaid order again.
+- Cancelling an untouched GoPay payment when its order is cancelled.
+- Full and partial refunds with nopCommerce's standard buttons, recorded on the order when GoPay confirms them.
+  Refunds issued in the GoPay account are recorded the same way.
+- Alerts to the system log, by e-mail (message template `GoPay.Alert`) and by SMS. Alert codes and levels:
+
+  | Code | Level |
+  | --- | --- |
+  | `credentials-rejected` | Error |
+  | `payment-create-failing` | Error |
+  | `currency-refused` | Error |
+  | `payment-mismatch` | Error |
+  | `paid-order-cancelled` | Error |
+  | `second-payment` | Error |
+  | `refund-failed` | Error |
+  | `event-log-unreadable` | Warning |
+
+- Configuration page with a checklist, quick setup in six steps, "GoPay technical details" page, debug log.
+- "GoPay payments" block on the admin order page with the button "Check status with GoPay now".
+- Settings that can be overridden per store.
+- Texts in English and Czech.
+
+[1.0.0]: https://github.com/SUMA-CZ/gopay-plugin-for-nopcommerce/releases/tag/v1.0.0

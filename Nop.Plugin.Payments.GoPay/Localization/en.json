@@ -91,7 +91,7 @@
   "Plugins.Payments.GoPay.Configuration.Alerts": "Alerts",
   "Plugins.Payments.GoPay.Configuration.Alerts.Explanation": "The plugin alerts you when a person has to act: GoPay rejects the credentials, payments cannot be created, money arrives for a cancelled order, a refund fails. Every alert is written to the system log (\"GoPay alert [code]: …\"). Here you choose whether it is also sent by e-mail and by SMS. The same alert is not sent again within 24 hours. The text of the e-mail is the message template \"GoPay.Alert\".",
   "Plugins.Payments.GoPay.Configuration.Checkout": "Checkout",
-  "Plugins.Payments.GoPay.Configuration.Checkout.Description": "The description under the name is the text \"{0}\". Change it, per language, among the string resources of the language. The texts of the pages customers see after paying start with \"Plugins.Payments.GoPay.Public.\".",
+  "Plugins.Payments.GoPay.Configuration.Checkout.Description": "The description under the name is the text \"{0}\". Change it, per language, among the string resources of the language. The texts of the pages customers see after paying start with \"Plugins.Payments.GoPay.Pages.\".",
   "Plugins.Payments.GoPay.Configuration.Checkout.Description.Link": "Open the list of languages",
   "Plugins.Payments.GoPay.Configuration.Checkout.Name": "The name customers see for the payment option is the friendly name of the plugin. Change it, per language, in the \"Edit\" window of the plugin; customers who do not know GoPay can read, for example, \"Pay by card\".",
   "Plugins.Payments.GoPay.Configuration.Checkout.Name.Link": "Open the list of plugins",
