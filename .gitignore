@@ -9,3 +9,6 @@ TestResults/
 
 # macOS
 .DS_Store
+
+# release zip (build/package.sh)
+dist/

@@ -1,0 +1,49 @@
+# Builds the plugin against nopCommerce, runs the tests and builds the upload zip.
+# Runs on every push to main and on every pull request; release.yml calls it for a tag.
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  # the nopCommerce release the plugin is built and tested against
+  NOP_REF: release-5.00.1
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the plugin
+        uses: actions/checkout@v4
+        with:
+          path: plugin
+
+      - name: Check out nopCommerce
+        uses: actions/checkout@v4
+        with:
+          repository: nopSolutions/nopCommerce
+          ref: ${{ env.NOP_REF }}
+          path: nopCommerce
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build, test, package
+        run: plugin/build/ci.sh nopCommerce dist
+
+      - name: Keep the zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: plugin-zip
+          path: dist/*.zip
+          if-no-files-found: error

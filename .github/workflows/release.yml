@@ -1,0 +1,47 @@
+# A tag v<version> (for example v1.0.0) builds and tests the plugin and attaches the upload zip to the GitHub
+# release of that tag. The release is created when it does not exist yet.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    uses: ./.github/workflows/build.yml
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - name: Get the zip
+        uses: actions/download-artifact@v4
+        with:
+          name: plugin-zip
+          path: dist
+
+      - name: The tag is the version of the plugin
+        run: |
+          expected="dist/Payments.GoPay-${TAG#v}.zip"
+          if [ ! -f "$expected" ]; then
+            echo "::error::Tag $TAG, but the build produced: $(ls dist). Tag and plugin.json must carry the same version."
+            exit 1
+          fi
+
+      - name: Attach the zip to the release
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" dist/*.zip --clobber
+          else
+            gh release create "$TAG" dist/*.zip --title "$TAG" --verify-tag \
+              --notes "See [CHANGELOG.md](https://github.com/$GH_REPO/blob/$TAG/CHANGELOG.md)."
+          fi

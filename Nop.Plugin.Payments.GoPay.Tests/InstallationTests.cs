@@ -264,6 +264,47 @@ public class InstallationTests : GoPayTest
     }
 
     [Test]
+    public async Task UpdateKeepsSettingsAndPaymentRecordsAndASettingOfTheNewVersionHasItsDefault()
+    {
+        await NewPlugin().InstallAsync();
+
+        //the shop as an older version left it: configured, with a payment, without the settings that came later
+        await SaveSettingsAsync(new GoPaySettings { TestGoId = "8123456789", AcceptedCurrencyCodes = new() { "CZK", "EUR" }, AdditionalFee = 12.5M });
+        await SaveSettingsAsync(new GoPaySettings { TestGoId = "8987654321", UseProduction = true }, storeId: 1);
+        var settingRepository = GetService<IRepository<Setting>>();
+        var laterSettings = new[] { nameof(GoPaySettings.AlertEmailEnabled), nameof(GoPaySettings.Logo) }
+            .Select(name => $"{nameof(GoPaySettings)}.{name}".ToLowerInvariant()).ToList();
+        await settingRepository.DeleteAsync(setting => laterSettings.Contains(setting.Name.ToLower()));
+        await GetService<ISettingService>().ClearCacheAsync();
+        var paymentRepository = GetService<IRepository<GoPayPayment>>();
+        var paymentCount = await paymentRepository.Table.CountAsync();
+        await paymentRepository.InsertAsync(new GoPayPayment
+        {
+            OrderId = 1,
+            GoPayPaymentId = "300000002",
+            GoId = "8123456789",
+            CurrencyCode = "CZK",
+            Rate = 1,
+            OrderNumber = "1",
+            State = GoPayDefaults.PaymentState.PAID,
+            CreatedOnUtc = DateTime.UtcNow
+        });
+
+        await NewPlugin().UpdateAsync("0.1.0", "1.0.0");
+
+        var settings = await Get<GoPaySettingsProvider>().GetSettingsAsync(0);
+        settings.TestGoId.Should().Be("8123456789");
+        settings.AcceptedCurrencyCodes.Should().Equal("CZK", "EUR");
+        settings.AdditionalFee.Should().Be(12.5M);
+        settings.AlertEmailEnabled.Should().BeTrue("a setting the shop does not have yet is read with its default");
+        settings.Logo.Should().Be(default(GoPayLogo));
+        var storeSettings = await Get<GoPaySettingsProvider>().GetSettingsAsync(1);
+        storeSettings.TestGoId.Should().Be("8987654321");
+        storeSettings.UseProduction.Should().BeTrue();
+        (await paymentRepository.Table.CountAsync()).Should().Be(paymentCount + 1);
+    }
+
+    [Test]
     public async Task UpdateAddsMissingTextsAndKeepsEditedOnes()
     {
         await NewPlugin().InstallAsync();
