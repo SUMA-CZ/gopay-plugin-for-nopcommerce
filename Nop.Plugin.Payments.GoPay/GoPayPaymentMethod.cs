@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Http;
+using Nop.Core;
 using Nop.Core.Domain.Cms;
 using Nop.Core.Domain.Orders;
 using Nop.Core.Domain.Payments;
@@ -34,6 +35,7 @@ public class GoPayPaymentMethod : BasePlugin, IPaymentMethod, IWidgetPlugin
     private readonly INopUrlHelper _nopUrlHelper;
     private readonly IScheduleTaskService _scheduleTaskService;
     private readonly ISettingService _settingService;
+    private readonly IStoreContext _storeContext;
     private readonly PaymentSettings _paymentSettings;
     private readonly WidgetSettings _widgetSettings;
 
@@ -52,6 +54,7 @@ public class GoPayPaymentMethod : BasePlugin, IPaymentMethod, IWidgetPlugin
         INopUrlHelper nopUrlHelper,
         IScheduleTaskService scheduleTaskService,
         ISettingService settingService,
+        IStoreContext storeContext,
         PaymentSettings paymentSettings,
         WidgetSettings widgetSettings)
     {
@@ -66,6 +69,7 @@ public class GoPayPaymentMethod : BasePlugin, IPaymentMethod, IWidgetPlugin
         _nopUrlHelper = nopUrlHelper;
         _scheduleTaskService = scheduleTaskService;
         _settingService = settingService;
+        _storeContext = storeContext;
         _paymentSettings = paymentSettings;
         _widgetSettings = widgetSettings;
     }
@@ -237,7 +241,9 @@ public class GoPayPaymentMethod : BasePlugin, IPaymentMethod, IWidgetPlugin
     }
 
     /// <summary>
-    /// Gets a value indicating whether customers can complete a payment after order is placed but not completed (for redirection payment methods)
+    /// Gets a value indicating whether customers can complete a payment after order is placed but not completed (for redirection payment methods).
+    /// nopCommerce asks only for its own order page of the customer, which shows an order in every store of the shop:
+    /// the order is paid again only in the store it was placed in (MS-2)
     /// </summary>
     /// <param name="order">Order</param>
     /// <returns>
@@ -247,6 +253,9 @@ public class GoPayPaymentMethod : BasePlugin, IPaymentMethod, IWidgetPlugin
     public async Task<bool> CanRePostProcessPaymentAsync(Order order)
     {
         ArgumentNullException.ThrowIfNull(order);
+
+        if ((await _storeContext.GetCurrentStoreAsync())?.Id != order.StoreId)
+            return false;
 
         return await _payAgainService.CanPayAsync(order);
     }

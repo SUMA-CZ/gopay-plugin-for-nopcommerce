@@ -490,9 +490,23 @@ GoPay keeps events for 30 days. Events older than that are gone.
   the order was placed in. Status checks, refunds and alerts use the settings of the order's store.
 - A signal is matched to its order by the payment ID, not by the address it arrived at. Stores that share one GoID
   work the same way, and their event log is read once.
-- A customer of one store cannot open the result pages of, or pay, an order of another store.
-- Known limit: nopCommerce shows the "GoPay payments" block on the admin order page according to the store the
-  admin is opened on, not the order's store. If the plugin is limited to stores, open admin on one of them.
+- A customer of one store cannot open the plugin's result pages of, or pay, an order of another store.
+  nopCommerce's own order details page shows a customer's order on every store's domain; the "Retry payment"
+  button is offered only in the order's store.
+- Order notes, alerts and the message shown after a refund request are in the default language of the order's
+  store, whatever language the admin uses.
+
+Limits:
+
+- Stores that share a GoID must use the same Client ID and Client Secret. GoPay's verdict on credentials is kept
+  per environment and GoID, so wrong credentials saved for one store remove the payment option from every store
+  with that GoID until correct ones are saved.
+- Saving a quick setup step with a store selected turns every value of that step into an override for that store,
+  including values left unchanged.
+- nopCommerce shows the "GoPay payments" block on the admin order page according to the store the admin is opened
+  on, not the order's store. If the plugin is limited to stores, open admin on one of them.
+- Not verified: notifications and webhooks with several stores, and stores on HTTPS domains. The check ran with two
+  stores on local addresses that GoPay cannot reach.
 
 ## Data sent to GoPay
 
