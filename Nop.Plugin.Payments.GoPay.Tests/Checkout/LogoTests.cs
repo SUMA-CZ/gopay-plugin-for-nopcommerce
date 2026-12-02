@@ -18,7 +18,9 @@ namespace Nop.Plugin.Payments.GoPay.Tests.Checkout;
 [TestFixture]
 public class LogoTests : GoPayTest
 {
-    private const string NEUTRAL_URL = "/Plugins/Payments.GoPay/logo.png";
+    private const string ICON_URL = "/Plugins/Payments.GoPay/logo.png";
+    private const string NEUTRAL_URL = "/Plugins/Payments.GoPay/Content/neutral-logo.png";
+    private const string GOPAY_URL = "/Plugins/Payments.GoPay/Content/gopay-logo.svg";
     private const string OTHER_URL = "/Plugins/Payments.CheckMoneyOrder/logo.jpg";
 
     [SetUp]
@@ -34,7 +36,7 @@ public class LogoTests : GoPayTest
         await SaveSettingsAsync(new GoPaySettings { Logo = logo });
         var model = new CheckoutPaymentMethodModel();
         model.PaymentMethods.Add(new CheckoutPaymentMethodModel.PaymentMethodModel { PaymentMethodSystemName = "Payments.CheckMoneyOrder", LogoUrl = OTHER_URL });
-        model.PaymentMethods.Add(new CheckoutPaymentMethodModel.PaymentMethodModel { PaymentMethodSystemName = GoPayDefaults.SystemName, LogoUrl = NEUTRAL_URL });
+        model.PaymentMethods.Add(new CheckoutPaymentMethodModel.PaymentMethodModel { PaymentMethodSystemName = GoPayDefaults.SystemName, LogoUrl = ICON_URL });
 
         await Context.Create<EventConsumer>().HandleEventAsync(new ModelPreparedEvent<BaseNopModel>(model));
 
@@ -42,7 +44,7 @@ public class LogoTests : GoPayTest
     }
 
     [TestCase(GoPayLogo.Neutral, NEUTRAL_URL)]
-    [TestCase(GoPayLogo.GoPay, "https://static1.gopaycdn.com/images/gopay-logo/default.svg")]
+    [TestCase(GoPayLogo.GoPay, GOPAY_URL)]
     [TestCase(GoPayLogo.None, null)]
     public async Task CheckoutShowsTheLogoTheMerchantChoseAndLeavesOtherMethodsAlone(GoPayLogo logo, string expectedUrl)
     {
@@ -53,14 +55,12 @@ public class LogoTests : GoPayTest
     }
 
     [Test]
-    public async Task NeutralLogoIsTheDefaultAndTheFileNopCommerceShows()
+    public void NeutralLogoIsTheDefaultAndTheLogosAreShippedNextToThePluginIcon()
     {
         new GoPaySettings().Logo.Should().Be(GoPayLogo.Neutral);
+        File.Exists(Path.Combine(PluginSource.Directory, GoPayDefaults.NeutralLogoPath)).Should().BeTrue();
+        File.Exists(Path.Combine(PluginSource.Directory, GoPayDefaults.GoPayLogoPath)).Should().BeTrue();
         File.Exists(Path.Combine(PluginSource.Directory, "logo.png")).Should().BeTrue();
-        Directory.GetFiles(PluginSource.Directory, "*gopay*.*", SearchOption.AllDirectories)
-            .Where(file => file.EndsWith(".png") || file.EndsWith(".svg") || file.EndsWith(".jpg"))
-            .Should().BeEmpty("GoPay's logo is not shipped with the plugin");
-        await Task.CompletedTask;
     }
 
     [Test]

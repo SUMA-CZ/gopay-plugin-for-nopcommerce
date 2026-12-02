@@ -251,15 +251,22 @@ public class GoPayCheckoutService
 
     /// <summary>
     /// Get the address of the logo shown next to the payment option in checkout, as the merchant chose it for the current store:
-    /// the neutral logo nopCommerce found in the plugin directory, the GoPay logo at GoPay's own address, or none
+    /// the neutral logo or the GoPay logo, both shipped with the plugin, or none
     /// </summary>
-    /// <param name="neutralLogoUrl">Address of the logo nopCommerce prepared (the file logo.png of the plugin directory)</param>
+    /// <param name="pluginLogoUrl">Address of the logo nopCommerce prepared: the plugin icon, the file logo.png of the plugin directory</param>
     /// <returns>
     /// A task that represents the asynchronous operation
     /// The task result contains the address; null for no logo
     /// </returns>
-    public virtual async Task<string> GetLogoUrlAsync(string neutralLogoUrl)
+    public virtual async Task<string> GetLogoUrlAsync(string pluginLogoUrl)
     {
+        //the logos lie in the same plugin directory as the icon
+        string getUrl(string path) => string.IsNullOrEmpty(pluginLogoUrl)
+            ? null
+            : $"{pluginLogoUrl[..(pluginLogoUrl.LastIndexOf('/') + 1)]}{path}";
+
+        var neutralLogoUrl = getUrl(GoPayDefaults.NeutralLogoPath);
+
         try
         {
             var store = await _storeContext.GetCurrentStoreAsync();
@@ -270,7 +277,7 @@ public class GoPayCheckoutService
                     return null;
 
                 case GoPayLogo.GoPay:
-                    return GoPayDefaults.GoPayLogoUrl;
+                    return getUrl(GoPayDefaults.GoPayLogoPath);
 
                 default:
                     return neutralLogoUrl;

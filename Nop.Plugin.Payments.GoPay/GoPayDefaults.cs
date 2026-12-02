@@ -57,10 +57,14 @@ public class GoPayDefaults
     public static string LogPrefix => SystemName;
 
     /// <summary>
-    /// Gets the address of the GoPay logo GoPay publishes for its merchants (help.gopay.com, "GoPay banners").
-    /// The file is not shipped with the plugin: GoPay states no terms under which others may redistribute it
+    /// Gets the path of the GoPay logo in the plugin directory
     /// </summary>
-    public static string GoPayLogoUrl => "https://static1.gopaycdn.com/images/gopay-logo/default.svg";
+    public static string GoPayLogoPath => "Content/gopay-logo.svg";
+
+    /// <summary>
+    /// Gets the path of the neutral "card payment" logo in the plugin directory
+    /// </summary>
+    public static string NeutralLogoPath => "Content/neutral-logo.png";
 
     /// <summary>
     /// Gets the name of the attribute of an admin that keeps whether the "Advanced" part of the configuration page is folded away

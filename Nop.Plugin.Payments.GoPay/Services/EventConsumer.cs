@@ -145,7 +145,7 @@ public class EventConsumer :
             }
             else if (eventMessage?.Model is CheckoutPaymentMethodModel paymentMethodModel)
             {
-                //the logo next to the payment option is the merchant's choice; nopCommerce knows only the file logo.png
+                //the logo next to the payment option is the merchant's choice; nopCommerce knows only the plugin icon, the file logo.png
                 var paymentMethod = paymentMethodModel.PaymentMethods?.FirstOrDefault(method =>
                     string.Equals(method.PaymentMethodSystemName, GoPayDefaults.SystemName, StringComparison.OrdinalIgnoreCase));
                 if (paymentMethod is not null)

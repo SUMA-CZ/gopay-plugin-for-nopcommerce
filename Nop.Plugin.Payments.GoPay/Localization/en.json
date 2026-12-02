@@ -166,7 +166,7 @@
   "Plugins.Payments.GoPay.Fields.GoId.Invalid": "The GoID consists of digits only.",
   "Plugins.Payments.GoPay.Fields.GoId.Required": "Enter the GoID.",
   "Plugins.Payments.GoPay.Fields.Logo": "Logo in checkout",
-  "Plugins.Payments.GoPay.Fields.Logo.Hint": "The logo shown next to the payment option in checkout. The GoPay logo is loaded from GoPay's own address; it is not shipped with the plugin. The lists of plugins and payment methods in admin always show the neutral logo.",
+  "Plugins.Payments.GoPay.Fields.Logo.Hint": "The logo shown next to the payment option in checkout. The lists of plugins and payment methods in admin always show the GoPay logo.",
   "Plugins.Payments.GoPay.Fields.UnacceptedCurrencyBehavior": "When the customer shops in a currency that is not accepted",
   "Plugins.Payments.GoPay.Fields.UnacceptedCurrencyBehavior.Hint": "What happens with a customer whose currency is not among the accepted ones.",
   "Plugins.Payments.GoPay.Fields.UseProduction": "Use production",

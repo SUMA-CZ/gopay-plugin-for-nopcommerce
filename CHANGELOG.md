@@ -50,5 +50,6 @@ First release.
 - "GoPay payments" block on the admin order page with the button "Check status with GoPay now".
 - Settings that can be overridden per store.
 - Texts in English and Czech.
+- Plugin icon in the admin lists: the GoPay symbol.
 
 [1.0.0]: https://github.com/SUMA-CZ/gopay-plugin-for-nopcommerce/releases/tag/v1.0.0

@@ -1,14 +1,35 @@
+<div align="center">
+
+<img src=".github/assets/plugin-logo.svg" alt="GoPay for nopCommerce" width="240">
+
 # GoPay payment plugin for nopCommerce
 
-`Nop.Plugin.Payments.GoPay` lets a nopCommerce shop take payments through the GoPay payment gateway.
+Lets a nopCommerce shop take card, bank transfer, Apple Pay and Google Pay payments<br>
+through the [GoPay](https://www.gopay.com) payment gateway.
 
-| | |
-| --- | --- |
-| Plugin version | 1.0.0 |
-| nopCommerce | 5.00 (.NET 10); built and tested against `release-5.00.1` |
-| GoPay API | Payments API v4, checked against documentation release 5.2.0 of 27 October 2026 |
-| Languages | English, Czech |
-| Licence | MIT |
+[![Build](https://img.shields.io/github/actions/workflow/status/SUMA-CZ/gopay-plugin-for-nopcommerce/build.yml?branch=main&style=flat-square&label=build)](https://github.com/SUMA-CZ/gopay-plugin-for-nopcommerce/actions/workflows/build.yml)
+![nopCommerce 5.00](https://img.shields.io/badge/nopCommerce-5.00-40bdd7?style=flat-square)
+![.NET 10](https://img.shields.io/badge/.NET-10-512bd4?style=flat-square)
+[![GoPay API v4](https://img.shields.io/badge/GoPay%20API-v4-1899d6?style=flat-square)](#requirements)
+[![Licence MIT](https://img.shields.io/badge/licence-MIT-2f4049?style=flat-square)](LICENSE)
+
+[Installation](#installation) · [Configuration](#configuration) · [Troubleshooting](#troubleshooting) · [Changelog](CHANGELOG.md) · [Issues](https://github.com/SUMA-CZ/gopay-plugin-for-nopcommerce/issues)
+
+</div>
+
+---
+
+## Features
+
+- **All methods of your GoPay account** – card, bank transfer, Apple Pay, Google Pay. Card data never reaches the shop.
+- **Reliable order status** – an order is marked as paid even when the customer never returns to the shop.
+- **Pay again** – customers can retry an unpaid order.
+- **Refunds in the admin** – full and partial, with nopCommerce's own buttons.
+- **Multi-currency** – charge the customer's currency, or fall back to one you choose.
+- **Alerts** – system log, e-mail or SMS when something needs a person.
+- **Quick setup** – six guided steps and a checklist of what is missing.
+- **Multi-store** – settings can be overridden per store.
+- **English and Czech** out of the box.
 
 Bugs and questions: [GitHub issues](https://github.com/SUMA-CZ/gopay-plugin-for-nopcommerce/issues).
 Security problems: see [SECURITY.md](SECURITY.md). Changes between versions: [CHANGELOG.md](CHANGELOG.md).
@@ -191,7 +212,7 @@ also be set on the configuration page.
 | Status | Use production | off | Off means GoPay's test environment: no money is charged, yet the shop marks the orders as paid |
 | Connection | GoID, Client ID, Client Secret (test environment) | empty | |
 | Connection | GoID, Client ID, Client Secret (production environment) | empty | Kept next to the test set, so switching needs no retyping |
-| Checkout | Logo in checkout | Neutral card-payment logo | Also: GoPay logo, No logo. The GoPay logo is loaded from GoPay's address `static1.gopaycdn.com`; it is not shipped with the plugin |
+| Checkout | Logo in checkout | Neutral card-payment logo | Also: GoPay logo, No logo. Both logos are shipped with the plugin |
 | Currencies | Accepted currencies | none | CZK, EUR, PLN, USD, GBP, HUF, RON. The plugin never charges in a currency that is not ticked |
 | Currencies | When the customer shops in a currency that is not accepted | Do not offer this payment option | Or: Charge the fallback currency |
 | Currencies | Fallback currency | none | One of the accepted currencies |
@@ -537,7 +558,6 @@ A refund request carries the GoPay payment ID and the amount.
 Also relevant for a privacy notice:
 
 - The customer pays on GoPay's gateway, so the customer's browser talks to GoPay directly.
-- With the logo setting "GoPay logo", the customer's browser loads the logo from `static1.gopaycdn.com`.
 - The plugin stores GoPay's answer about each payment in its own table, without the per-payment secret.
 - With the debug log on, the content of the exchanges is recorded with secrets removed and e-mail, phone, name and
   address masked. It is kept for 7 days.
@@ -566,7 +586,7 @@ Behaviour to be aware of:
   refund in state `FAILED`. The merchant then gets the refusal at once and a `refund-failed` alert a moment later.
 - The button "Check status with GoPay now" needs the permission to manage payment methods. Order staff without it
   see the block but not the button.
-- The lists of plugins and payment methods in admin always show the neutral logo.
+- The lists of plugins and payment methods in admin always show the GoPay symbol, whatever logo is set for checkout.
 - The order number sent to GoPay is cut to 128 characters, the description to 256.
 - A stored event whose payment can never be checked (GoPay does not know the payment, or its credentials are no
   longer stored) is given up 24 hours after it was received, with one log entry.

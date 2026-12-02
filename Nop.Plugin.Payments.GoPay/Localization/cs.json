@@ -166,7 +166,7 @@
   "Plugins.Payments.GoPay.Fields.GoId.Invalid": "GoID se skládá jen z číslic.",
   "Plugins.Payments.GoPay.Fields.GoId.Required": "Zadejte GoID.",
   "Plugins.Payments.GoPay.Fields.Logo": "Logo v pokladně",
-  "Plugins.Payments.GoPay.Fields.Logo.Hint": "Logo zobrazené v pokladně vedle platební možnosti. Logo GoPay se načítá z adresy GoPay; s pluginem se nedodává. Seznamy pluginů a platebních metod v administraci vždy ukazují neutrální logo.",
+  "Plugins.Payments.GoPay.Fields.Logo.Hint": "Logo zobrazené v pokladně vedle platební možnosti. Seznamy pluginů a platebních metod v administraci vždy ukazují logo GoPay.",
   "Plugins.Payments.GoPay.Fields.UnacceptedCurrencyBehavior": "Když zákazník nakupuje v měně, která není přijímaná",
   "Plugins.Payments.GoPay.Fields.UnacceptedCurrencyBehavior.Hint": "Co se stane u zákazníka, jehož měna není mezi přijímanými.",
   "Plugins.Payments.GoPay.Fields.UseProduction": "Použít produkci",
