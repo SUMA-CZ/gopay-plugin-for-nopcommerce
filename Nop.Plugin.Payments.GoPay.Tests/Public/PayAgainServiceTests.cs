@@ -1,5 +1,6 @@
 using AwesomeAssertions;
 using Moq;
+using Nop.Core.Domain.Customers;
 using Nop.Core.Domain.Orders;
 using Nop.Core.Domain.Payments;
 using Nop.Plugin.Payments.GoPay.Domain;
@@ -100,6 +101,22 @@ public class PayAgainServiceTests : PublicTest
         await CreatePaymentAsync(order, GoPayDefaults.PaymentState.CANCELED);
 
         (await CanPayAsync(order)).Should().BeFalse();
+    }
+
+    [Test]
+    public async Task OrderCannotBePaidWhileThePluginIsKeptFromItsCustomerOrItsStore()
+    {
+        //the limits of the plugin to customer roles and to stores; nopCommerce then does not load it for the customer and the store
+        var order = await CreateOrderAsync();
+        var paymentPluginManager = new Mock<IPaymentPluginManager>();
+        paymentPluginManager.Setup(manager => manager.LoadPluginBySystemNameAsync(It.IsAny<string>(), It.IsAny<Customer>(), It.IsAny<int>()))
+            .ReturnsAsync((IPaymentMethod)null);
+        Context.Use(paymentPluginManager.Object);
+
+        (await Context.Create<GoPayPayAgainService>().CanPayAsync(order)).Should().BeFalse();
+
+        paymentPluginManager.Verify(manager => manager.LoadPluginBySystemNameAsync(GoPayDefaults.SystemName,
+            It.Is<Customer>(customer => customer.Id == order.CustomerId), order.StoreId));
     }
 
     [Test]

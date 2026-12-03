@@ -384,6 +384,7 @@ The customer never sees GoPay's codes or error texts. Those go to the merchant.
   `AllowRePostingPayments` is on.
 - Not offered while a payment of the order waits for its result (`PAYMENT_METHOD_CHOSEN`), or while a payment was
   paid and has not reached the order yet. This prevents paying twice.
+- Not offered to a customer, or in a store, the plugin is limited not to serve.
 - An order that is paid, cancelled or deleted cannot be paid.
 - The customer continues with the previous payment when nobody tried to pay it, it is younger than 55 minutes and it
   still matches the order's amount and currency. Otherwise a new payment is created. GoPay expires an untouched

@@ -1,6 +1,8 @@
 using Nop.Core.Domain.Orders;
 using Nop.Core.Domain.Payments;
 using Nop.Plugin.Payments.GoPay.Domain;
+using Nop.Services.Customers;
+using Nop.Services.Payments;
 
 namespace Nop.Plugin.Payments.GoPay.Services;
 
@@ -14,6 +16,8 @@ public class GoPayPayAgainService
     private readonly GoPayCurrencyService _currencyService;
     private readonly GoPayPaymentRecordService _paymentRecordService;
     private readonly GoPaySettingsProvider _settingsProvider;
+    private readonly ICustomerService _customerService;
+    private readonly IPaymentPluginManager _paymentPluginManager;
 
     #endregion
 
@@ -21,11 +25,15 @@ public class GoPayPayAgainService
 
     public GoPayPayAgainService(GoPayCurrencyService currencyService,
         GoPayPaymentRecordService paymentRecordService,
-        GoPaySettingsProvider settingsProvider)
+        GoPaySettingsProvider settingsProvider,
+        ICustomerService customerService,
+        IPaymentPluginManager paymentPluginManager)
     {
         _currencyService = currencyService;
         _paymentRecordService = paymentRecordService;
         _settingsProvider = settingsProvider;
+        _customerService = customerService;
+        _paymentPluginManager = paymentPluginManager;
     }
 
     #endregion
@@ -53,7 +61,8 @@ public class GoPayPayAgainService
 
     /// <summary>
     /// Get a value indicating whether an order can be paid (again) through the plugin: it is an order of this payment method,
-    /// it is not paid, not cancelled and not deleted, none of its payments is waiting for its result and none was paid
+    /// it is not paid, not cancelled and not deleted, the plugin is not kept from its customer and its store,
+    /// none of its payments is waiting for its result and none was paid
     /// </summary>
     /// <param name="order">Order</param>
     /// <returns>
@@ -74,6 +83,11 @@ public class GoPayPayAgainService
 
         //paid, refunded or voided: there is nothing to pay
         if (order.PaymentStatus != PaymentStatus.Pending)
+            return false;
+
+        //the limits to customer roles and to stores, the way nopCommerce checks them before it offers "Retry payment"
+        var customer = await _customerService.GetCustomerByIdAsync(order.CustomerId);
+        if (await _paymentPluginManager.LoadPluginBySystemNameAsync(GoPayDefaults.SystemName, customer, order.StoreId) is null)
             return false;
 
         //a second payment next to one whose result is not known yet, or next to one that was paid and has not reached

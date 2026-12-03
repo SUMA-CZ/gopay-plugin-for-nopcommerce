@@ -174,6 +174,7 @@ number, a link to the order and a continue button, and uses the theme's standard
   payment", under nopCommerce's own setting that allows it).
   - While a payment of the order is waiting for its result (`PAYMENT_METHOD_CHOSEN`), paying again is **not**
     offered, to prevent paying twice.
+  - nopCommerce's limits of the plugin to stores and customer roles apply (CHK-6).
   - If the previous payment was created but never attempted, has not expired and still matches the order's amount
     and currency, the customer continues with the same payment. Otherwise a new payment is created. GoPay expires
     a payment nobody tried to pay after one hour by default.
