@@ -102,9 +102,11 @@ public class GoPayOrderOpenedService
             if (!open)
                 continue;
 
-            //the time is stored before GoPay is asked: while GoPay does not answer, the page must not wait for it with every opening
-            payment.LastCheckedOnUtc = utcNow;
-            await _paymentRecordService.UpdateAsync(payment);
+            //the time is stored before GoPay is asked: while GoPay does not answer, the page must not wait for it with every opening.
+            //The record is read again first: the check of the payment before took its time, and nopCommerce writes the whole row
+            var current = await _paymentRecordService.GetByIdAsync(payment.Id) ?? payment;
+            current.LastCheckedOnUtc = utcNow;
+            await _paymentRecordService.UpdateAsync(current);
 
             changed |= (await _synchronizer.SynchronizeAsync(payment.GoPayPaymentId, GoPayDefaults.SignalSource.ORDER_OPENED)).Changed;
         }

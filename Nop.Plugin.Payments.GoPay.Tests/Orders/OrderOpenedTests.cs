@@ -117,6 +117,29 @@ public class OrderOpenedTests : RefundTest
     }
 
     [Test]
+    public async Task CheckOfOnePaymentDoesNotPutBackWhatAnotherRequestStoredForTheNextOne()
+    {
+        var order = await CreateOrderAsync();
+        await CreatePaymentAsync(order);
+        var newer = await CreatePaymentAsync(order, SECOND_PAYMENT_ID);
+
+        //GoPay takes its time about the newer payment; meanwhile a notification stores that the older one is paid
+        GoPayAnswers(SECOND_PAYMENT_ID, async () =>
+        {
+            var record = await ReloadPaymentAsync();
+            record.State = GoPayDefaults.PaymentState.PAID;
+            await Get<GoPayPaymentRecordService>().UpdateAsync(record);
+
+            return Details(newer, GoPayDefaults.PaymentState.CREATED);
+        });
+        GoPayAnswers(PAYMENT_ID, () => throw new GoPayApiException("GoPay did not answer"));
+
+        await OpenAsync(order.Id);
+
+        (await ReloadPaymentAsync()).State.Should().Be(GoPayDefaults.PaymentState.PAID);
+    }
+
+    [Test]
     public async Task OnlyTheLivePaymentOfSeveralIsChecked()
     {
         var order = await CreateOrderAsync();

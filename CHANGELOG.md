@@ -50,6 +50,7 @@ Orders:
 - Deleting an order did not cancel its untouched payment at GoPay.
 - Opening an unpaid order did not check a payment that was paid and had not reached the order.
 - Notes about a payment said that a paid or cancelled order can be paid again.
+- A slow check of an opened order could put back the stored state of another payment.
 
 Connection:
 
