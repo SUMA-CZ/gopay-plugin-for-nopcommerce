@@ -26,6 +26,26 @@ public class GoPayRefundRecordService
     #region Methods
 
     /// <summary>
+    /// Get a value indicating whether a refund counts against what is left of its payment: every refund that did not fail
+    /// </summary>
+    /// <param name="refund">Refund record</param>
+    /// <returns>True when the refund was settled or can still be</returns>
+    public static bool Counts(GoPayRefund refund)
+    {
+        return refund.State != GoPayDefaults.RefundState.FAILED;
+    }
+
+    /// <summary>
+    /// Get a value indicating whether a refund waits for GoPay: it was not settled yet and can still be
+    /// </summary>
+    /// <param name="refund">Refund record</param>
+    /// <returns>True when GoPay is to be asked about the refund</returns>
+    public static bool IsWaiting(GoPayRefund refund)
+    {
+        return refund.BookedOnUtc is null && Counts(refund);
+    }
+
+    /// <summary>
     /// Store a refund unless a refund with the same GoPay identifier is stored already
     /// </summary>
     /// <param name="refund">Refund record</param>

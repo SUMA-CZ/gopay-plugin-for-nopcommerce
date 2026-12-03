@@ -181,7 +181,7 @@ public class GoPayAdminModelFactory
     /// <returns>Text</returns>
     private string FormatAmount(long amountInMinorUnits, string currencyCode)
     {
-        return $"{_currencyService.FromMinorUnits(amountInMinorUnits).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)} {currencyCode}";
+        return GoPayCurrencyService.Format(_currencyService.FromMinorUnits(amountInMinorUnits), currencyCode);
     }
 
     /// <summary>

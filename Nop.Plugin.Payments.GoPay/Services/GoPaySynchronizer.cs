@@ -98,21 +98,6 @@ public class GoPaySynchronizer
     }
 
     /// <summary>
-    /// Get the name of the environment a payment was created in
-    /// </summary>
-    /// <param name="payment">Payment record</param>
-    /// <returns>
-    /// A task that represents the asynchronous operation
-    /// The task result contains the name of the environment
-    /// </returns>
-    private async Task<string> GetEnvironmentNameAsync(GoPayPayment payment)
-    {
-        return payment.IsProduction
-            ? await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.Environment.Production")
-            : await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.Environment.Test");
-    }
-
-    /// <summary>
     /// Get GoPay's own values about the state of a payment, to be put after the plain sentence:
     /// the state as GoPay sent it and, when GoPay gave them, the payment method used and the reason of a failure
     /// </summary>
@@ -565,8 +550,7 @@ public class GoPaySynchronizer
         if (source is GoPayDefaults.SignalSource.EVENT_LOG or GoPayDefaults.SignalSource.WEBHOOK or GoPayDefaults.SignalSource.ADMIN)
             return true;
 
-        return (await _refundRecordService.GetByPaymentRecordIdAsync(payment.Id)).Any(refund => refund.BookedOnUtc is null &&
-            refund.State != GoPayDefaults.RefundState.FAILED);
+        return (await _refundRecordService.GetByPaymentRecordIdAsync(payment.Id)).Any(GoPayRefundRecordService.IsWaiting);
     }
 
     /// <summary>
@@ -650,7 +634,7 @@ public class GoPaySynchronizer
         {
             var news = await _accountStateService.SetCredentialsRejectedAsync(payment.IsProduction, payment.GoId, exception.GoPayDetails);
 
-            var environment = await GetEnvironmentNameAsync(payment);
+            var environment = await _localeService.GetEnvironmentNameAsync(payment);
             result.Outcome = GoPaySyncOutcome.NotChecked;
             result.Failure = GoPaySyncFailure.CredentialsRejected;
             result.Message = await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.NotChecked.CredentialsRejected",
@@ -681,7 +665,7 @@ public class GoPaySynchronizer
         {
             await EndAsync(result, GoPaySyncOutcome.NotChecked, GoPaySyncFailure.PaymentNotFound,
                 await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.NotChecked.PaymentNotFound", payment.GoPayPaymentId,
-                    await GetEnvironmentNameAsync(payment), payment.GoId, exception.GoPayDetails),
+                    await _localeService.GetEnvironmentNameAsync(payment), payment.GoId, exception.GoPayDetails),
                 LogLevel.Error, source);
 
             return;
@@ -770,7 +754,7 @@ public class GoPaySynchronizer
         {
             await EndAsync(result, GoPaySyncOutcome.NotChecked, GoPaySyncFailure.CredentialsMissing,
                 await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.NotChecked.CredentialsMissing", payment.GoPayPaymentId,
-                    await GetEnvironmentNameAsync(payment), payment.GoId),
+                    await _localeService.GetEnvironmentNameAsync(payment), payment.GoId),
                 LogLevel.Error, source);
 
             return;

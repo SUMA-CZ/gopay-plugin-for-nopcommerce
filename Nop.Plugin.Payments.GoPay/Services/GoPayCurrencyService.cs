@@ -1,3 +1,4 @@
+using System.Globalization;
 using Nop.Core.Domain.Directory;
 using Nop.Core.Domain.Orders;
 using Nop.Plugin.Payments.GoPay.Domain;
@@ -292,6 +293,17 @@ public class GoPayCurrencyService
         var primaryStoreCurrency = await _currencyService.GetCurrencyByIdAsync(_currencySettings.PrimaryStoreCurrencyId);
 
         return primaryStoreCurrency is null ? Math.Round(amount, 2) : await _priceCalculationService.RoundPriceAsync(amount, primaryStoreCurrency);
+    }
+
+    /// <summary>
+    /// Write an amount with its currency the way it is put into notes and messages for the merchant
+    /// </summary>
+    /// <param name="amount">Amount</param>
+    /// <param name="currencyCode">Currency code</param>
+    /// <returns>Text</returns>
+    public static string Format(decimal amount, string currencyCode)
+    {
+        return $"{amount.ToString("0.00##", CultureInfo.InvariantCulture)} {currencyCode}".TrimEnd();
     }
 
     /// <summary>

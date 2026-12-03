@@ -87,17 +87,6 @@ public class GoPayRefundService
     }
 
     /// <summary>
-    /// Write an amount with its currency
-    /// </summary>
-    /// <param name="amount">Amount</param>
-    /// <param name="currencyCode">Currency code</param>
-    /// <returns>Text</returns>
-    private static string Format(decimal amount, string currencyCode)
-    {
-        return $"{amount.ToString("0.00##", CultureInfo.InvariantCulture)} {currencyCode}".TrimEnd();
-    }
-
-    /// <summary>
     /// Shorten a value of GoPay to the length of its column, so that an unexpected value cannot fail the check
     /// </summary>
     /// <param name="value">Value</param>
@@ -111,16 +100,6 @@ public class GoPayRefundService
     }
 
     /// <summary>
-    /// Get a value indicating whether a refund counts against what is left of its payment: every refund that did not fail
-    /// </summary>
-    /// <param name="refund">Refund record</param>
-    /// <returns>True when the refund was settled or can still be</returns>
-    private static bool Counts(GoPayRefund refund)
-    {
-        return refund.State != GoPayDefaults.RefundState.FAILED;
-    }
-
-    /// <summary>
     /// Get an order as it is in the database now
     /// </summary>
     /// <param name="orderId">Order identifier</param>
@@ -131,21 +110,6 @@ public class GoPayRefundService
     private async Task<Order> GetOrderAsync(int orderId)
     {
         return await _orderRepository.Table.FirstOrDefaultAsync(order => order.Id == orderId);
-    }
-
-    /// <summary>
-    /// Get the name of the environment a payment was created in
-    /// </summary>
-    /// <param name="payment">Payment record</param>
-    /// <returns>
-    /// A task that represents the asynchronous operation
-    /// The task result contains the name of the environment
-    /// </returns>
-    private async Task<string> GetEnvironmentNameAsync(GoPayPayment payment)
-    {
-        return payment.IsProduction
-            ? await GetTextAsync(payment.StoreId, "Plugins.Payments.GoPay.Sync.Environment.Production")
-            : await GetTextAsync(payment.StoreId, "Plugins.Payments.GoPay.Sync.Environment.Test");
     }
 
     /// <summary>
@@ -195,7 +159,7 @@ public class GoPayRefundService
             }
 
             return await GetTextAsync(storeId, "Plugins.Payments.GoPay.Refund.Refused.CredentialsRejected",
-                await GetEnvironmentNameAsync(payment), payment.GoId, exception.GoPayDetails);
+                await _localeService.GetEnvironmentNameAsync(payment), payment.GoId, exception.GoPayDetails);
         }
 
         if (exception.NoAnswer)
@@ -237,11 +201,11 @@ public class GoPayRefundService
         if (credentials is null)
         {
             return await GetTextAsync(storeId, "Plugins.Payments.GoPay.Refund.Refused.CredentialsMissing",
-                await GetEnvironmentNameAsync(payment), payment.GoId);
+                await _localeService.GetEnvironmentNameAsync(payment), payment.GoId);
         }
 
         //what is left: of the payment at GoPay, and of the order once the refunds GoPay has not confirmed yet are recorded
-        var refunds = (await _refundRecordService.GetByPaymentRecordIdAsync(payment.Id)).Where(Counts).ToList();
+        var refunds = (await _refundRecordService.GetByPaymentRecordIdAsync(payment.Id)).Where(GoPayRefundRecordService.Counts).ToList();
         var leftInMinorUnits = payment.AmountInMinorUnits - refunds.Sum(refund => refund.AmountInMinorUnits);
         var waiting = decimal.Zero;
         foreach (var refund in refunds.Where(refund => refund.BookedOnUtc is null))
@@ -250,7 +214,7 @@ public class GoPayRefundService
 
         var primaryCurrencyCode = await _currencyService.GetPrimaryStoreCurrencyCodeAsync();
         if (leftInMinorUnits <= 0 || left <= decimal.Zero)
-            return await GetTextAsync(storeId, "Plugins.Payments.GoPay.Refund.Refused.NothingLeft", Format(waiting, primaryCurrencyCode));
+            return await GetTextAsync(storeId, "Plugins.Payments.GoPay.Refund.Refused.NothingLeft", GoPayCurrencyService.Format(waiting, primaryCurrencyCode));
 
         //"Refund" of nopCommerce means all that is left
         var amount = request.IsPartialRefund ? request.AmountToRefund : left;
@@ -260,7 +224,8 @@ public class GoPayRefundService
         if (amount > left)
         {
             return await GetTextAsync(storeId, "Plugins.Payments.GoPay.Refund.Refused.OverTheRest",
-                Format(amount, primaryCurrencyCode), Format(left, primaryCurrencyCode), Format(waiting, primaryCurrencyCode));
+                GoPayCurrencyService.Format(amount, primaryCurrencyCode), GoPayCurrencyService.Format(left, primaryCurrencyCode),
+                GoPayCurrencyService.Format(waiting, primaryCurrencyCode));
         }
 
         //the last refund returns exactly what is left of the charged amount, so that no rounding residue stays at GoPay
@@ -315,11 +280,12 @@ public class GoPayRefundService
                 $"was requested, but the shop could not store it. Order: {order.Id}. {exception.Message}", exception);
         }
 
-        var goPayAmount = Format(_currencyService.FromMinorUnits(amountInMinorUnits), payment.CurrencyCode);
+        var goPayAmount = GoPayCurrencyService.Format(_currencyService.FromMinorUnits(amountInMinorUnits), payment.CurrencyCode);
 
         return string.Equals(payment.CurrencyCode, primaryCurrencyCode, StringComparison.OrdinalIgnoreCase)
             ? await GetTextAsync(storeId, "Plugins.Payments.GoPay.Refund.Requested", goPayAmount, refundId)
-            : await GetTextAsync(storeId, "Plugins.Payments.GoPay.Refund.Requested.Converted", Format(amount, primaryCurrencyCode), goPayAmount, refundId);
+            : await GetTextAsync(storeId, "Plugins.Payments.GoPay.Refund.Requested.Converted",
+                GoPayCurrencyService.Format(amount, primaryCurrencyCode), goPayAmount, refundId);
     }
 
     /// <summary>
@@ -366,7 +332,7 @@ public class GoPayRefundService
 
         var storeId = payment.StoreId;
         var order = await GetOrderAsync(payment.OrderId);
-        var goPayAmount = Format(_currencyService.FromMinorUnits(refund.AmountInMinorUnits), payment.CurrencyCode);
+        var goPayAmount = GoPayCurrencyService.Format(_currencyService.FromMinorUnits(refund.AmountInMinorUnits), payment.CurrencyCode);
         var primaryCurrencyCode = await _currencyService.GetPrimaryStoreCurrencyCodeAsync();
         string sentence;
 
@@ -421,7 +387,7 @@ public class GoPayRefundService
                 (true, _) => "Plugins.Payments.GoPay.Refund.Note.SettledAtGoPay",
                 _ => "Plugins.Payments.GoPay.Refund.Note.NothingLeft"
             };
-            sentence = await GetTextAsync(storeId, resourceName, refundId, goPayAmount, Format(amount, primaryCurrencyCode));
+            sentence = await GetTextAsync(storeId, resourceName, refundId, goPayAmount, GoPayCurrencyService.Format(amount, primaryCurrencyCode));
         }
 
         refund.State = GoPayDefaults.RefundState.SUCCESS;
@@ -448,7 +414,7 @@ public class GoPayRefundService
     {
         //the note first: a request that dies after it leaves the stored state to the next signal, never the other way round
         var sentence = await GetTextAsync(payment.StoreId, "Plugins.Payments.GoPay.Refund.Note.Failed", refund.GoPayRefundId,
-            Format(_currencyService.FromMinorUnits(refund.AmountInMinorUnits), payment.CurrencyCode));
+            GoPayCurrencyService.Format(_currencyService.FromMinorUnits(refund.AmountInMinorUnits), payment.CurrencyCode));
         var goPayValues = await GetGoPayValuesAsync(payment, refund.GoPayRefundId, GoPayDefaults.RefundState.FAILED, refund.AmountInMinorUnits);
 
         var (written, _) = await _noteService.WriteOnceAsync(GoPayDefaults.GetRefundFailedClaimKey(refund.GoPayRefundId), payment, sentence, goPayValues,

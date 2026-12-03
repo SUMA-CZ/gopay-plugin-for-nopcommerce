@@ -1,6 +1,7 @@
 using Newtonsoft.Json.Linq;
 using Nop.Core.Domain.Localization;
 using Nop.Data;
+using Nop.Plugin.Payments.GoPay.Domain;
 using Nop.Services.Localization;
 using Nop.Services.Stores;
 
@@ -172,6 +173,23 @@ public class GoPayLocaleService
         var text = await _localizationService.GetResourceAsync(resourceName, languageId, false, resourceName);
 
         return arguments is { Length: > 0 } ? string.Format(text, arguments) : text;
+    }
+
+    /// <summary>
+    /// Get the name of the environment a payment was created in, for a text meant for the merchant
+    /// </summary>
+    /// <param name="payment">Payment record</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains the name of the environment
+    /// </returns>
+    public virtual async Task<string> GetEnvironmentNameAsync(GoPayPayment payment)
+    {
+        ArgumentNullException.ThrowIfNull(payment);
+
+        return await GetMerchantTextAsync(payment.IsProduction
+            ? "Plugins.Payments.GoPay.Sync.Environment.Production"
+            : "Plugins.Payments.GoPay.Sync.Environment.Test", payment.StoreId);
     }
 
     /// <summary>
