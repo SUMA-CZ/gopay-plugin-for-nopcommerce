@@ -24,6 +24,7 @@ Two things are listed here whenever they change, because shops depend on them:
 
 - Alert `credentials-rejected` is also raised when the checklist, "Test the connection", saving unchanged credentials or
   the cancellation of a payment learns of the rejection.
+- Alerts about an account that only one store uses carry that store and follow its alert settings.
 
 ### Fixed
 

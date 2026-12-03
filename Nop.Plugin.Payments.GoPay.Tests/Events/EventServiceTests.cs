@@ -499,6 +499,38 @@ public class EventServiceTests : EventsTest
     }
 
     [Test]
+    public async Task AlertAboutAnAccountOfOneStoreIsTheAlertOfThatStore()
+    {
+        UseEventLogStub();
+        await SaveSettingsAsync(NewSettings(testGoId: null));
+        await SaveSettingsAsync(NewSettings(), SECOND_STORE_ID);
+        await Get<GoPayAccountStateService>().SetCredentialsAcceptedAsync(false, GO_ID, GoPayDefaults.Scopes);
+        _readFailures[AccountKey()] = new GoPayApiException("GoPay answered 500", 500, "INTERNAL_SERVER_ERROR");
+
+        await ((Func<Task>)RunAsync).Should().ThrowAsync<NopException>();
+
+        _unreadable.Should().ContainSingle().Which.StoreId.Should().Be(SECOND_STORE_ID);
+
+        _readFailures[AccountKey()] = new GoPayApiException("GoPay answered 401", 401, "UNAUTHORIZED", "Invalid credentials");
+        await ((Func<Task>)RunAsync).Should().ThrowAsync<NopException>();
+
+        _alerts.Should().ContainSingle().Which.Context.StoreId.Should().Be(SECOND_STORE_ID);
+    }
+
+    [Test]
+    public async Task AlertAboutAnAccountOfSeveralStoresIsTheAlertOfNoStore()
+    {
+        UseEventLogStub();
+        await SaveSettingsAsync(NewSettings());
+        await Get<GoPayAccountStateService>().SetCredentialsAcceptedAsync(false, GO_ID, GoPayDefaults.Scopes);
+        _readFailures[AccountKey()] = new GoPayApiException("GoPay answered 500", 500, "INTERNAL_SERVER_ERROR");
+
+        await ((Func<Task>)RunAsync).Should().ThrowAsync<NopException>();
+
+        _unreadable.Should().ContainSingle().Which.StoreId.Should().BeNull();
+    }
+
+    [Test]
     public async Task ReadingTheLogProvesCredentialsNobodyCouldAskAboutAndKeepsThePermissionsGrantedMeanwhile()
     {
         await SaveSettingsAsync(NewSettings());

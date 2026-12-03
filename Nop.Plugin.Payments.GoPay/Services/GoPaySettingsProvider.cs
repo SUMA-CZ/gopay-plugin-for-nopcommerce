@@ -125,6 +125,33 @@ public class GoPaySettingsProvider
     }
 
     /// <summary>
+    /// Get the store an alert about an account belongs to: the only store that uses the account now
+    /// </summary>
+    /// <param name="isProduction">Whether it is an account of the production environment; otherwise of the test environment</param>
+    /// <param name="goId">GoID</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains the store identifier; null when no store uses the account or several do
+    /// </returns>
+    public virtual async Task<int?> GetOnlyStoreIdAsync(bool isProduction, string goId)
+    {
+        int? storeId = null;
+        foreach (var store in await _storeService.GetAllStoresAsync())
+        {
+            var credentials = GetActiveCredentials(await GetSettingsAsync(store.Id));
+            if (credentials is null || credentials.IsProduction != isProduction || !credentials.GoId.Equals(goId?.Trim(), StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            if (storeId.HasValue)
+                return null;
+
+            storeId = store.Id;
+        }
+
+        return storeId;
+    }
+
+    /// <summary>
     /// Get the credentials of every distinct GoPay account (environment and GoID) found in the shared settings
     /// and in the settings of each store
     /// </summary>

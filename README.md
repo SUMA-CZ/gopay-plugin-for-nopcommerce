@@ -515,7 +515,8 @@ GoPay keeps events for 30 days. Events older than that are gone.
 - Every setting can be set for all stores or overridden per store with nopCommerce's store selector on the
   configuration page. Each store can have its own GoPay account, environment, currencies and alerts.
 - A payment remembers its store, environment and GoID. Return and notification addresses use the URL of the store
-  the order was placed in. Status checks, refunds and alerts use the settings of the order's store.
+  the order was placed in. Status checks, refunds and alerts use the settings of the order's store. An alert about an
+  account uses the settings of the only store with that account; with several stores, the settings of all stores.
 - A signal is matched to its order by the payment ID, not by the address it arrived at. Stores that share one GoID
   work the same way, and their event log is read once.
 - A customer of one store cannot open the plugin's result pages of, or pay, an order of another store.

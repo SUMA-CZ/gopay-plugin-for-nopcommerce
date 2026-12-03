@@ -110,9 +110,24 @@ public class GoPayEventService
     protected virtual async Task<string> GetAccountNameAsync(bool isProduction, string goId)
     {
         //an account can serve several stores, so its texts are in the first language of the shop
+        return await GetAccountNameAsync(isProduction, goId, 0);
+    }
+
+    /// <summary>
+    /// Get the words an account is named with in a text for the merchant of a store
+    /// </summary>
+    /// <param name="isProduction">Whether it is an account of the production environment; otherwise of the test environment</param>
+    /// <param name="goId">GoID</param>
+    /// <param name="storeId">Store identifier; 0 for the first language of the shop</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains the GoID with its environment
+    /// </returns>
+    protected virtual async Task<string> GetAccountNameAsync(bool isProduction, string goId, int storeId)
+    {
         return await _localeService.GetMerchantTextAsync(isProduction
             ? "Plugins.Payments.GoPay.Events.Account.Production"
-            : "Plugins.Payments.GoPay.Events.Account.Test", 0, goId);
+            : "Plugins.Payments.GoPay.Events.Account.Test", storeId, goId);
     }
 
     /// <summary>
@@ -229,8 +244,11 @@ public class GoPayEventService
             }
         });
 
-        //the log can be read: a later failure counts from its own start
+        //the log can be read: a later failure counts from its own start, whichever store the alert was raised for
+        var storeId = await _settingsProvider.GetOnlyStoreIdAsync(credentials.IsProduction, credentials.GoId);
         await _alertService.ResolveAsync(GoPayDefaults.AlertCode.EVENT_LOG_UNREADABLE, key: credentials.AccountKey);
+        if (storeId.HasValue)
+            await _alertService.ResolveAsync(GoPayDefaults.AlertCode.EVENT_LOG_UNREADABLE, storeId, credentials.AccountKey);
     }
 
     /// <summary>
@@ -251,13 +269,18 @@ public class GoPayEventService
             state.EventLogError = message;
         });
 
+        //an account of one store is the business of that store: its alerts go where the settings of the store say
+        var storeId = await _settingsProvider.GetOnlyStoreIdAsync(credentials.IsProduction, credentials.GoId);
+        var accountName = await GetAccountNameAsync(credentials.IsProduction, credentials.GoId, storeId ?? 0);
+
         if (exception is not GoPayApiException { CredentialsRejected: true } apiException)
         {
             //the alert service raises it once the failures have lasted long enough, and not again while they go on
             await _alertService.RaiseAsync(GoPayDefaults.AlertCode.EVENT_LOG_UNREADABLE, new GoPayAlertContext
             {
                 Key = credentials.AccountKey,
-                Message = await _localeService.GetMerchantTextAsync("Plugins.Payments.GoPay.Events.Unreadable", 0, await GetAccountNameAsync(credentials)),
+                StoreId = storeId,
+                Message = await _localeService.GetMerchantTextAsync("Plugins.Payments.GoPay.Events.Unreadable", storeId ?? 0, accountName),
                 GoPayDetails = (exception as GoPayApiException)?.GoPayDetails ?? exception.Message
             });
 
@@ -271,7 +294,8 @@ public class GoPayEventService
         await _alertService.RaiseAsync(GoPayDefaults.AlertCode.CREDENTIALS_REJECTED, new GoPayAlertContext
         {
             Key = credentials.AccountKey,
-            Message = await _localeService.GetMerchantTextAsync("Plugins.Payments.GoPay.Events.CredentialsRejected", 0, await GetAccountNameAsync(credentials)),
+            StoreId = storeId,
+            Message = await _localeService.GetMerchantTextAsync("Plugins.Payments.GoPay.Events.CredentialsRejected", storeId ?? 0, accountName),
             GoPayDetails = apiException.GoPayDetails
         });
     }
