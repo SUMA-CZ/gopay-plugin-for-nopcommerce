@@ -448,6 +448,7 @@ Other rules:
 - If GoPay does not answer a refund request, answers with an error on its side, or its answer cannot be read, it is
   not known whether GoPay took it. Check the payment in the GoPay account before repeating it. A refund GoPay did take
   is recorded on the order once it is settled.
+- One refund of an order is requested at a time. A second click while GoPay is being asked sends nothing.
 - Refunds go back to the method the customer paid with.
 
 ## Alerts

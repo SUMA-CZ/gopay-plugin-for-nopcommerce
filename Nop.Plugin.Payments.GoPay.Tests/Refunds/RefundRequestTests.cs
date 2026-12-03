@@ -217,6 +217,41 @@ public class RefundRequestTests : RefundTest
         message.Should().Be(Text("Refused.CredentialsMissing", "test", "8000000001"));
     }
 
+    [Test]
+    public async Task SecondClickWhileTheFirstRequestWaitsForGoPaySendsNothing()
+    {
+        var (order, _) = await CreatePaidOrderAsync();
+        string secondMessage = null;
+        Client.Setup(client => client.CreateRefundAsync(It.IsAny<GoPayCredentials>(), It.IsAny<string>(), It.IsAny<long>(), It.IsAny<int?>()))
+            .Returns(async (GoPayCredentials credentials, string paymentId, long amount, int? orderId) =>
+            {
+                RefundRequests.Add((credentials, paymentId, amount, orderId));
+                secondMessage ??= await RequestAsync(order, 30M);
+
+                return GoPayHasRefund(REFUND_ID, amount, GoPayDefaults.RefundState.REQUESTED, paymentId);
+            });
+
+        var message = await RequestAsync(order, 30M);
+
+        RefundRequests.Should().ContainSingle();
+        message.Should().Be(Text("Requested", "30.00 USD", REFUND_ID));
+        secondMessage.Should().Be(Text("Refused.InProgress"));
+        (await Claims.Table.AnyAsync(claim => claim.ClaimKey == GoPayDefaults.GetRefundRequestClaimKey(order.Id))).Should().BeFalse("it is held only while GoPay is asked");
+    }
+
+    [Test]
+    public async Task RequestThatFailedDoesNotStandInTheWayOfTheNextOne()
+    {
+        var (order, _) = await CreatePaidOrderAsync();
+        RefundRequestFailure = () => new InvalidOperationException("the database is away");
+        await RequestAsync(order, 30M);
+        RefundRequestFailure = null;
+
+        var message = await RequestAsync(order, 30M);
+
+        message.Should().Be(Text("Requested", "30.00 USD", REFUND_ID));
+    }
+
     #endregion
 
     #region Refused by GoPay

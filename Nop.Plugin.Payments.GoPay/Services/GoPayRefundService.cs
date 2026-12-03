@@ -212,6 +212,38 @@ public class GoPayRefundService
                 await _localeService.GetEnvironmentNameAsync(payment), payment.GoId);
         }
 
+        //one request at a time: what is left is computed from the refunds that are stored, and this one is stored only after GoPay took it
+        var claimKey = GoPayDefaults.GetRefundRequestClaimKey(order.Id);
+        if (!await _claimService.TryClaimAsync(claimKey, order.Id))
+            return await GetTextAsync(storeId, "Plugins.Payments.GoPay.Refund.Refused.InProgress");
+
+        var claim = await _claimService.GetAsync(claimKey);
+        try
+        {
+            return await RequestRefundAsync(request, payment, credentials);
+        }
+        finally
+        {
+            await _claimService.ReleaseAsync(claim);
+        }
+    }
+
+    /// <summary>
+    /// Ask GoPay for a refund of a payment; see <see cref="RequestAsync"/>.
+    /// Only the request that holds the right to request refunds of the order comes here
+    /// </summary>
+    /// <param name="request">Request of nopCommerce</param>
+    /// <param name="payment">Payment record</param>
+    /// <param name="credentials">Credentials of the account the payment was created with</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains the sentence for the merchant
+    /// </returns>
+    private async Task<string> RequestRefundAsync(RefundPaymentRequest request, GoPayPayment payment, GoPayCredentials credentials)
+    {
+        var order = request.Order;
+        var storeId = order.StoreId;
+
         //what is left: of the payment at GoPay, and of the order once the refunds GoPay has not confirmed yet are recorded
         var refunds = (await _refundRecordService.GetByPaymentRecordIdAsync(payment.Id)).Where(GoPayRefundRecordService.Counts).ToList();
         var leftInMinorUnits = payment.AmountInMinorUnits - refunds.Sum(refund => refund.AmountInMinorUnits);

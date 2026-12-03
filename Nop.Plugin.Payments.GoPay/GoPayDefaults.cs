@@ -400,6 +400,17 @@ public class GoPayDefaults
     }
 
     /// <summary>
+    /// Gets the key of the claim "a refund of this order is being requested". It is held only while one request asks GoPay,
+    /// so that two requests at the same moment (a double click) do not both find the same rest and both send a refund
+    /// </summary>
+    /// <param name="orderId">Order identifier</param>
+    /// <returns>Claim key</returns>
+    public static string GetRefundRequestClaimKey(int orderId)
+    {
+        return $"refund-request:{orderId}";
+    }
+
+    /// <summary>
     /// Gets the key of the claim "refunds are being booked on this order". It is held only while one request books,
     /// so that two refunds of one order are never added to the refunded amount at the same moment
     /// </summary>

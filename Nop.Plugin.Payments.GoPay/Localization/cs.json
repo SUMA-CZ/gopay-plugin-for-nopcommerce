@@ -287,6 +287,7 @@
   "Plugins.Payments.GoPay.Refund.Refused.CredentialsMissing": "O vrácení peněz nebylo požádáno: platba byla vytvořena v prostředí „{0}“ s GoID {1} a přístupové údaje tohoto účtu už v nastavení pluginu nejsou.",
   "Plugins.Payments.GoPay.Refund.Refused.CredentialsRejected": "O vrácení peněz nebylo požádáno: GoPay odmítl přihlašovací údaje prostředí „{0}“, GoID {1}. Zkontrolujte GoID, Client ID a Client Secret na konfigurační stránce pluginu. GoPay: {2}",
   "Plugins.Payments.GoPay.Refund.Refused.GoPayError": "GoPay žádost o vrácení peněz odmítl. Nic se nezměnilo. GoPay: {0}",
+  "Plugins.Payments.GoPay.Refund.Refused.InProgress": "O vrácení peněz nebylo požádáno: právě se žádá o jiné vrácení u této objednávky. Otevřete objednávku znovu a podívejte se, jak to dopadlo.",
   "Plugins.Payments.GoPay.Refund.Refused.NoAmount": "O vrácení peněz nebylo požádáno: částka k vrácení je nulová.",
   "Plugins.Payments.GoPay.Refund.Refused.NoPayment": "O vrácení peněz nebylo požádáno: objednávka nebyla zaplacena platbou GoPay, kterou tento plugin zná. Vraťte peníze jinou cestou a zaznamenejte to offline vrácením.",
   "Plugins.Payments.GoPay.Refund.Refused.NothingLeft": "O vrácení peněz nebylo požádáno: už není co vracet. U GoPay je požádáno o vrácení {0} a čeká se na potvrzení.",

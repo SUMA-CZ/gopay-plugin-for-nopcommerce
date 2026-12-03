@@ -287,6 +287,7 @@
   "Plugins.Payments.GoPay.Refund.Refused.CredentialsMissing": "The refund was not requested: the payment was created in the {0} environment with GoID {1}, and the credentials of that account are no longer in the configuration of the plugin.",
   "Plugins.Payments.GoPay.Refund.Refused.CredentialsRejected": "The refund was not requested: GoPay rejected the credentials of the {0} environment, GoID {1}. Check the GoID, the Client ID and the Client Secret on the configuration page of the plugin. GoPay: {2}",
   "Plugins.Payments.GoPay.Refund.Refused.GoPayError": "GoPay refused the refund request. Nothing was changed. GoPay: {0}",
+  "Plugins.Payments.GoPay.Refund.Refused.InProgress": "The refund was not requested: another refund of this order is being requested at this moment. Open the order again to see how it ended.",
   "Plugins.Payments.GoPay.Refund.Refused.NoAmount": "The refund was not requested: there is no amount to refund.",
   "Plugins.Payments.GoPay.Refund.Refused.NoPayment": "The refund was not requested: the order was not paid by a GoPay payment this plugin knows. Return the money another way and record it with the offline refund.",
   "Plugins.Payments.GoPay.Refund.Refused.NothingLeft": "The refund was not requested: nothing is left to refund. Refunds of {0} have been requested at GoPay and wait for its confirmation.",

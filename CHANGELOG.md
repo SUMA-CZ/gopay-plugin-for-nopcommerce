@@ -31,6 +31,7 @@ Two things are listed here whenever they change, because shops depend on them:
 Refunds:
 
 - An error on GoPay's side and an answer that cannot be read were told as a refusal ("Nothing was changed").
+- Two refund requests at the same moment (a double click) were both sent.
 
 Orders:
 
