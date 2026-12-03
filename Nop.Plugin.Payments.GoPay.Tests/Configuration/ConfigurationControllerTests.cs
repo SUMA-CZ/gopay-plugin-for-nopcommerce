@@ -599,6 +599,37 @@ public class ConfigurationControllerTests : ConfigurationTest
         AccountStateService.Verify(service => service.SetCredentialsRejectedAsync(false, GO_ID, "HTTP 401, UNAUTHORIZED, Wrong credentials"), Times.Once);
     }
 
+    [TestCase(null)]
+    [TestCase(429)]
+    public async Task RejectedCredentialsThatDidNotChangeStayRejectedWhenGoPayGivesNoVerdict(int? statusCode)
+    {
+        await PostAsync(NewTestEnvironmentModel());
+        AccountStateService.Setup(service => service.AreCredentialsRejectedAsync(false, GO_ID)).ReturnsAsync(true);
+        GoPayRejects(statusCode);
+
+        await PostAsync(new ConfigurationModel { TestGoId = GO_ID, TestClientId = CLIENT_ID });
+
+        //otherwise the next rejection would be news and would be alerted again
+        AccountStateService.Verify(service => service.SetCredentialsNotCheckedAsync(It.IsAny<bool>(), It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+        AccountStateService.Verify(service => service.SetCredentialsRejectedAsync(It.IsAny<bool>(), It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+        Notifications.Last().Type.Should().Be(WARNING);
+    }
+
+    [TestCase(200)]
+    [TestCase(302)]
+    [TestCase(408)]
+    [TestCase(429)]
+    public async Task AnswerThatIsNoRefusalIsNotARejection(int statusCode)
+    {
+        GoPayRejects(statusCode);
+
+        await PostAsync(NewTestEnvironmentModel());
+
+        AccountStateService.Verify(service => service.SetCredentialsRejectedAsync(It.IsAny<bool>(), It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+        AccountStateService.Verify(service => service.SetCredentialsNotCheckedAsync(false, GO_ID, It.IsAny<string>()), Times.Once);
+        Notifications.Last().Type.Should().Be(WARNING);
+    }
+
     [Test]
     public async Task ScopesThatGoPayDidNotGrantAreReported()
     {

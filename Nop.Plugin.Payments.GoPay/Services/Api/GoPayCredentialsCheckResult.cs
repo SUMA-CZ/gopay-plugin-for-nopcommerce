@@ -37,4 +37,11 @@ public class GoPayCredentialsCheckResult
     /// Gets or sets the failure, when the credentials were not accepted; it carries GoPay's own answer
     /// </summary>
     public GoPayApiException Error { get; set; }
+
+    /// <summary>
+    /// Gets a value indicating whether GoPay refused the credentials: the Client ID and the Client Secret (401), the request for access
+    /// (400, 403) or the GoID (400, 403, 404). No answer, an error on GoPay's side, too many requests and an answer that cannot
+    /// be read say nothing about the credentials
+    /// </summary>
+    public bool Refused => Error?.StatusCode is 400 or 401 or 403 or 404;
 }

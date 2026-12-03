@@ -1,4 +1,3 @@
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Nop.Core;
 using Nop.Plugin.Payments.GoPay.Factories;
@@ -110,14 +109,15 @@ public class GoPayController : BasePaymentController
         var error = result?.Error;
         var goPayDetails = error?.GoPayDetails ?? string.Empty;
 
-        //no verdict of GoPay on credentials that did not change: what GoPay said about them last time stays
         var previousCredentials = _settingsProvider.GetCredentials(previousSettings, isProduction);
         var unchanged = previousCredentials is not null &&
             previousCredentials.GoId == credentials.GoId &&
             previousCredentials.ClientId == credentials.ClientId &&
             previousCredentials.ClientSecret == credentials.ClientSecret;
-        var noVerdict = error is null || error.NoAnswer || error.StatusCode >= StatusCodes.Status500InternalServerError;
-        if (noVerdict && unchanged && await _accountStateService.AreCredentialsAcceptedAsync(isProduction, credentials.GoId))
+        var refused = result?.Refused ?? false;
+
+        //no verdict of GoPay on credentials that did not change: what GoPay said about them last time stays, acceptance or rejection
+        if (!refused && unchanged && await _accountStateService.AreCredentialsAcceptedAsync(isProduction, credentials.GoId))
         {
             _notificationService.WarningNotification(string.Format(
                 await _localizationService.GetResourceAsync("Plugins.Payments.GoPay.Configuration.Credentials.NotChecked"), environment, goPayDetails));
@@ -127,9 +127,11 @@ public class GoPayController : BasePaymentController
 
         //only a refusal of GoPay is a rejection. New credentials GoPay could not be asked about are not known to work:
         //the payment option is not offered with them, and they are checked again when this page is opened
-        if (noVerdict)
+        if (!refused)
         {
-            await _accountStateService.SetCredentialsNotCheckedAsync(isProduction, credentials.GoId, goPayDetails);
+            if (!unchanged || !await _accountStateService.AreCredentialsRejectedAsync(isProduction, credentials.GoId))
+                await _accountStateService.SetCredentialsNotCheckedAsync(isProduction, credentials.GoId, goPayDetails);
+
             _notificationService.WarningNotification(string.Format(await _localizationService.GetResourceAsync(error is { NoAnswer: true }
                 ? "Plugins.Payments.GoPay.Configuration.Credentials.Unreachable"
                 : "Plugins.Payments.GoPay.Configuration.Credentials.Failed"), environment, goPayDetails));
@@ -140,14 +142,11 @@ public class GoPayController : BasePaymentController
         await _accountStateService.SetCredentialsRejectedAsync(isProduction, credentials.GoId, goPayDetails);
 
         //the client tells when GoPay accepted the Client ID and the Client Secret and refused them for the GoID
-        var reason = error switch
-        {
-            null => "Plugins.Payments.GoPay.Configuration.Credentials.Failed",
-            _ when result.GoIdRejected => "Plugins.Payments.GoPay.Configuration.Credentials.GoIdNotUsable",
-            { NoAnswer: true } => "Plugins.Payments.GoPay.Configuration.Credentials.Unreachable",
-            { CredentialsRejected: true } => "Plugins.Payments.GoPay.Configuration.Credentials.WrongClient",
-            _ => "Plugins.Payments.GoPay.Configuration.Credentials.Failed"
-        };
+        var reason = result.GoIdRejected
+            ? "Plugins.Payments.GoPay.Configuration.Credentials.GoIdNotUsable"
+            : error.CredentialsRejected
+                ? "Plugins.Payments.GoPay.Configuration.Credentials.WrongClient"
+                : "Plugins.Payments.GoPay.Configuration.Credentials.Failed";
         _notificationService.ErrorNotification(string.Format(await _localizationService.GetResourceAsync(reason), environment, goPayDetails));
     }
 

@@ -162,6 +162,23 @@ public class ChecklistItemTests : GoPayTest
         (await Get<GoPayAccountStateService>().AreCredentialsRejectedAsync(false, GO_ID)).Should().BeTrue();
     }
 
+    [TestCase(200)]
+    [TestCase(302)]
+    [TestCase(408)]
+    [TestCase(429)]
+    [TestCase(503)]
+    public async Task AnswerThatIsNoRefusalLeavesAcceptedCredentialsAccepted(int statusCode)
+    {
+        //an answer that cannot be read, a redirection, a time limit or too many requests say nothing about the credentials
+        await Get<GoPayAccountStateService>().SetCredentialsAcceptedAsync(false, GO_ID, GoPayDefaults.Scopes);
+        await MakeTheLastCheckOldAsync();
+        GoPayAnswersTheCheck(new GoPayCredentialsCheckResult { Error = new GoPayApiException("GoPay answered", statusCode) });
+
+        (await CheckAsync<CredentialsChecklistItem>())[0].Status.Should().Be(GoPayChecklistStatus.Warning);
+
+        (await Get<GoPayAccountStateService>().AreCredentialsAcceptedAsync(false, GO_ID)).Should().BeTrue();
+    }
+
     [Test]
     public async Task GoPayThatDoesNotAnswerLeavesAcceptedCredentialsAcceptedWithAWarning()
     {

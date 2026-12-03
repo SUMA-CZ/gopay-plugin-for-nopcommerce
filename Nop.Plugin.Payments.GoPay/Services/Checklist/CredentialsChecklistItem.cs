@@ -1,4 +1,3 @@
-using Microsoft.AspNetCore.Http;
 using Nop.Plugin.Payments.GoPay.Services.Api;
 using Nop.Services.Helpers;
 using Nop.Services.Localization;
@@ -61,8 +60,8 @@ public class CredentialsChecklistItem : GoPayChecklistItem
             var check = await _goPayHttpClient.CheckCredentialsAsync(credentials);
             if (check?.Accepted ?? false)
                 await _accountStateService.SetCredentialsAcceptedAsync(credentials.IsProduction, credentials.GoId, check.GrantedScopes);
-            else if (check?.Error is { NoAnswer: false, StatusCode: < StatusCodes.Status500InternalServerError } refusal)
-                await _accountStateService.SetCredentialsRejectedAsync(credentials.IsProduction, credentials.GoId, refusal.GoPayDetails);
+            else if (check is { Refused: true })
+                await _accountStateService.SetCredentialsRejectedAsync(credentials.IsProduction, credentials.GoId, check.Error.GoPayDetails);
             else
                 noAnswer = check?.Error?.GoPayDetails ?? string.Empty;
 

@@ -28,6 +28,11 @@ Orders:
   The built-in English text stands in.
 - Deleting an order did not cancel its untouched payment at GoPay.
 
+Connection:
+
+- Answers 408, 429, 3xx and answers that cannot be read counted as rejected credentials.
+- Rejected credentials became "not checked" when they were saved unchanged while GoPay did not answer.
+
 Admin:
 
 - nopCommerce's "Edit" window of the plugin switched off the notice about the fallback currency and the block on the
