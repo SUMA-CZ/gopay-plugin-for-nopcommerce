@@ -1,5 +1,3 @@
-
-
 namespace Nop.Plugin.Payments.GoPay.Services.Checklist;
 
 /// <summary>

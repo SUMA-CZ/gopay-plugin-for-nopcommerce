@@ -52,9 +52,10 @@ public class EventLogTaskChecklistItem : GoPayChecklistItem
         }
 
         //a run that did not succeed ends later than the last success; a task that never ran has neither time
+        var (periods, shortestPeriod) = GoPayDefaults.EventLogTaskOverdue;
         if (task.LastSuccessUtc is null)
             results.Add(await ResultAsync(GoPayChecklistStatus.Warning, GoPayDefaults.AdminPath.ScheduleTasks, "Task.NeverSucceeded", task.Name));
-        else if (task.LastEndUtc > task.LastSuccessUtc.Value.AddSeconds(1) || task.LastSuccessUtc < DateTime.UtcNow.AddSeconds(-3 * Math.Max(task.Seconds, 60)))
+        else if (task.LastEndUtc > task.LastSuccessUtc.Value.AddSeconds(1) || task.LastSuccessUtc < DateTime.UtcNow.AddSeconds(-periods * Math.Max(task.Seconds, shortestPeriod)))
         {
             results.Add(await ResultAsync(GoPayChecklistStatus.Warning, GoPayDefaults.AdminPath.ScheduleTasks, "Task.Failing", task.Name,
                 await FormatTimeAsync(task.LastSuccessUtc.Value)));

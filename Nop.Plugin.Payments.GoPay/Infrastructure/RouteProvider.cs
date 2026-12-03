@@ -44,7 +44,7 @@ public class RouteProvider : BaseRouteProvider, IRouteProvider
             pattern: GoPayDefaults.NotificationPath,
             defaults: new { controller = "GoPayNotification", action = "Notification" });
 
-        endpointRouteBuilder.MapControllerRoute(name: GoPayDefaults.WebhookRouteName,
+        endpointRouteBuilder.MapControllerRoute(name: GoPayDefaults.Route.Webhook,
             pattern: GoPayDefaults.WebhookPath,
             defaults: new { controller = "GoPayNotification", action = "Webhook" });
 

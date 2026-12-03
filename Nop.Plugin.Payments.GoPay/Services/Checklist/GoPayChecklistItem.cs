@@ -1,5 +1,6 @@
-using Nop.Services.Helpers;
 using System.Globalization;
+using Nop.Services.Helpers;
+using Nop.Services.Localization;
 
 namespace Nop.Plugin.Payments.GoPay.Services.Checklist;
 
@@ -11,14 +12,14 @@ public abstract class GoPayChecklistItem : IGoPayChecklistItem
     #region Fields
 
     private readonly IDateTimeHelper _dateTimeHelper;
-    private readonly Nop.Services.Localization.ILocalizationService _localizationService;
+    private readonly ILocalizationService _localizationService;
 
     #endregion
 
     #region Ctor
 
     protected GoPayChecklistItem(IDateTimeHelper dateTimeHelper,
-        Nop.Services.Localization.ILocalizationService localizationService)
+        ILocalizationService localizationService)
     {
         _dateTimeHelper = dateTimeHelper;
         _localizationService = localizationService;

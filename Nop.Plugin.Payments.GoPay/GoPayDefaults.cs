@@ -125,7 +125,7 @@ public class GoPayDefaults
     /// <summary>
     /// Gets the scopes requested with every access token (space-separated)
     /// </summary>
-    public static string Scopes => "payment:read payment:write event:read shared:read";
+    public static string Scopes => $"{Scope.PAYMENT_READ} {Scope.PAYMENT_WRITE} {Scope.EVENT_READ} {Scope.SHARED_READ}";
 
     /// <summary>
     /// Gets the event types read from the event log (comma-separated)
@@ -179,11 +179,6 @@ public class GoPayDefaults
     /// a key the plugin does not hold makes it ask again, and nobody should be able to make it ask without end
     /// </summary>
     public static TimeSpan WebhookKeyRefetchInterval => TimeSpan.FromMinutes(1);
-
-    /// <summary>
-    /// Gets the name of the route webhooks are received at
-    /// </summary>
-    public static string WebhookRouteName => "Plugin.Payments.GoPay.Webhook";
 
     /// <summary>
     /// Gets the shortest time between two records of a refused webhook with one account: anybody can send a webhook,
@@ -351,6 +346,17 @@ public class GoPayDefaults
     public static TimeSpan PaymentCheckFreshness => TimeSpan.FromSeconds(10);
 
     /// <summary>
+    /// Gets the number of periods of the event log task, and the shortest period (in seconds) taken for it, after which
+    /// the checklist says that its last successful run is too old
+    /// </summary>
+    public static (int Periods, int ShortestPeriod) EventLogTaskOverdue => (3, 60);
+
+    /// <summary>
+    /// Gets the time after which redacting a content is given up; such a content is not recorded at all
+    /// </summary>
+    public static TimeSpan RedactionTimeout => TimeSpan.FromSeconds(2);
+
+    /// <summary>
     /// Gets the number of days the checklist looks back for alerts and refused webhooks
     /// </summary>
     public static int ChecklistAlertDays => 7;
@@ -456,6 +462,11 @@ public class GoPayDefaults
         /// Gets the name of the route GoPay's notification is sent to
         /// </summary>
         public static string Notification => "Plugin.Payments.GoPay.Notification";
+
+        /// <summary>
+        /// Gets the name of the route GoPay's webhooks are sent to
+        /// </summary>
+        public static string Webhook => "Plugin.Payments.GoPay.Webhook";
 
         /// <summary>
         /// Gets the name of the route of the "payment failed" page of an order whose payment could not be created

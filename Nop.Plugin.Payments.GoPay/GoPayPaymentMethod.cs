@@ -428,7 +428,7 @@ public class GoPayPaymentMethod : BasePlugin, IPaymentMethod, IWidgetPlugin
         //texts added by the new version; the existing ones stay as they are, with the merchant's edits
         await _localeService.AddMissingAsync();
 
-        //the message template of the alert e-mails came with version 0.3.0; an existing one stays as the merchant has it
+        //an existing message template of the alert e-mails stays as the merchant has it
         await _alertMessageService.InstallTemplateAsync();
 
         //nopCommerce's "Edit" window of the plugin could switch the widget off before version 1.1

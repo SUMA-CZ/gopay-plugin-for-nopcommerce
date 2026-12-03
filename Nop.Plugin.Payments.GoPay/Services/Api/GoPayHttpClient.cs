@@ -21,11 +21,6 @@ public class GoPayHttpClient
 {
     #region Constants
 
-    /// <summary>
-    /// The scope the event log is read with
-    /// </summary>
-    private const string EVENT_SCOPE = "event:read";
-
     private const string FORM_CONTENT_TYPE = "application/x-www-form-urlencoded";
     private const string PAYMENT_SECRET = "payment_secret";
 

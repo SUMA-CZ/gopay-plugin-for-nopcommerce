@@ -51,8 +51,7 @@ public static class GoPayRedactor
 
     #region Fields
 
-    //a content that takes longer than this to redact is not recorded at all
-    private static readonly TimeSpan _timeout = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan _timeout = GoPayDefaults.RedactionTimeout;
 
     private static readonly Regex _contactJsonRegex = new($"\"(?<name>{CONTACT_NAMES})\"(?<separator>\\s*:\\s*)\"(?<value>(?:[^\"\\\\]|\\\\.)*)\"?", OPTIONS, _timeout);
     private static readonly Regex _contactPairRegex = new($"(?<![\\w-])(?<name>{CONTACT_NAMES})=(?<value>[^&\\s\"']*)", OPTIONS, _timeout);

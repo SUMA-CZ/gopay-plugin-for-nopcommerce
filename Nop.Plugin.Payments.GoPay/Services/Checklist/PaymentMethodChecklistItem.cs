@@ -66,7 +66,8 @@ public class PaymentMethodChecklistItem : GoPayChecklistItem
         results.Add(await ResultAsync(GoPayChecklistStatus.Ok, null, "Method.Active"));
 
         //the limits are in the description of the plugin (Configuration - Local plugins - Edit)
-        var descriptor = (await _paymentPluginManager.LoadPluginBySystemNameAsync(GoPayDefaults.SystemName))?.PluginDescriptor;
+        var paymentMethod = await _paymentPluginManager.LoadPluginBySystemNameAsync(GoPayDefaults.SystemName);
+        var descriptor = paymentMethod?.PluginDescriptor;
         var roleIds = descriptor?.LimitedToCustomerRoles ?? new List<int>();
         var storeIds = descriptor?.LimitedToStores ?? new List<int>();
         var limitedToRoles = false;
@@ -93,7 +94,6 @@ public class PaymentMethodChecklistItem : GoPayChecklistItem
                 : await ResultAsync(GoPayChecklistStatus.Warning, GoPayDefaults.AdminPath.CatalogSettings, "Method.RolesIgnored", string.Join(", ", names)));
         }
 
-        var paymentMethod = await _paymentPluginManager.LoadPluginBySystemNameAsync(GoPayDefaults.SystemName);
         var restrictedCountries = paymentMethod is null ? 0 : (await _paymentPluginManager.GetRestrictedCountryIdsAsync(paymentMethod)).Count;
         if (restrictedCountries > 0)
             results.Add(await ResultAsync(GoPayChecklistStatus.Ok, GoPayDefaults.AdminPath.PaymentRestrictions, "Method.RestrictedCountries", restrictedCountries));
