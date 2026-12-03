@@ -133,6 +133,10 @@ Install the newer version the same way and restart. Settings, texts and payment 
 texts that are missing and never overwrites existing ones, so a changed default text does not reach a shop that
 already has the old one. Such changes are listed in the changelog.
 
+nopCommerce keeps the limits of a plugin to stores and customer roles and its display order in the folder of the
+plugin, and an upload replaces that folder. They are lost with an update of any plugin. If a limit keeps customers
+from the test gateway, deactivate the payment option before the update, and set the limit again after the restart.
+
 ### Uninstalling
 
 Uninstalling removes the settings, the texts, the message template, the schedule task and the activation as a
@@ -506,8 +510,9 @@ only matches `[GoPay] Alert`.
 ## The schedule task
 
 Installing adds the schedule task "Read event log (GoPay plugin)" (System → Schedule tasks), every 300 seconds by
-default. It reads GoPay's event log for each GoID the plugin is configured with, processes events it has not seen,
-and prunes the record of exchanges.
+default. It reads GoPay's event log of each account in use (the GoID of the environment each store uses) and of each
+account with an open payment or refund, processes events it has not seen, and prunes the record of exchanges. An
+account whose credentials GoPay rejected is left out until GoPay accepts them.
 
 Without it a payment whose notification did not arrive stays unconfirmed until the customer or an admin opens the
 order, and refunds are confirmed only that way or by a webhook.
@@ -545,7 +550,8 @@ Limits:
 - Saving a quick setup step with a store selected turns every value of that step into an override for that store,
   including values left unchanged.
 - nopCommerce shows the "GoPay payments" block on the admin order page according to the store the admin is opened
-  on, not the order's store. If the plugin is limited to stores, open admin on one of them.
+  on, not the order's store. If the plugin is limited to stores, open admin on one of them. If it is limited to
+  customer roles, only admins with one of these roles see the block.
 - Not verified: notifications and webhooks with several stores, and stores on HTTPS domains. The check ran with two
   stores on local addresses that GoPay cannot reach.
 

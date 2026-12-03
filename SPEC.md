@@ -81,8 +81,9 @@ confirms it a little later; the money goes back to the method the customer used.
 - **CHK-1 (Must)** The plugin appears in nopCommerce checkout as one payment option, in multi-step and in one-page
   checkout, with a name and a description. Both are the merchant's to write, per language. A shop whose customers do
   not know GoPay can call the option "Pay by card".
-- **CHK-2 (Must)** No text a customer sees assumes they know GoPay. The default texts of the option and of the result
-  pages (section 4.4) describe the payment in general words; the merchant can change every one of them.
+- **CHK-2 (Must)** No text a customer sees assumes they know GoPay. The default description of the option and the
+  default texts of the result pages (section 4.4) describe the payment in general words. The default name of the
+  option is "GoPay". The merchant can change every one of them.
 - **CHK-3 (Should)** The logo shown next to the option is the merchant's choice: GoPay's logo, a neutral "card
   payment" logo shipped with the plugin, or none.
 - **CHK-4 (Must)** The option is offered only when the plugin can actually take the payment: it is configured, the
@@ -203,8 +204,9 @@ Four signals, all leading to the same status check. The first three need no sett
   This is what marks an order paid when the customer pays and then closes the browser without returning to the shop.
   Because the call itself proves nothing, anyone could send one; that is harmless, since only GoPay's answer to the
   status check changes anything.
-- **NOT-3 (Must) Event log.** The plugin regularly reads GoPay's event log for each GoID it is configured with and
-  acts on every event it has not seen: payment paid, cancelled or expired, refund settled or failed. This is how
+- **NOT-3 (Must) Event log.** The plugin regularly reads GoPay's event log of each account in use, and of each account
+  with an open payment or refund, and acts on every event it has not seen: payment paid, cancelled or expired, refund
+  settled or failed. An account whose credentials GoPay rejected is left out until GoPay accepts them. This is how
   nothing is missed when a notification did not arrive, and how a failed refund is noticed at all. It runs as a
   nopCommerce scheduled task, which the merchant can retime or switch off. Events older than 30 days are gone at
   GoPay.
