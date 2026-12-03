@@ -351,6 +351,29 @@ public class GoPaySynchronizer
     #region Paid
 
     /// <summary>
+    /// Get the payment of an order that was paid before another one: GoPay reports it as paid, its money was not returned in full
+    /// and its note says that it was dealt with. Two payments that become paid at the same moment are no such payments of each other
+    /// </summary>
+    /// <param name="payment">Payment record of the other one</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains the GoPay payment identifier; null when there is no such payment
+    /// </returns>
+    private async Task<string> GetPaidBeforeAsync(GoPayPayment payment)
+    {
+        var others = (await _paymentRecordService.GetByOrderIdAsync(payment.OrderId))
+            .Where(other => other.Id != payment.Id && other.State is GoPayDefaults.PaymentState.PAID or GoPayDefaults.PaymentState.PARTIALLY_REFUNDED)
+            .OrderBy(other => other.Id);
+        foreach (var other in others)
+        {
+            if (await _claimService.GetAsync(GoPayDefaults.GetNoteClaimKey(other.GoPayPaymentId, GoPayDefaults.PaymentState.PAID)) is not null)
+                return other.GoPayPaymentId;
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// Get what a paid payment means for its order as the order is now, without changing anything
     /// </summary>
     /// <param name="payment">Payment record</param>
@@ -381,12 +404,16 @@ public class GoPaySynchronizer
         }
 
         //paid by hand in admin (a partly refunded order was paid as well, although nopCommerce would let it be marked again)
-        if (order.PaymentStatus is PaymentStatus.Paid or PaymentStatus.PartiallyRefunded)
-            return (PaidEffect.PaidOtherwise, null);
+        var paidOtherwise = order.PaymentStatus is PaymentStatus.Paid or PaymentStatus.PartiallyRefunded;
+        if (!paidOtherwise && !_orderProcessingService.CanMarkOrderAsPaid(order))
+            return (PaidEffect.OrderNotPayable, null);
 
-        return _orderProcessingService.CanMarkOrderAsPaid(order)
-            ? (PaidEffect.Markable, null)
-            : (PaidEffect.OrderNotPayable, null);
+        //money of another payment arrived before, while the order was paid by hand, or cancelled and restored since
+        var otherPaymentId = await GetPaidBeforeAsync(payment);
+        if (otherPaymentId is not null)
+            return (PaidEffect.SecondPayment, otherPaymentId);
+
+        return (paidOtherwise ? PaidEffect.PaidOtherwise : PaidEffect.Markable, null);
     }
 
     /// <summary>
@@ -404,7 +431,14 @@ public class GoPaySynchronizer
     {
         var order = await GetOrderAsync(payment.OrderId);
         var (effect, otherPaymentId) = await GetPaidEffectAsync(payment, order);
-        if (effect != PaidEffect.Markable)
+
+        if (IsBeingMarked(effect, order))
+        {
+            //the request before died right after it had saved "paid". nopCommerce moves a paid order on before it publishes its event
+            //and queues its e-mails, so nothing of that was done: it is repeated as a whole. Only the copy in memory is unpaid
+            order.PaymentStatus = PaymentStatus.Pending;
+        }
+        else if (effect != PaidEffect.Markable)
             return (effect, order, otherPaymentId, false);
 
         order.CaptureTransactionId = payment.GoPayPaymentId;
@@ -414,47 +448,62 @@ public class GoPaySynchronizer
     }
 
     /// <summary>
-    /// Find out what a paid payment means for its order when another request has the claim of the order.
-    /// What the order itself shows is taken at once. Otherwise the owner of the claim is waited for, for a short time:
-    /// the return and the notification of one payment usually arrive together, and the one that lost should not
-    /// report an unpaid order
+    /// Get a value indicating whether an order is being marked as paid by its payment: "paid" is saved and nopCommerce has not moved
+    /// the order on yet. An order stays so only when the request that was marking it died
+    /// </summary>
+    /// <param name="effect">What the paid payment means for the order</param>
+    /// <param name="order">Order</param>
+    /// <returns>True when the marking is not finished</returns>
+    private static bool IsBeingMarked(PaidEffect effect, Order order)
+    {
+        return effect == PaidEffect.PaidByThisPayment && order.PaymentStatus == PaymentStatus.Paid && order.OrderStatus == OrderStatus.Pending;
+    }
+
+    /// <summary>
+    /// Mark the order of a paid payment as paid, or find out what the payment means for an order that is not to be marked.
+    /// Any number of requests may come here; the one that gets the claim of the order marks it. Another one takes what the order
+    /// itself shows at once. Otherwise it waits for the owner of the claim, for a short time: the return and the notification
+    /// of one payment usually arrive together, and the one that lost should not report an unpaid order
     /// </summary>
     /// <param name="payment">Payment record</param>
     /// <param name="claimKey">Key of the claim of the order</param>
     /// <returns>
     /// A task that represents the asynchronous operation
-    /// The task result contains the effect, the order and the other payment of a second payment
+    /// The task result contains the effect, the order, the other payment of a second payment, the claim when this request has it,
+    /// and whether the order was marked now
     /// </returns>
-    private async Task<(PaidEffect Effect, Order Order, string OtherPaymentId)> WaitForPaidEffectAsync(GoPayPayment payment, string claimKey)
+    private async Task<(PaidEffect Effect, Order Order, string OtherPaymentId, GoPayClaim Claim, bool Marked)> ApplyToOrderAsync(GoPayPayment payment, string claimKey)
     {
         var giveUpOnUtc = DateTime.UtcNow + ClaimWaitTime;
         while (true)
         {
+            //with every turn: the owner gives the claim up when the order was not to be marked by its payment
+            if (await _claimService.TryClaimAsync(claimKey, payment.OrderId))
+            {
+                var ownClaim = await _claimService.GetAsync(claimKey);
+                var (ownEffect, ownOrder, ownOtherPaymentId, marked) = await MarkAsPaidAsync(payment);
+
+                return (ownEffect, ownOrder, ownOtherPaymentId, ownClaim, marked);
+            }
+
             //the claim first: when it is completed, the order read after it shows what its owner did
-            var claim = await _claimService.GetAsync(claimKey);
+            var completed = (await _claimService.GetAsync(claimKey))?.CompletedOnUtc is not null;
             var order = await GetOrderAsync(payment.OrderId);
             var (effect, otherPaymentId) = await GetPaidEffectAsync(payment, order);
 
             //the order shows it, whoever has the claim
-            if (effect is PaidEffect.PaidByThisPayment or PaidEffect.SecondPayment or PaidEffect.OrderNotPayable)
-                return (effect, order, otherPaymentId);
-
-            if (claim?.CompletedOnUtc is not null)
+            if (effect is PaidEffect.SecondPayment or PaidEffect.OrderNotPayable ||
+                (effect == PaidEffect.PaidByThisPayment && (completed || !IsBeingMarked(effect, order))))
             {
-                //the owner finished and no payment of the plugin is on the order. The owner claimed its own note before
-                //it completed the claim, so a request for the same payment writes nothing below; this is another payment
-                var otherPayment = (await _paymentRecordService.GetByOrderIdAsync(payment.OrderId))
-                    .Where(other => other.Id != payment.Id && IsPaidState(other.State))
-                    .MinBy(other => other.Id);
-                if (otherPayment is not null)
-                    return (PaidEffect.SecondPayment, order, otherPayment.GoPayPaymentId);
-
-                //the claim of an order is used once: an order that could be marked again is not marked by a later payment
-                return (effect == PaidEffect.PaidOtherwise ? PaidEffect.PaidOtherwise : PaidEffect.OrderNotPayable, order, null);
+                return (effect, order, otherPaymentId, null, false);
             }
 
+            //the claim of an order is used once: an order that could be marked again is not marked by a later payment
+            if (completed)
+                return (effect == PaidEffect.PaidOtherwise ? PaidEffect.PaidOtherwise : PaidEffect.OrderNotPayable, order, null, null, false);
+
             if (DateTime.UtcNow >= giveUpOnUtc)
-                return (PaidEffect.InProgress, order, null);
+                return (PaidEffect.InProgress, order, null, null, false);
 
             await Task.Delay(ClaimWaitStep);
         }
@@ -473,21 +522,20 @@ public class GoPaySynchronizer
     /// <returns>A task that represents the asynchronous operation</returns>
     private async Task ApplyPaidAsync(GoPaySyncResult result, GoPayPayment payment, string goPayValues, string source)
     {
-        var claimKey = GoPayDefaults.GetPaidClaimKey(payment.OrderId);
-        var owner = await _claimService.TryClaimAsync(claimKey, payment.OrderId);
-
-        PaidEffect effect;
-        Order order;
-        string otherPaymentId;
-        if (owner)
+        //one note about the payment being paid, whether it is seen as paid or, later, as refunded
+        var noteKey = GoPayDefaults.GetNoteClaimKey(payment.GoPayPaymentId, GoPayDefaults.PaymentState.PAID);
+        if ((await _claimService.GetAsync(noteKey))?.CompletedOnUtc is not null)
         {
-            (effect, order, otherPaymentId, var marked) = await MarkAsPaidAsync(payment);
-            result.MarkedAsPaid = marked;
-            result.Changed |= marked;
-        }
-        else
-            (effect, order, otherPaymentId) = await WaitForPaidEffectAsync(payment, claimKey);
+            //a payment is dealt with once: an order that was cancelled then and is restored now is not marked by a repeated signal
+            result.Order = await GetOrderAsync(payment.OrderId) ?? result.Order;
 
+            return;
+        }
+
+        var claimKey = GoPayDefaults.GetPaidClaimKey(payment.OrderId);
+        var (effect, order, otherPaymentId, claim, marked) = await ApplyToOrderAsync(payment, claimKey);
+        result.MarkedAsPaid = marked;
+        result.Changed |= marked;
         result.Order = order ?? result.Order;
 
         if (effect == PaidEffect.InProgress)
@@ -511,10 +559,8 @@ public class GoPaySynchronizer
             _ => (await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.State.Paid.AlreadyPaid"), (string)null)
         };
 
-        //the note, with its alert, before the claim of the order is completed: whoever finds that claim completed
-        //can rely on the note of its owner being claimed already
-        //one note about the payment being paid, whether it is seen as paid or, later, as refunded
-        var (written, _) = await _noteService.WriteOnceAsync(GoPayDefaults.GetNoteClaimKey(payment.GoPayPaymentId, GoPayDefaults.PaymentState.PAID), payment, sentence, goPayValues,
+        //the note, with its alert, before the claim of the order is completed or given up: whoever comes next can rely on the note
+        var (written, _) = await _noteService.WriteOnceAsync(noteKey, payment, sentence, goPayValues,
             async _ =>
             {
                 if (alertCode is not null)
@@ -522,9 +568,11 @@ public class GoPaySynchronizer
             });
         result.Changed |= written;
 
-        //an order that carries this payment is done, whoever marked it
-        if (owner || effect == PaidEffect.PaidByThisPayment)
+        //an order that carries this payment is done, whoever marked it. An order that was not marked can be, by another payment of it
+        if (effect == PaidEffect.PaidByThisPayment)
             await _claimService.CompleteAsync(claimKey);
+        else
+            await _claimService.ReleaseAsync(claim);
     }
 
     #endregion

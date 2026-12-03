@@ -479,6 +479,41 @@ public class PaidOnceTests : SyncTest
     }
 
     [Test]
+    public async Task OrderLeftPaidAndPendingByARequestThatDiedIsFinishedOnce()
+    {
+        //the process stopped right after nopCommerce had saved "paid": the order was not moved on, no event, no e-mails
+        await ActivateOrderPaidEmailsAsync();
+        var (order, payment) = await CreateOrderWithPaymentAsync();
+        GoPayAnswers(payment, GoPayDefaults.PaymentState.PAID);
+        BeforeTheOrderIsMarked(async () =>
+        {
+            var marked = await ReloadOrderAsync(order.Id);
+            marked.PaymentStatus = PaymentStatus.Paid;
+            marked.PaidDateUtc = DateTime.UtcNow;
+            marked.CaptureTransactionId = PAYMENT_ID;
+            await GetService<IOrderService>().UpdateOrderAsync(marked);
+
+            throw new InvalidOperationException("the process stopped");
+        });
+        (await SyncAsync()).Failure.Should().Be(GoPaySyncFailure.Error);
+        EventRecorder.PaidOrderIds.Should().BeEmpty();
+
+        //the owner of the claim may still be at it: the signal has to come again
+        var early = await NewRequest().SynchronizeAsync(PAYMENT_ID, GoPayDefaults.SignalSource.EVENT_LOG);
+        early.Outcome.Should().Be(GoPaySyncOutcome.NotChecked);
+        early.Failure.Should().Be(GoPaySyncFailure.EffectInProgress);
+        (await GetPaymentNotesAsync(order.Id)).Should().BeEmpty();
+
+        await MakeClaimStaleAsync(GoPayDefaults.GetPaidClaimKey(order.Id));
+        var late = await NewRequest().SynchronizeAsync(PAYMENT_ID, GoPayDefaults.SignalSource.EVENT_LOG);
+        var repeated = await NewRequest().SynchronizeAsync(PAYMENT_ID, GoPayDefaults.SignalSource.EVENT_LOG);
+
+        late.Outcome.Should().Be(GoPaySyncOutcome.Synchronized);
+        repeated.Changed.Should().BeFalse();
+        await AssertPaidExactlyOnceAsync(order, orderPaidEmails: 2);
+    }
+
+    [Test]
     public async Task NoteWrittenByARequestThatDiedBeforeCompletingItsClaimIsNotWrittenAgain()
     {
         await ActivateOrderPaidEmailsAsync();

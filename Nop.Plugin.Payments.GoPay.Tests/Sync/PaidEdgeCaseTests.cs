@@ -17,13 +17,26 @@ namespace Nop.Plugin.Payments.GoPay.Tests.Sync;
 [TestFixture]
 public class PaidEdgeCaseTests : SyncTest
 {
-    private async Task AssertPaidClaimsCompletedAsync(Order order, params string[] goPayPaymentIds)
+    /// <summary>
+    /// Every payment was dealt with once. The claim of the order is used up only when the order was marked:
+    /// an order that was not marked can be, by another payment of it
+    /// </summary>
+    private async Task AssertPaidClaimsCompletedAsync(Order order, bool orderMarked, params string[] goPayPaymentIds)
     {
         var claims = await Claims.Table.Where(claim => claim.OrderId == order.Id).ToListAsync();
-        claims.Select(claim => claim.ClaimKey).Should().BeEquivalentTo(goPayPaymentIds
-            .Select(goPayPaymentId => GoPayDefaults.GetNoteClaimKey(goPayPaymentId, GoPayDefaults.PaymentState.PAID))
-            .Append(GoPayDefaults.GetPaidClaimKey(order.Id)));
+        var claimKeys = goPayPaymentIds.Select(goPayPaymentId => GoPayDefaults.GetNoteClaimKey(goPayPaymentId, GoPayDefaults.PaymentState.PAID));
+        claims.Select(claim => claim.ClaimKey).Should().BeEquivalentTo(orderMarked ? claimKeys.Append(GoPayDefaults.GetPaidClaimKey(order.Id)) : claimKeys);
         claims.Should().OnlyContain(claim => claim.CompletedOnUtc != null);
+    }
+
+    /// <summary>
+    /// The merchant puts a cancelled order back (nopCommerce changes nothing but the status then)
+    /// </summary>
+    private async Task RestoreOrderAsync(Order order)
+    {
+        var stored = await ReloadOrderAsync(order.Id);
+        stored.OrderStatus = OrderStatus.Pending;
+        await GetService<IOrderService>().UpdateOrderAsync(stored);
     }
 
     #region Cancelled or deleted order
@@ -66,7 +79,78 @@ public class PaidEdgeCaseTests : SyncTest
         Alerts[0].Context.StoreId.Should().Be(order.StoreId);
         Alerts[0].Context.GoPayPaymentId.Should().Be(PAYMENT_ID);
         Alerts[0].Context.GoPayDetails.Should().Be(goPayValues);
-        await AssertPaidClaimsCompletedAsync(order, PAYMENT_ID);
+        await AssertPaidClaimsCompletedAsync(order, false, PAYMENT_ID);
+    }
+
+    [Test]
+    public async Task PaymentOfARestoredOrderMarksItWhenTheEarlierOneWasRefunded()
+    {
+        //paid after the order was cancelled; the merchant refunds that payment in the GoPay account and restores the order
+        var (order, payment) = await CreateOrderWithPaymentAsync();
+        await OrderProcessingService.CancelOrderAsync(await ReloadOrderAsync(order.Id), false);
+        GoPayAnswers(payment, GoPayDefaults.PaymentState.PAID);
+        await SyncAsync();
+        GoPayAnswers(payment, GoPayDefaults.PaymentState.REFUNDED);
+        await NewRequest().SynchronizeAsync(PAYMENT_ID, GoPayDefaults.SignalSource.NOTIFICATION);
+        await RestoreOrderAsync(order);
+        Alerts.Clear();
+        EventRecorder.Reset();
+
+        //the customer pays the order again
+        var secondPayment = await CreatePaymentAsync(order, SECOND_PAYMENT_ID);
+        GoPayAnswers(secondPayment, GoPayDefaults.PaymentState.PAID);
+        var result = await NewRequest().SynchronizeAsync(SECOND_PAYMENT_ID, GoPayDefaults.SignalSource.NOTIFICATION);
+
+        result.MarkedAsPaid.Should().BeTrue();
+        var stored = await ReloadOrderAsync(order.Id);
+        stored.PaymentStatus.Should().Be(PaymentStatus.Paid);
+        stored.CaptureTransactionId.Should().Be(SECOND_PAYMENT_ID);
+        EventRecorder.PaidOrderIds.Should().Equal(order.Id);
+        (await GetPaymentNotesAsync(order.Id, SECOND_PAYMENT_ID)).Should().Equal(Note(SECOND_PAYMENT_ID, "Plugins.Payments.GoPay.Sync.State.Paid", "state PAID"));
+        Alerts.Should().BeEmpty("the money arrived once");
+    }
+
+    [Test]
+    public async Task PaymentOfARestoredOrderIsASecondOneWhileTheMoneyOfTheEarlierOneIsThere()
+    {
+        var (order, payment) = await CreateOrderWithPaymentAsync();
+        var secondPayment = await CreatePaymentAsync(order, SECOND_PAYMENT_ID);
+        await OrderProcessingService.CancelOrderAsync(await ReloadOrderAsync(order.Id), false);
+        GoPayAnswers(payment, GoPayDefaults.PaymentState.PAID);
+        await SyncAsync();
+        await RestoreOrderAsync(order);
+        Alerts.Clear();
+
+        GoPayAnswers(secondPayment, GoPayDefaults.PaymentState.PAID);
+        var result = await NewRequest().SynchronizeAsync(SECOND_PAYMENT_ID, GoPayDefaults.SignalSource.NOTIFICATION);
+
+        result.MarkedAsPaid.Should().BeFalse();
+        (await ReloadOrderAsync(order.Id)).PaymentStatus.Should().Be(PaymentStatus.Pending);
+        (await GetPaymentNotesAsync(order.Id, SECOND_PAYMENT_ID)).Should().Equal(
+            Note(SECOND_PAYMENT_ID, "Plugins.Payments.GoPay.Sync.State.Paid.SecondPayment", "state PAID", PAYMENT_ID));
+        Alerts.Should().ContainSingle().Which.Code.Should().Be(GoPayDefaults.AlertCode.SECOND_PAYMENT);
+    }
+
+    [TestCase(GoPayDefaults.PaymentState.PAID)]
+    [TestCase(GoPayDefaults.PaymentState.REFUNDED)]
+    public async Task RestoredOrderIsNotMarkedByARepeatedSignalOfThePaymentItWasCancelledWith(string state)
+    {
+        //the note tells the merchant to mark a restored order by hand; a payment refunded meanwhile must not mark it
+        var (order, payment) = await CreateOrderWithPaymentAsync();
+        await OrderProcessingService.CancelOrderAsync(await ReloadOrderAsync(order.Id), false);
+        GoPayAnswers(payment, GoPayDefaults.PaymentState.PAID);
+        await SyncAsync();
+        await RestoreOrderAsync(order);
+        EventRecorder.Reset();
+
+        GoPayAnswers(payment, state);
+        var result = await NewRequest().SynchronizeAsync(PAYMENT_ID, GoPayDefaults.SignalSource.NOTIFICATION);
+
+        result.Outcome.Should().Be(GoPaySyncOutcome.Synchronized);
+        result.MarkedAsPaid.Should().BeFalse();
+        result.Order.OrderStatus.Should().Be(OrderStatus.Pending, "the result carries the order as it is now");
+        await AssertUnpaidAndPayableAsync(order);
+        Alerts.Should().ContainSingle();
     }
 
     [Test]
@@ -137,7 +221,7 @@ public class PaidEdgeCaseTests : SyncTest
         Alerts.Select(alert => (alert.Code, alert.Context.GoPayPaymentId)).Should().Equal(
             (GoPayDefaults.AlertCode.PAID_ORDER_CANCELLED, PAYMENT_ID),
             (GoPayDefaults.AlertCode.PAID_ORDER_CANCELLED, SECOND_PAYMENT_ID));
-        await AssertPaidClaimsCompletedAsync(order, PAYMENT_ID, SECOND_PAYMENT_ID);
+        await AssertPaidClaimsCompletedAsync(order, false, PAYMENT_ID, SECOND_PAYMENT_ID);
     }
 
     [TestCase(PaymentStatus.Refunded)]
@@ -240,7 +324,7 @@ public class PaidEdgeCaseTests : SyncTest
         Alerts[0].Context.Order.Id.Should().Be(order.Id);
         Alerts[0].Context.GoPayPaymentId.Should().Be(SECOND_PAYMENT_ID);
         Alerts[0].Context.GoPayDetails.Should().Be(goPayValues);
-        await AssertPaidClaimsCompletedAsync(order, PAYMENT_ID, SECOND_PAYMENT_ID);
+        await AssertPaidClaimsCompletedAsync(order, true, PAYMENT_ID, SECOND_PAYMENT_ID);
     }
 
     [Test]
@@ -288,7 +372,7 @@ public class PaidEdgeCaseTests : SyncTest
         EventRecorder.PaidOrderIds.Should().Equal(order.Id);
         (await GetPaymentNotesAsync(order.Id)).Should().Equal(Note(PAYMENT_ID, "Plugins.Payments.GoPay.Sync.State.Paid.AlreadyPaid", "state PAID"));
         Alerts.Should().BeEmpty("a note, not an alert");
-        await AssertPaidClaimsCompletedAsync(order, PAYMENT_ID);
+        await AssertPaidClaimsCompletedAsync(order, false, PAYMENT_ID);
     }
 
     [Test]
