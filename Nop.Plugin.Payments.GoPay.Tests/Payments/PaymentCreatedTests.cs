@@ -179,6 +179,95 @@ public class PaymentCreatedTests : PaymentTest
         (await GetAlertsAsync()).Should().BeEmpty();
     }
 
+    private async Task<GoPayPayment> InsertEarlierPaymentAsync(Order order, string state = GoPayDefaults.PaymentState.CREATED)
+    {
+        var payment = new GoPayPayment
+        {
+            OrderId = order.Id,
+            StoreId = order.StoreId,
+            GoPayPaymentId = "300000777",
+            GoId = GO_ID,
+            AmountInMinorUnits = 10000,
+            CurrencyCode = "USD",
+            Rate = 1M,
+            OrderNumber = order.CustomOrderNumber,
+            State = state,
+            GatewayUrl = "https://gate.gopay.com/gw/earlier",
+            CreatedOnUtc = DateTime.UtcNow.AddMinutes(-70)
+        };
+        await Get<GoPayPaymentRecordService>().InsertAsync(payment);
+
+        return payment;
+    }
+
+    /// <summary>
+    /// GoPay answers the status request of the earlier payment with a state
+    /// </summary>
+    private void RespondEarlierPayment(Order order, string state)
+    {
+        Context.Http.Respond(HttpStatusCode.OK, new JObject
+        {
+            ["id"] = "300000777",
+            ["order_number"] = order.CustomOrderNumber,
+            ["state"] = state,
+            ["amount"] = 10000,
+            ["currency"] = "USD"
+        }.ToString());
+    }
+
+    [TestCase("PAYMENT_METHOD_CHOSEN")]
+    [TestCase("PAID")]
+    public async Task NoPaymentIsCreatedNextToAnEarlierOneThatIsUnderWayOrPaid(string state)
+    {
+        //nopCommerce's "Retry payment" button: the customer chose a bank transfer, or paid, in the meantime and no signal reached the shop
+        await InstallTextsAsync();
+        await ConfigureAsync();
+        var order = await CreatePaymentOrderAsync();
+        await InsertEarlierPaymentAsync(order);
+        Context.Http.Respond(HttpStatusCode.OK, ApiFixtures.Read("token"));
+        RespondEarlierPayment(order, state);
+
+        var result = await StartAsync(order);
+
+        result.Success.Should().BeFalse();
+        result.RedirectUrl.Should().Be(GetFailedPageUrl(order.Id), "the page tells the customer how the order stands");
+        CreateRequests.Should().BeEmpty();
+        (await GetPaymentRecordsAsync()).Should().ContainSingle().Which.State.Should().Be(state);
+        (await GetAlertsAsync()).Should().BeEmpty();
+    }
+
+    [Test]
+    public async Task PaymentIsCreatedOnceTheEarlierOneHasExpired()
+    {
+        await InstallTextsAsync();
+        await ConfigureAsync();
+        var order = await CreatePaymentOrderAsync();
+        await InsertEarlierPaymentAsync(order);
+        Context.Http.Respond(HttpStatusCode.OK, ApiFixtures.Read("token"));
+        RespondEarlierPayment(order, "TIMEOUTED");
+        Context.Http.Respond(HttpStatusCode.Created, CreatedPayment.ToString());
+
+        (await StartAsync(order)).Success.Should().BeTrue();
+
+        CreateRequests.Should().ContainSingle();
+    }
+
+    [Test]
+    public async Task EarlierPaymentThatWasCheckedAMomentAgoIsNotAskedAboutAgain()
+    {
+        //the "Pay again" button asks GoPay itself before it starts a payment
+        await ConfigureAsync();
+        var order = await CreatePaymentOrderAsync();
+        var payment = await InsertEarlierPaymentAsync(order);
+        payment.LastCheckedOnUtc = DateTime.UtcNow;
+        await Get<GoPayPaymentRecordService>().UpdateAsync(payment);
+        RespondCreated();
+
+        (await StartAsync(order)).Success.Should().BeTrue();
+
+        Context.Http.Requests.Should().HaveCount(2, "the token and the new payment");
+    }
+
     [Test]
     public async Task CustomerStillGoesToTheGatewayWhenTheNoteCannotBeWritten()
     {

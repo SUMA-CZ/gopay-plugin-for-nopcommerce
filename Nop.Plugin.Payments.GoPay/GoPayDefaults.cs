@@ -345,6 +345,12 @@ public class GoPayDefaults
     public static TimeSpan CredentialsCheckFreshness => TimeSpan.FromSeconds(30);
 
     /// <summary>
+    /// Gets the time after a status check of a payment within which starting another payment of its order does not ask GoPay again
+    /// (paying again has asked right before)
+    /// </summary>
+    public static TimeSpan PaymentCheckFreshness => TimeSpan.FromSeconds(10);
+
+    /// <summary>
     /// Gets the number of days the checklist looks back for alerts and refused webhooks
     /// </summary>
     public static int ChecklistAlertDays => 7;

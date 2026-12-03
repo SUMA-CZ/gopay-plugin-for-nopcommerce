@@ -30,6 +30,7 @@ public class GoPayPaymentService
     private readonly GoPayPayAgainService _payAgainService;
     private readonly GoPayPaymentRecordService _paymentRecordService;
     private readonly GoPaySettingsProvider _settingsProvider;
+    private readonly GoPaySynchronizer _synchronizer;
     private readonly IAddressService _addressService;
     private readonly ICountryService _countryService;
     private readonly ILogger _logger;
@@ -68,6 +69,7 @@ public class GoPayPaymentService
         GoPayPayAgainService payAgainService,
         GoPayPaymentRecordService paymentRecordService,
         GoPaySettingsProvider settingsProvider,
+        GoPaySynchronizer synchronizer,
         IAddressService addressService,
         ICountryService countryService,
         ILogger logger,
@@ -84,6 +86,7 @@ public class GoPayPaymentService
         _payAgainService = payAgainService;
         _paymentRecordService = paymentRecordService;
         _settingsProvider = settingsProvider;
+        _synchronizer = synchronizer;
         _addressService = addressService;
         _countryService = countryService;
         _logger = logger;
@@ -256,6 +259,37 @@ public class GoPayPaymentService
             await LogErrorAsync($"The payments of the order {order.CustomOrderNumber} (ID {order.Id}) could not be searched for one to continue with; a new one is created. {exception.Message}", exception);
 
             return null;
+        }
+    }
+
+    /// <summary>
+    /// Get a value indicating whether an earlier payment of an order stands in the way of a new one: its result is not known yet
+    /// or it was paid. What the shop has stored can be out of date (nopCommerce's "Retry payment" button leads here without a check),
+    /// so GoPay is asked about the payments that can still become paid, unless it was asked a moment ago
+    /// </summary>
+    /// <param name="order">Order</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains true when a new payment could charge the customer twice
+    /// </returns>
+    private async Task<bool> HasPaymentInTheWayAsync(Order order)
+    {
+        try
+        {
+            var checkedAfterUtc = DateTime.UtcNow - GoPayDefaults.PaymentCheckFreshness;
+            foreach (var payment in await _paymentRecordService.GetByOrderIdAsync(order.Id))
+            {
+                if (!GoPayDefaults.PaymentState.Closed.Contains(payment.State, StringComparer.OrdinalIgnoreCase) && !(payment.LastCheckedOnUtc > checkedAfterUtc))
+                    await _synchronizer.SynchronizeAsync(payment.GoPayPaymentId, GoPayDefaults.SignalSource.PAY_AGAIN);
+            }
+
+            return await _payAgainService.HasPaymentUnderWayAsync(order) || await _payAgainService.HasPaidPaymentAsync(order);
+        }
+        catch (Exception exception)
+        {
+            await LogErrorAsync($"The earlier payments of the order {order.CustomOrderNumber} (ID {order.Id}) could not be looked at; a new one is created. {exception.Message}", exception);
+
+            return false;
         }
     }
 
@@ -470,6 +504,7 @@ public class GoPayPaymentService
     /// <summary>
     /// Start the payment of an order and say where to send the customer.
     /// The customer continues with the payment returned by <see cref="GoPayPayAgainService.FindReusablePaymentAsync"/> when there is one.
+    /// No payment is created while an earlier one is under way or was paid and has not reached the order yet.
     /// Otherwise a payment is created at GoPay for the amount and currency given by <see cref="GoPayCurrencyService.GetOrderChargeAsync"/>,
     /// with the settings of the order's store; its record is stored and a note is written to the order.
     /// When the payment cannot be created the order stays unpaid, a note is written, the merchant is alerted
@@ -506,6 +541,11 @@ public class GoPayPaymentService
             var reusablePayment = await FindReusablePaymentAsync(order);
             if (reusablePayment is not null)
                 return new GoPayStartResult { Success = true, RedirectUrl = reusablePayment.GatewayUrl, Payment = reusablePayment, Continued = true };
+
+            //a second payment next to one that is under way or was paid could charge the customer twice (PAY-6);
+            //the "payment failed" page tells the customer how the order stands
+            if (await HasPaymentInTheWayAsync(order))
+                return GetFailedResult(order);
 
             //credentials and environment of the store the order was placed in
             var settings = await _settingsProvider.GetSettingsAsync(order.StoreId);

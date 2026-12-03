@@ -173,8 +173,8 @@ number, a link to the order and a continue button, and uses the theme's standard
 - **PAY-6 (Must)** The customer can pay an unpaid order again from the result pages and from the order page ("Retry
   payment", under nopCommerce's own setting that allows it).
   - While a payment of the order is waiting for its result (`PAYMENT_METHOD_CHOSEN`), paying again is **not**
-    offered, to prevent paying twice. A payment older than GoPay's longest wait and a day does not count as
-    waiting.
+    offered, to prevent paying twice. Before a payment is created, GoPay is asked about the earlier ones that can still
+    become paid. A payment older than GoPay's longest wait and a day does not count as waiting.
   - nopCommerce's limits of the plugin to stores and customer roles apply (CHK-6).
   - If the previous payment was created but never attempted, has not expired and still matches the order's amount
     and currency, the customer continues with the same payment. Otherwise a new payment is created. GoPay expires

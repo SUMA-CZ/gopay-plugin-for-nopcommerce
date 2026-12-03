@@ -47,6 +47,7 @@ Orders:
   `second-payment`.
 - An order whose marking as paid was cut off (a restart of the shop) stayed pending, without events and e-mails.
 - A paid order written over by nopCommerce's auto-cancel raised no alert.
+- "Retry payment" created a second payment without asking GoPay whether the first was under way or paid.
 - "Pay again" ignored the limits of the plugin to customer roles and stores.
 - A payment that waits for its result and can no longer be checked blocked paying again for ever.
 - Deleting an order did not cancel its untouched payment at GoPay.
