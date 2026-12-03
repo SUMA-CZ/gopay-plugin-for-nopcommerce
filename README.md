@@ -397,6 +397,8 @@ The customer never sees GoPay's codes or error texts. Those go to the merchant.
   tried to pay it yet. GoPay allows that only in the state `CREATED`. A payment already under way cannot be stopped.
 - If money arrives for a cancelled order, the order is not changed. It gets a note and the merchant gets the alert
   `paid-order-cancelled`: refund the payment or restore the order.
+- nopCommerce saves an order as a whole. Its auto-cancel can write over an order that was marked as paid a moment
+  before; the order is then cancelled and unpaid. It gets a note and the merchant gets the alert `paid-order-cancelled`.
 - If a second payment of one order ends up paid, the order is not changed. It gets a note and the merchant gets the
   alert `second-payment`. The plugin does not refund on its own.
 - nopCommerce 5.00 can cancel unpaid orders by itself (order settings). The plugin does not change those settings.

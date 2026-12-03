@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Http;
 using Nop.Core.Domain.Orders;
+using Nop.Core.Domain.Payments;
+using Nop.Plugin.Payments.GoPay.Domain;
 using Nop.Plugin.Payments.GoPay.Services.Api;
 using Nop.Services.Logging;
 
@@ -18,10 +20,16 @@ public class GoPayCancellationService
     /// </summary>
     private const string NOT_CANCELLED_NOTE = "not-cancelled";
 
+    /// <summary>
+    /// What stands in place of the state in the claim of the note about a paid payment whose order was cancelled as unpaid
+    /// </summary>
+    private const string PAID_NOTE = "paid-order-cancelled";
+
     #endregion
 
     #region Fields
 
+    private readonly GoPayAlertService _alertService;
     private readonly GoPayHttpClient _goPayHttpClient;
     private readonly GoPayLocaleService _localeService;
     private readonly GoPayNoteService _noteService;
@@ -34,7 +42,8 @@ public class GoPayCancellationService
 
     #region Ctor
 
-    public GoPayCancellationService(GoPayHttpClient goPayHttpClient,
+    public GoPayCancellationService(GoPayAlertService alertService,
+        GoPayHttpClient goPayHttpClient,
         GoPayLocaleService localeService,
         GoPayNoteService noteService,
         GoPayPaymentRecordService paymentRecordService,
@@ -42,6 +51,7 @@ public class GoPayCancellationService
         GoPaySynchronizer synchronizer,
         ILogger logger)
     {
+        _alertService = alertService;
         _goPayHttpClient = goPayHttpClient;
         _localeService = localeService;
         _noteService = noteService;
@@ -53,12 +63,41 @@ public class GoPayCancellationService
 
     #endregion
 
+    #region Utilities
+
+    /// <summary>
+    /// Record that an order was cancelled as unpaid although a payment of it is paid, once: a note on the order and an alert.
+    /// nopCommerce saves the whole order: whoever cancels it with a copy read before the payment arrived (its auto-cancel reads
+    /// all the orders first and cancels them one by one) puts it back to unpaid, and no further signal comes from GoPay
+    /// </summary>
+    /// <param name="order">Cancelled order</param>
+    /// <param name="payment">Payment record</param>
+    /// <returns>A task that represents the asynchronous operation</returns>
+    private async Task RecordPaidAsync(Order order, GoPayPayment payment)
+    {
+        var sentence = await _localeService.GetMerchantTextAsync("Plugins.Payments.GoPay.Sync.State.Paid.OrderNotPayable", payment.StoreId);
+        var goPayValues = await _localeService.GetMerchantTextAsync("Plugins.Payments.GoPay.Sync.Values.State", payment.StoreId, payment.State);
+
+        await _noteService.WriteOnceAsync(GoPayDefaults.GetNoteClaimKey(payment.GoPayPaymentId, PAID_NOTE), payment, sentence, goPayValues,
+            async _ => await _alertService.RaiseAsync(GoPayDefaults.AlertCode.PAID_ORDER_CANCELLED, new GoPayAlertContext
+            {
+                Message = sentence,
+                StoreId = payment.StoreId,
+                Order = order,
+                GoPayPaymentId = payment.GoPayPaymentId,
+                GoPayDetails = goPayValues
+            }));
+    }
+
+    #endregion
+
     #region Methods
 
     /// <summary>
     /// Cancel at GoPay every payment of a cancelled order that is still untouched (GoPay allows it only in the state CREATED),
     /// with the credentials of the account the payment was created with. A payment that is under way cannot be stopped;
     /// when GoPay refuses (the customer has just started to pay) the state is checked instead and a note says so.
+    /// The merchant is alerted when an order that is cancelled as unpaid has a paid payment.
     /// An order of another payment method is not touched. This method never throws: the order is cancelled whatever GoPay says
     /// </summary>
     /// <param name="order">Cancelled order</param>
@@ -70,10 +109,14 @@ public class GoPayCancellationService
             if (order is null || !string.Equals(order.PaymentMethodSystemName, GoPayDefaults.SystemName, StringComparison.OrdinalIgnoreCase))
                 return;
 
-            var payments = (await _paymentRecordService.GetByOrderIdAsync(order.Id))
-                .Where(payment => payment.State == GoPayDefaults.PaymentState.CREATED)
-                .ToList();
-            foreach (var payment in payments)
+            var payments = await _paymentRecordService.GetByOrderIdAsync(order.Id);
+            if (order.PaymentStatus is PaymentStatus.Pending or PaymentStatus.Authorized)
+            {
+                foreach (var payment in payments.Where(payment => payment.State is GoPayDefaults.PaymentState.PAID or GoPayDefaults.PaymentState.PARTIALLY_REFUNDED))
+                    await RecordPaidAsync(order, payment);
+            }
+
+            foreach (var payment in payments.Where(payment => payment.State == GoPayDefaults.PaymentState.CREATED))
             {
                 string failure;
                 var credentials = await _settingsProvider.GetCredentialsAsync(payment.StoreId, payment.IsProduction, payment.GoId);

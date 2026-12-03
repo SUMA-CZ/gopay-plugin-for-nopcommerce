@@ -46,6 +46,7 @@ Orders:
 - The next payment of an order that was cancelled, paid, refunded and restored left the order unpaid and raised
   `second-payment`.
 - An order whose marking as paid was cut off (a restart of the shop) stayed pending, without events and e-mails.
+- A paid order written over by nopCommerce's auto-cancel raised no alert.
 - Deleting an order did not cancel its untouched payment at GoPay.
 - Notes about a payment said that a paid or cancelled order can be paid again.
 

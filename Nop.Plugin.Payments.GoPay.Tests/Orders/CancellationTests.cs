@@ -1,6 +1,7 @@
 using AwesomeAssertions;
 using Moq;
 using Nop.Core.Domain.Orders;
+using Nop.Core.Domain.Payments;
 using Nop.Core.Events;
 using Nop.Plugin.Payments.GoPay.Domain;
 using Nop.Plugin.Payments.GoPay.Services;
@@ -116,7 +117,7 @@ public class CancellationTests : SyncTest
     [TestCase(GoPayDefaults.PaymentState.PAYMENT_METHOD_CHOSEN)]
     [TestCase(GoPayDefaults.PaymentState.CANCELED)]
     [TestCase(GoPayDefaults.PaymentState.TIMEOUTED)]
-    [TestCase(GoPayDefaults.PaymentState.PAID)]
+    [TestCase(GoPayDefaults.PaymentState.REFUNDED)]
     public async Task PaymentThatIsNotUntouchedIsLeftAlone(string state)
     {
         var order = await CreateOrderAsync();
@@ -127,6 +128,45 @@ public class CancellationTests : SyncTest
         _cancellations.Should().BeEmpty();
         Requests.Should().BeEmpty();
         (await GetPaymentNotesAsync(order.Id)).Should().BeEmpty();
+    }
+
+    [Test]
+    public async Task PaidOrderWrittenOverByACancellationThatReadItBeforeIsNotedAndAlerted()
+    {
+        //nopCommerce's auto-cancel reads its orders first and cancels them one by one; the payment arrives in between
+        var (order, payment) = await CreateOrderWithPaymentAsync();
+        var read = await ReloadOrderAsync(order.Id);
+        GoPayAnswers(payment, GoPayDefaults.PaymentState.PAID);
+        (await SyncAsync()).MarkedAsPaid.Should().BeTrue();
+
+        await OrderProcessingService.CancelOrderAsync(read, false);
+        await Context.Create<EventConsumer>().HandleEventAsync(new OrderStatusChangedEvent(await ReloadOrderAsync(order.Id), OrderStatus.Pending));
+
+        var stored = await ReloadOrderAsync(order.Id);
+        stored.OrderStatus.Should().Be(OrderStatus.Cancelled);
+        stored.PaymentStatus.Should().Be(PaymentStatus.Pending, "nopCommerce has written over the paid order");
+        _cancellations.Should().BeEmpty();
+        (await GetPaymentNotesAsync(order.Id)).Should().Equal(
+            Note(PAYMENT_ID, "Plugins.Payments.GoPay.Sync.State.Paid", "state PAID"),
+            Note(PAYMENT_ID, "Plugins.Payments.GoPay.Sync.State.Paid.OrderNotPayable", "state PAID"));
+        var alert = Alerts.Should().ContainSingle().Subject;
+        alert.Code.Should().Be(GoPayDefaults.AlertCode.PAID_ORDER_CANCELLED);
+        alert.Context.Order.Id.Should().Be(order.Id);
+        alert.Context.GoPayPaymentId.Should().Be(PAYMENT_ID);
+    }
+
+    [Test]
+    public async Task PaidOrderCancelledByTheMerchantIsNotAlerted()
+    {
+        var (order, payment) = await CreateOrderWithPaymentAsync();
+        GoPayAnswers(payment, GoPayDefaults.PaymentState.PAID);
+        await SyncAsync();
+
+        await CancelOrderAsync(order);
+
+        (await ReloadOrderAsync(order.Id)).PaymentStatus.Should().Be(PaymentStatus.Paid);
+        (await GetPaymentNotesAsync(order.Id)).Should().ContainSingle();
+        Alerts.Should().BeEmpty();
     }
 
     [Test]
@@ -172,7 +212,7 @@ public class CancellationTests : SyncTest
 
         var stored = await ReloadOrderAsync(order.Id);
         stored.OrderStatus.Should().Be(OrderStatus.Cancelled);
-        stored.PaymentStatus.Should().Be(Nop.Core.Domain.Payments.PaymentStatus.Pending);
+        stored.PaymentStatus.Should().Be(PaymentStatus.Pending);
         Alerts.Should().ContainSingle().Which.Code.Should().Be(GoPayDefaults.AlertCode.PAID_ORDER_CANCELLED);
     }
 

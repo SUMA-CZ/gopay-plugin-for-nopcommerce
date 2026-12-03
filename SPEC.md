@@ -266,7 +266,8 @@ Rules for all of them:
 - **EDG-1 (Must) Payment arrives for an order the shop has cancelled** (by the merchant, the customer, or
   nopCommerce's auto-cancel). The order cannot become paid. The plugin records it on the order and alerts the
   merchant that money was received for a cancelled order and should be refunded or the order restored. PAY-7 makes
-  this rarer but cannot rule it out. A restored order can be marked as paid by another payment of it.
+  this rarer but cannot rule it out. An order that was marked as paid and then written over by a cancellation that had
+  read it before is such a case as well. A restored order can be marked as paid by another payment of it.
 - **EDG-2 (Must) Two payments for one order both end up paid** (possible when an old bank transfer completes after a
   second attempt by card). The second is recorded and the merchant is alerted to refund it. The plugin does not
   refund on its own.
