@@ -72,8 +72,11 @@ public class GoPayRefundRecordService
         {
             //each database driver reports a duplicate key with its own exception, so the row is looked for instead:
             //it exists - another request stored the refund meanwhile; it does not exist - the insert failed for another reason
-            return await GetByGoPayRefundIdAsync(refund.GoPayRefundId) ?? throw new InvalidOperationException(
-                $"The GoPay refund {refund.GoPayRefundId} could not be stored");
+            existingRefund = await GetByGoPayRefundIdAsync(refund.GoPayRefundId);
+            if (existingRefund is null)
+                throw;
+
+            return existingRefund;
         }
     }
 

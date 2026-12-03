@@ -48,8 +48,13 @@ public class GoPayAlertRecordService
         }
         catch
         {
-            //another request recorded the same cause at the same moment
-            return await GetByKeyAsync(occurrence.AlertKey) ?? throw new InvalidOperationException($"The alert '{occurrence.AlertKey}' could not be stored");
+            //each database driver reports a duplicate key with its own exception, so the row is looked for instead:
+            //it exists - another request recorded the same cause meanwhile; it does not exist - the insert failed for another reason
+            alert = await GetByKeyAsync(occurrence.AlertKey);
+            if (alert is null)
+                throw;
+
+            return alert;
         }
     }
 
