@@ -14,7 +14,10 @@ Two things are listed here whenever they change, because shops depend on them:
 - **Default texts.** An update adds texts that are missing and never overwrites existing ones, so a changed default
   text does not reach a shop that already has the old one. Changed texts are listed with their resource names.
 
-## [Unreleased]
+## [1.1.0] - 2026-12-03
+
+- nopCommerce 5.00 (.NET 10), built and tested against `release-5.00.1`.
+- GoPay Payments API v4, checked against documentation release 5.2.0 of 27 October 2026.
 
 ### Added
 
@@ -139,4 +142,5 @@ First release.
 - Texts in English and Czech.
 - Plugin icon in the admin lists: the GoPay symbol.
 
+[1.1.0]: https://github.com/SUMA-CZ/gopay-plugin-for-nopcommerce/releases/tag/v1.1.0
 [1.0.0]: https://github.com/SUMA-CZ/gopay-plugin-for-nopcommerce/releases/tag/v1.0.0
