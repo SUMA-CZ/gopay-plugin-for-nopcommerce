@@ -1,6 +1,6 @@
 @model OrderBlockModel
 
-<nop-card asp-name="order-gopay" asp-icon="fas fa-credit-card" asp-title="@T("Plugins.Payments.GoPay.OrderBlock.Title")" asp-hide-block-attribute-name="GoPayOrderBlock.HideBlock" asp-hide="false">
+<nop-card asp-name="order-gopay" asp-icon="fas fa-credit-card" asp-title="@T("Plugins.Payments.GoPay.OrderBlock.Title")" asp-hide-block-attribute-name="@GoPayDefaults.HideOrderBlockAttribute" asp-hide="@Model.HideBlock">
     <div class="card-body" id="gopay-order-block">
         <table class="table table-hover table-bordered">
             <thead>

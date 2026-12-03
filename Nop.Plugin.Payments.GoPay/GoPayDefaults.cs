@@ -78,6 +78,11 @@ public class GoPayDefaults
     public static string HideAdvancedBlockAttribute => "GoPayPage.HideAdvancedBlock";
 
     /// <summary>
+    /// Gets the name of the attribute of an admin that keeps whether the GoPay block of the order page is folded away
+    /// </summary>
+    public static string HideOrderBlockAttribute => "GoPayOrderBlock.HideBlock";
+
+    /// <summary>
     /// Gets the name of the text customers read as the description of the payment option
     /// </summary>
     public static string DescriptionLocaleResource => "Plugins.Payments.GoPay.PaymentMethodDescription";

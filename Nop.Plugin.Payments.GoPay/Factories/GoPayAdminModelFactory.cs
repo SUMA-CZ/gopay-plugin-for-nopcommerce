@@ -678,6 +678,7 @@ public class GoPayAdminModelFactory
         var model = new OrderBlockModel
         {
             OrderId = orderId,
+            HideBlock = await _genericAttributeService.GetAttributeAsync<bool>(await _workContext.GetCurrentCustomerAsync(), GoPayDefaults.HideOrderBlockAttribute),
             CanCheckStatus = await _permissionService.AuthorizeAsync(StandardPermission.Configuration.MANAGE_PAYMENT_METHODS)
         };
 

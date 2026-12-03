@@ -2,6 +2,7 @@ using AwesomeAssertions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Moq;
+using Nop.Core;
 using Nop.Core.Domain.Orders;
 using Nop.Core.Domain.Payments;
 using Nop.Plugin.Payments.GoPay.Components.Admin;
@@ -11,6 +12,7 @@ using Nop.Plugin.Payments.GoPay.Models.Admin;
 using Nop.Plugin.Payments.GoPay.Services;
 using Nop.Plugin.Payments.GoPay.Services.Api;
 using Nop.Plugin.Payments.GoPay.Tests.Refunds;
+using Nop.Services.Common;
 using Nop.Services.Messages;
 using Nop.Web.Areas.Admin.Models.Orders;
 using Nop.Web.Framework.Events;
@@ -126,6 +128,25 @@ public class OrderPageTests : RefundTest
             .BeOfType<Microsoft.AspNetCore.Mvc.ViewComponents.ContentViewComponentResult>().Which.Content.Should().BeEmpty();
         (await component.InvokeAsync(AdminWidgetZones.OrderDetailsBlock, new OrderModel { Id = order.Id })).Should()
             .BeOfType<Microsoft.AspNetCore.Mvc.ViewComponents.ViewViewComponentResult>();
+    }
+
+    [Test]
+    public async Task BlockStaysFoldedAwayForTheAdminWhoFoldedIt()
+    {
+        var (order, _) = await CreatePaidOrderAsync();
+        var customer = await GetService<IWorkContext>().GetCurrentCustomerAsync();
+        var genericAttributeService = GetService<IGenericAttributeService>();
+        (await Get<GoPayAdminModelFactory>().PrepareOrderBlockModelAsync(order.Id)).HideBlock.Should().BeFalse();
+
+        await genericAttributeService.SaveAttributeAsync(customer, GoPayDefaults.HideOrderBlockAttribute, true);
+        try
+        {
+            (await Get<GoPayAdminModelFactory>().PrepareOrderBlockModelAsync(order.Id)).HideBlock.Should().BeTrue();
+        }
+        finally
+        {
+            await genericAttributeService.SaveAttributeAsync<string>(customer, GoPayDefaults.HideOrderBlockAttribute, null);
+        }
     }
 
     [Test]
