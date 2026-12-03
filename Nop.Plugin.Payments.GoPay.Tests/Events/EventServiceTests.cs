@@ -417,6 +417,7 @@ public class EventServiceTests : EventsTest
 
         _reads.Clear();
         refund.State = GoPayDefaults.RefundState.SUCCESS;
+        refund.BookedOnUtc = _now;
         await Get<GoPayRefundRecordService>().UpdateAsync(refund);
 
         await RunAsync();

@@ -366,24 +366,18 @@ public class GoPayRefundService
     }
 
     /// <summary>
-    /// Record a settled refund on its order, once. Only the request that holds the right to record refunds on the order comes here.
+    /// Record a settled refund on its order. Only the request that has the claim of the refund comes here.
     /// The order is read from the database and changed through nopCommerce's own offline refund, which changes the statuses,
     /// writes its note, publishes its event and queues its e-mails
     /// </summary>
     /// <param name="payment">Payment record</param>
-    /// <param name="refundId">GoPay refund identifier</param>
+    /// <param name="refund">Refund record</param>
     /// <param name="refunds">All refunds of the payment as GoPay reports them</param>
-    /// <returns>
-    /// A task that represents the asynchronous operation
-    /// The task result contains true when this call dealt with the refund
-    /// </returns>
-    private async Task<bool> BookAsync(GoPayPayment payment, string refundId, IList<RefundDetails> refunds)
+    /// <returns>A task that represents the asynchronous operation</returns>
+    private async Task RecordAsync(GoPayPayment payment, GoPayRefund refund, IList<RefundDetails> refunds)
     {
-        var refund = await _refundRecordService.GetByGoPayRefundIdAsync(refundId);
-        if (refund is null || refund.BookedOnUtc is not null)
-            return false;
-
         var storeId = payment.StoreId;
+        var refundId = refund.GoPayRefundId;
         var order = await GetOrderAsync(payment.OrderId);
         var goPayAmount = GoPayCurrencyService.Format(_currencyService.FromMinorUnits(refund.AmountInMinorUnits), payment.CurrencyCode);
         var primaryCurrencyCode = await _currencyService.GetPrimaryStoreCurrencyCodeAsync();
@@ -445,15 +439,52 @@ public class GoPayRefundService
             sentence = await GetTextAsync(storeId, resourceName, refundId, goPayAmount, GoPayCurrencyService.Format(amount, primaryCurrencyCode));
         }
 
+        //the note before the record says that the refund is dealt with: a request that dies in between leaves it to a later signal
+        await _noteService.WriteAsync(payment, await _noteService.GetNoteAsync(payment, sentence,
+            await GetGoPayValuesAsync(payment, refundId, GoPayDefaults.RefundState.SUCCESS, refund.AmountInMinorUnits)));
+
         refund.State = GoPayDefaults.RefundState.SUCCESS;
         refund.UpdatedOnUtc = DateTime.UtcNow;
         refund.BookedOnUtc = DateTime.UtcNow;
         await _refundRecordService.UpdateAsync(refund);
+    }
 
-        await _noteService.WriteOnceAsync(GoPayDefaults.GetRefundClaimKey(refundId), payment, sentence,
-            await GetGoPayValuesAsync(payment, refundId, GoPayDefaults.RefundState.SUCCESS, refund.AmountInMinorUnits));
+    /// <summary>
+    /// Record a settled refund on its order, once: whoever gets the claim of the refund records it.
+    /// Only the request that holds the right to record refunds on the order comes here
+    /// </summary>
+    /// <param name="payment">Payment record</param>
+    /// <param name="refundId">GoPay refund identifier</param>
+    /// <param name="refunds">All refunds of the payment as GoPay reports them</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains whether this call dealt with the refund, and whether another request has its claim and was not seen to finish
+    /// </returns>
+    private async Task<(bool Booked, bool InProgress)> BookAsync(GoPayPayment payment, string refundId, IList<RefundDetails> refunds)
+    {
+        var refund = await _refundRecordService.GetByGoPayRefundIdAsync(refundId);
+        if (refund is null || refund.BookedOnUtc is not null)
+            return (false, false);
 
-        return true;
+        var claimKey = GoPayDefaults.GetRefundClaimKey(refundId);
+        if (!await _claimService.TryClaimAsync(claimKey, payment.OrderId))
+            return (false, true);
+
+        var claim = await _claimService.GetAsync(claimKey);
+        try
+        {
+            await RecordAsync(payment, refund, refunds);
+        }
+        catch
+        {
+            //the next signal can try again at once: a refund nopCommerce saved is told by the amount the order had before it
+            await _claimService.ReleaseAsync(claim);
+            throw;
+        }
+
+        await _claimService.CompleteAsync(claimKey);
+
+        return (true, false);
     }
 
     /// <summary>
@@ -609,17 +640,22 @@ public class GoPayRefundService
         if (booking is null)
             return (changed, true);
 
+        var inProgress = false;
         try
         {
             foreach (var refundId in settled)
-                changed |= await BookAsync(payment, refundId, refunds);
+            {
+                var (booked, held) = await BookAsync(payment, refundId, refunds);
+                changed |= booked;
+                inProgress |= held;
+            }
         }
         finally
         {
             await _claimService.ReleaseAsync(booking);
         }
 
-        return (changed, false);
+        return (changed, inProgress);
     }
 
     #endregion

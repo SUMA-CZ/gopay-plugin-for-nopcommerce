@@ -150,16 +150,16 @@ public class GoPayRefundRecordService
     }
 
     /// <summary>
-    /// Get the refund records GoPay has not settled yet, as far as the shop knows
+    /// Get the refund records GoPay has not settled yet, as far as the shop knows (see <see cref="IsWaiting"/>)
     /// </summary>
     /// <returns>
     /// A task that represents the asynchronous operation
     /// The task result contains the refund records, oldest first
     /// </returns>
-    public virtual async Task<IList<GoPayRefund>> GetRequestedAsync()
+    public virtual async Task<IList<GoPayRefund>> GetWaitingAsync()
     {
         return await _refundRepository.Table
-            .Where(refund => refund.State == GoPayDefaults.RefundState.REQUESTED)
+            .Where(refund => refund.BookedOnUtc == null && refund.State != GoPayDefaults.RefundState.FAILED)
             .OrderBy(refund => refund.Id)
             .ToListAsync();
     }

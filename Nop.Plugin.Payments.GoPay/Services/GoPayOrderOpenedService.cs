@@ -52,7 +52,7 @@ public class GoPayOrderOpenedService
             return false;
 
         var refundedPaymentIds = (await _refundRecordService.GetByOrderIdAsync(order.Id))
-            .Where(refund => refund.State == GoPayDefaults.RefundState.REQUESTED)
+            .Where(GoPayRefundRecordService.IsWaiting)
             .Select(refund => refund.PaymentRecordId)
             .ToHashSet();
 

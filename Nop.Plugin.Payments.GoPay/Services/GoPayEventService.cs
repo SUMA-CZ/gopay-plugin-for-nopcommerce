@@ -448,7 +448,7 @@ public class GoPayEventService
             .ToList();
 
         //a payment with a refund GoPay has not settled yet is open as well: the event that settles it is still to come
-        foreach (var paymentRecordId in (await _refundRecordService.GetRequestedAsync()).Select(refund => refund.PaymentRecordId).Distinct())
+        foreach (var paymentRecordId in (await _refundRecordService.GetWaitingAsync()).Select(refund => refund.PaymentRecordId).Distinct())
         {
             if (openPayments.Any(payment => payment.Id == paymentRecordId))
                 continue;
