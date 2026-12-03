@@ -383,7 +383,8 @@ The customer never sees GoPay's codes or error texts. Those go to the merchant.
 - The customer's order page offers nopCommerce's "Retry payment" button only when nopCommerce's setting
   `AllowRePostingPayments` is on.
 - Not offered while a payment of the order waits for its result (`PAYMENT_METHOD_CHOSEN`), or while a payment was
-  paid and has not reached the order yet. This prevents paying twice.
+  paid and has not reached the order yet. This prevents paying twice. A payment older than 8 days no longer counts as
+  waiting: GoPay waits 7 days at most.
 - Not offered to a customer, or in a store, the plugin is limited not to serve.
 - An order that is paid, cancelled or deleted cannot be paid.
 - The customer continues with the previous payment when nobody tried to pay it, it is younger than 55 minutes and it

@@ -354,6 +354,12 @@ public class GoPayDefaults
     /// </summary>
     public static TimeSpan BankTransferWait => TimeSpan.FromDays(7);
 
+    /// <summary>
+    /// Gets the age up to which a payment whose result is not known stands in the way of another payment of its order:
+    /// the longest time GoPay waits and a margin
+    /// </summary>
+    public static TimeSpan PaymentUnderWayLimit => BankTransferWait + TimeSpan.FromDays(1);
+
     #endregion
 
     #region Claim keys

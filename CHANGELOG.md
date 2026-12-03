@@ -48,6 +48,7 @@ Orders:
 - An order whose marking as paid was cut off (a restart of the shop) stayed pending, without events and e-mails.
 - A paid order written over by nopCommerce's auto-cancel raised no alert.
 - "Pay again" ignored the limits of the plugin to customer roles and stores.
+- A payment that waits for its result and can no longer be checked blocked paying again for ever.
 - Deleting an order did not cancel its untouched payment at GoPay.
 - Opening an unpaid order did not check a payment that was paid and had not reached the order.
 - Notes about a payment said that a paid or cancelled order can be paid again.

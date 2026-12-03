@@ -116,7 +116,9 @@ public class GoPayPayAgainService
 
     /// <summary>
     /// Get a value indicating whether a payment of an order is waiting for its result:
-    /// the customer chose a way to pay and GoPay has not said yet how it ended
+    /// the customer chose a way to pay and GoPay has not said yet how it ended. A payment older than
+    /// <see cref="GoPayDefaults.PaymentUnderWayLimit"/> has ended whatever the shop has stored: its state could not be read any more
+    /// (its credentials were removed, GoPay does not know it), and it must not stand in the way of its order for ever
     /// </summary>
     /// <param name="order">Order</param>
     /// <returns>
@@ -127,8 +129,11 @@ public class GoPayPayAgainService
     {
         ArgumentNullException.ThrowIfNull(order);
 
+        var createdAfterUtc = DateTime.UtcNow - GoPayDefaults.PaymentUnderWayLimit;
+
         return (await _paymentRecordService.GetByOrderIdAsync(order.Id))
-            .Any(payment => GoPayDefaults.PaymentState.PAYMENT_METHOD_CHOSEN.Equals(payment.State, StringComparison.OrdinalIgnoreCase));
+            .Any(payment => GoPayDefaults.PaymentState.PAYMENT_METHOD_CHOSEN.Equals(payment.State, StringComparison.OrdinalIgnoreCase) &&
+                payment.CreatedOnUtc > createdAfterUtc);
     }
 
     /// <summary>

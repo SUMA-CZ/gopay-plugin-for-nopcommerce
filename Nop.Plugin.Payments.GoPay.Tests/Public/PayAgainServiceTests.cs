@@ -104,6 +104,26 @@ public class PayAgainServiceTests : PublicTest
     }
 
     [Test]
+    public async Task PaymentThatCannotBeUnderWayAnyMoreDoesNotStandInTheWayForEver()
+    {
+        //its state was never read again: its credentials were removed, or GoPay does not know it
+        var order = await CreateOrderAsync();
+        await CreatePaymentAsync(order, GoPayDefaults.PaymentState.PAYMENT_METHOD_CHOSEN, GoPayDefaults.PaymentUnderWayLimit + TimeSpan.FromHours(1));
+
+        (await CanPayAsync(order)).Should().BeTrue();
+        (await Get<GoPayPayAgainService>().HasPaymentUnderWayAsync(order)).Should().BeFalse();
+    }
+
+    [Test]
+    public async Task PaymentStandsInTheWayForAsLongAsGoPayWaitsForABankTransfer()
+    {
+        var order = await CreateOrderAsync();
+        await CreatePaymentAsync(order, GoPayDefaults.PaymentState.PAYMENT_METHOD_CHOSEN, GoPayDefaults.BankTransferWait);
+
+        (await CanPayAsync(order)).Should().BeFalse();
+    }
+
+    [Test]
     public async Task OrderCannotBePaidWhileThePluginIsKeptFromItsCustomerOrItsStore()
     {
         //the limits of the plugin to customer roles and to stores; nopCommerce then does not load it for the customer and the store
