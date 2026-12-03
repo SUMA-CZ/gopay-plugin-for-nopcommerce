@@ -1,4 +1,6 @@
 using Nop.Core.Domain.Messages;
+using Nop.Core.Domain.Stores;
+using Nop.Services.Configuration;
 using Nop.Services.Localization;
 using Nop.Services.Messages;
 using Nop.Services.Stores;
@@ -20,6 +22,7 @@ public class GoPayAlertMessageService
     private readonly ILocalizedEntityService _localizedEntityService;
     private readonly IMessageTemplateService _messageTemplateService;
     private readonly IMessageTokenProvider _messageTokenProvider;
+    private readonly ISettingService _settingService;
     private readonly ISmsPluginManager _smsPluginManager;
     private readonly IStoreService _storeService;
     private readonly IWorkflowMessageService _workflowMessageService;
@@ -35,6 +38,7 @@ public class GoPayAlertMessageService
         ILocalizedEntityService localizedEntityService,
         IMessageTemplateService messageTemplateService,
         IMessageTokenProvider messageTokenProvider,
+        ISettingService settingService,
         ISmsPluginManager smsPluginManager,
         IStoreService storeService,
         IWorkflowMessageService workflowMessageService)
@@ -46,9 +50,32 @@ public class GoPayAlertMessageService
         _localizedEntityService = localizedEntityService;
         _messageTemplateService = messageTemplateService;
         _messageTokenProvider = messageTokenProvider;
+        _settingService = settingService;
         _smsPluginManager = smsPluginManager;
         _storeService = storeService;
         _workflowMessageService = workflowMessageService;
+    }
+
+    #endregion
+
+    #region Utilities
+
+    /// <summary>
+    /// Get who the e-mails of a store's alerts go to: the configured address, without one the default e-mail account of the store
+    /// </summary>
+    /// <param name="settings">Settings of the store</param>
+    /// <param name="store">Store</param>
+    /// <param name="emailAccount">E-mail account of the message template, for a shop whose default e-mail account does not exist</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains the address and the name; no address when there is none
+    /// </returns>
+    private async Task<(string Email, string Name)> GetRecipientAsync(GoPaySettings settings, Store store, EmailAccount emailAccount)
+    {
+        var emailAccountSettings = await _settingService.LoadSettingAsync<EmailAccountSettings>(store.Id);
+        var recipient = await _emailAccountService.GetEmailAccountByIdAsync(emailAccountSettings.DefaultEmailAccountId) ?? emailAccount;
+
+        return (string.IsNullOrWhiteSpace(settings.AlertEmailAddress) ? recipient?.Email : settings.AlertEmailAddress.Trim(), recipient?.DisplayName);
     }
 
     #endregion
@@ -97,10 +124,7 @@ public class GoPayAlertMessageService
             };
             await _messageTokenProvider.AddStoreTokensAsync(tokens, store, emailAccount, languageId);
 
-            //without an address of its own the alert goes where nopCommerce sends its store owner notifications
-            var (toEmail, toName) = await _workflowMessageService.GetStoreOwnerNameAndEmailAsync(emailAccount);
-            if (!string.IsNullOrWhiteSpace(settings.AlertEmailAddress))
-                toEmail = settings.AlertEmailAddress.Trim();
+            var (toEmail, toName) = await GetRecipientAsync(settings, store, emailAccount);
             if (string.IsNullOrWhiteSpace(toEmail))
                 continue;
 

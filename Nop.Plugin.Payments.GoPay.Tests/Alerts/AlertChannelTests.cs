@@ -4,6 +4,7 @@ using Nop.Core.Domain.Messages;
 using Nop.Core.Domain.Orders;
 using Nop.Plugin.Payments.GoPay.Services;
 using Nop.Plugin.Payments.GoPay.Tests.Infrastructure;
+using Nop.Services.Configuration;
 using Nop.Services.Localization;
 using Nop.Services.Logging;
 using Nop.Services.Messages;
@@ -112,6 +113,34 @@ public class AlertChannelTests : GoPayTest
         await RaiseAsync(await CreateOrderAsync());
 
         (await GetAlertEmailsAsync()).Should().ContainSingle().Which.To.Should().Be(emailAccount.Email);
+    }
+
+    [Test]
+    public async Task WithoutAnAddressTheAlertGoesToTheDefaultEmailAccountAlsoWhenThatChangedAfterTheInstallation()
+    {
+        //the message template keeps the e-mail account that was the default one when the plugin was installed
+        await SaveSettingsAsync(new GoPaySettings());
+        var settingService = GetService<ISettingService>();
+        var emailAccountService = GetService<IEmailAccountService>();
+        var emailAccountSettings = await settingService.LoadSettingAsync<EmailAccountSettings>();
+        var defaultEmailAccountId = emailAccountSettings.DefaultEmailAccountId;
+        var emailAccount = new EmailAccount { Email = "owner@example.com", DisplayName = "Owner", Host = "localhost", Port = 25, Username = "owner", Password = "secret" };
+        await emailAccountService.InsertEmailAccountAsync(emailAccount);
+        try
+        {
+            emailAccountSettings.DefaultEmailAccountId = emailAccount.Id;
+            await settingService.SaveSettingAsync(emailAccountSettings);
+
+            await RaiseAsync(await CreateOrderAsync());
+
+            (await GetAlertEmailsAsync()).Should().ContainSingle().Which.To.Should().Be("owner@example.com");
+        }
+        finally
+        {
+            emailAccountSettings.DefaultEmailAccountId = defaultEmailAccountId;
+            await settingService.SaveSettingAsync(emailAccountSettings);
+            await emailAccountService.DeleteEmailAccountAsync(emailAccount);
+        }
     }
 
     [Test]

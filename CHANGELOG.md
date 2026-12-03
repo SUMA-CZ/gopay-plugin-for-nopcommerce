@@ -52,6 +52,10 @@ Admin:
 - A language added to the shop after the plugin had no texts of the plugin.
 - The checklist warned about a fallback currency that is not published.
 
+Alerts and webhooks:
+
+- E-mail alerts without an address went to the e-mail account of the message template, not to the default one.
+
 ## [1.0.0] - 2026-12-02
 
 First release.
