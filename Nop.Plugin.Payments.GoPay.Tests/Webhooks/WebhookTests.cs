@@ -328,6 +328,24 @@ public class WebhookTests : EventsTest
     }
 
     [Test]
+    public async Task KeysHeldAlreadyStayWhenNewOnesCannotBeFetched()
+    {
+        //anybody can send a webhook that names an unknown key, also while GoPay does not answer
+        await InsertPaymentAsync();
+        await ReceiveAsync(Body("01A"));
+        var cache = Get<GoPayWebhookKeyCache>();
+        var accountKey = GoPayCredentials.GetAccountKey(false, GO_ID);
+        cache.Set(accountKey, cache.Get(accountKey).Keys, DateTime.UtcNow.AddMinutes(-2));
+        _client.Setup(client => client.GetWebhookKeysAsync(It.IsAny<GoPayCredentials>())).ThrowsAsync(new GoPayApiException("GoPay did not answer"));
+        using var stranger = new WebhookSigner("sign-1999-01");
+        (await ReceiveAsync(Body("01B"), stranger.Sign(Body("01B")))).StatusCode.Should().Be(401);
+
+        var (statusCode, _, _) = await ReceiveAsync(Body("01C"));
+
+        statusCode.Should().Be(200);
+    }
+
+    [Test]
     public async Task KeysThatCannotBeFetchedRefuseTheWebhookSoThatGoPaySendsItAgain()
     {
         await InsertPaymentAsync();

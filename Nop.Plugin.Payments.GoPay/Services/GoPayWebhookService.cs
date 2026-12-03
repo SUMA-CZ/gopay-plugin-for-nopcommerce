@@ -116,11 +116,11 @@ public class GoPayWebhookService
         }
         catch (GoPayApiException)
         {
-            //without the keys the signature cannot be checked now; GoPay sends the webhook again
-            keys = new List<SigningKey>();
+            //without the key the signature cannot be checked now; GoPay sends the webhook again.
+            //The keys held so far stay: anybody can name a key that does not exist, and webhooks signed with a good one are still checked
         }
 
-        //also an empty answer is held, so that the next webhook does not ask at once
+        //the time is held also after a failure, so that the next webhook does not ask at once
         _keyCache.Set(credentials.AccountKey, keys, DateTime.UtcNow);
 
         return keys;
