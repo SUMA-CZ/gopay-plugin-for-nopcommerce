@@ -22,6 +22,18 @@ Two things are listed here whenever they change, because shops depend on them:
 
 ### Changed
 
+- An accepted refund request ("Refund", "Partial refund") is no longer shown as an error. The order page shows a
+  green message with the amount and GoPay's refund ID, the "Partial refund" window closes, the order gets a note
+  "Refund … was requested", and nopCommerce writes no "Unable to refund order" note and no error to the system log.
+  To do this the plugin puts itself in front of nopCommerce's `IOrderProcessingService` for these two calls of GoPay
+  orders; a plugin that replaces that service after this one brings the old red message back (README, "Refunds").
+- A refund request that was not sent, was refused, or whose outcome is not known is logged by the plugin: the Error entry of the system log now
+  starts with `[GoPay] Unable to refund order` or `[GoPay] Unable to partially refund order`, instead of
+  nopCommerce's `Error refunding order #`.
+- New texts `Plugins.Payments.GoPay.Refund.Accepted`, `Plugins.Payments.GoPay.Refund.Accepted.Converted` and
+  `Plugins.Payments.GoPay.Refund.Note.Requested`. They replace `Plugins.Payments.GoPay.Refund.Requested` and
+  `Plugins.Payments.GoPay.Refund.Requested.Converted` ("Refund requested at GoPay — this is not a failure …"), which
+  are no longer used and stay in an updated shop unchanged.
 - Alert `payment-mismatch` is also raised when the amount paid differs from the total of the order, because the order
   was changed after its payment was created. The order is marked as paid as before.
 - Alert `credentials-rejected` is also raised when the checklist, "Test the connection", saving unchanged credentials or

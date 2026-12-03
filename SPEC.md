@@ -455,7 +455,16 @@ Several stores in one nopCommerce installation. The known limits are in the READ
   Partial refund buttons. Several partial refunds are possible until their sum reaches the paid amount.
 - **REF-2 (Must)** GoPay never completes a refund at once: it accepts the request and settles it later. After the
   click the merchant is told that the refund was requested, the order shows it as requested with GoPay's refund ID,
-  and the order becomes refunded or partially refunded when GoPay confirms it.
+  and the order becomes refunded or partially refunded when GoPay confirms it. An accepted request is told as a
+  success, not as an error: no red message, no "Unable to refund" note and no error in the system log. The order is
+  not changed, and nopCommerce's refund event and e-mails do not follow, until GoPay confirms the refund. The
+  "Partial refund" window closes as after any successful refund. A request that was not sent, was refused, or of
+  which it is not known whether GoPay took it, stays an error (REF-4).
+- **REF-9 (Must)** Only "Refund" and "Partial refund" of orders paid with GoPay are handled by the plugin, after
+  nopCommerce's own checks. Every other operation on orders, and the refunds of other payment methods, stay with
+  nopCommerce, or with a plugin that took over nopCommerce's order processing before this one. When another plugin
+  takes it over after this one, an accepted request is shown as nopCommerce's error again, and the order is still
+  not changed before GoPay confirms the refund.
 - **REF-3 (Must)** If GoPay later reports that the refund failed, the order is left as it was, the note says so, and
   the merchant is alerted. The merchant can request the refund again.
 - **REF-4 (Must)** When GoPay refuses a refund request, the merchant sees why in plain words, followed by GoPay's

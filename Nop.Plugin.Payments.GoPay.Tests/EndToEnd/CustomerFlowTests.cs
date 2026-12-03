@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Nop.Core.Domain.Logging;
 using Nop.Core.Domain.Orders;
 using Nop.Core.Domain.Payments;
+using Nop.Plugin.Payments.GoPay.Infrastructure;
 using Nop.Plugin.Payments.GoPay.Models.Public;
 using Nop.Plugin.Payments.GoPay.Services;
 using Nop.Services.Orders;
@@ -109,13 +110,14 @@ public class CustomerFlowTests : EndToEndTest
         GoPay.Pay(payment.GoPayPaymentId);
         ShouldBeOrderCompletedPage(await ReturnAsync(payment.GoPayPaymentId), order);
 
-        //the merchant clicks "Refund": GoPay takes the request and the order stays paid
+        //the merchant clicks "Refund": GoPay takes the request, the merchant gets a notice and the order stays paid
         var paid = await ReloadOrderAsync(order.Id);
-        var message = (await GetService<IOrderProcessingService>().RefundAsync(paid)).Should().ContainSingle().Subject;
+        var orderProcessingService = GoPayOrderProcessingProxy.Create(GetService<IOrderProcessingService>(), Context);
+        (await orderProcessingService.RefundAsync(paid)).Should().BeEmpty("an accepted request is no error");
 
         var refund = GoPay.Payments.Single().Refunds.Should().ContainSingle().Subject;
         refund.Value<long>("amount").Should().Be(payment.AmountInMinorUnits);
-        message.Should().Contain(refund.Value<string>("id")).And.Contain("this is not a failure");
+        Context.Get<GoPayRefundNoticeService>().Take(order.Id).Should().ContainSingle().Which.Should().Contain(refund.Value<string>("id"));
         (await ReloadOrderAsync(order.Id)).PaymentStatus.Should().Be(PaymentStatus.Paid);
 
         //GoPay settles it; the event log brings the news

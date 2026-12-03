@@ -5,7 +5,10 @@ using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Nop.Core.Domain.Orders;
+using Nop.Core.Domain.Payments;
 using Nop.Plugin.Payments.GoPay.Infrastructure;
+using Nop.Services.Orders;
 using Nop.Services.Plugins;
 using Nop.Services.ScheduleTasks;
 using NUnit.Framework;
@@ -72,5 +75,10 @@ public class DependencyInjectionTests : GoPayTest
         }
 
         failures.Should().BeEmpty("every constructor parameter of the plugin's classes must be registered in NopStartup or be a service of nopCommerce");
+
+        //nopCommerce's order processing service is built behind the plugin's proxy
+        var orderProcessingService = scope.ServiceProvider.GetRequiredService<IOrderProcessingService>();
+        orderProcessingService.Should().BeAssignableTo<GoPayOrderProcessingProxy>();
+        orderProcessingService.CanRefundOffline(new Order { OrderTotal = 10M, PaymentStatus = PaymentStatus.Paid }).Should().BeTrue();
     }
 }

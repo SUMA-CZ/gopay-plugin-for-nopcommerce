@@ -2,6 +2,7 @@ using AwesomeAssertions;
 using Moq;
 using Nop.Core.Domain.Orders;
 using Nop.Plugin.Payments.GoPay.Domain;
+using Nop.Plugin.Payments.GoPay.Infrastructure;
 using Nop.Plugin.Payments.GoPay.Services;
 using Nop.Plugin.Payments.GoPay.Services.Api;
 using Nop.Plugin.Payments.GoPay.Services.Api.Models;
@@ -135,24 +136,43 @@ public abstract class RefundTest : SyncTest
     }
 
     /// <summary>
-    /// Click nopCommerce's "Refund" button of an order
+    /// What the merchant sees after a click on "Refund" or "Partial refund": a notice on the order page when GoPay accepted
+    /// the request, otherwise an error
     /// </summary>
-    protected async Task<string> RefundAsync(Order order)
+    protected record RefundClick(string Notice, string Error);
+
+    /// <summary>
+    /// Click a refund button of an order: nopCommerce's order processing service behind the plugin's proxy, as the shop has it
+    /// </summary>
+    private async Task<RefundClick> ClickAsync(Order order, Func<IOrderProcessingService, Order, Task<IList<string>>> click)
     {
         //a new service for each click: nopCommerce keeps the payment plugin it loaded once
-        return (await GetService<IOrderProcessingService>().RefundAsync(await ReloadOrderAsync(order.Id))).Should().ContainSingle().Subject;
+        var orderProcessingService = GoPayOrderProcessingProxy.Create(GetService<IOrderProcessingService>(), Context);
+        var errors = await click(orderProcessingService, await ReloadOrderAsync(order.Id));
+        var notices = Get<GoPayRefundNoticeService>().Take(order.Id);
+        (errors.Count + notices.Count).Should().Be(1, "the merchant is told one thing");
+
+        return new RefundClick(notices.SingleOrDefault(), errors.SingleOrDefault());
+    }
+
+    /// <summary>
+    /// Click nopCommerce's "Refund" button of an order
+    /// </summary>
+    protected async Task<RefundClick> RefundAsync(Order order)
+    {
+        return await ClickAsync(order, (service, stored) => service.RefundAsync(stored));
     }
 
     /// <summary>
     /// Click nopCommerce's "Partial refund" button of an order
     /// </summary>
-    protected async Task<string> PartiallyRefundAsync(Order order, decimal amount)
+    protected async Task<RefundClick> PartiallyRefundAsync(Order order, decimal amount)
     {
-        return (await GetService<IOrderProcessingService>().PartiallyRefundAsync(await ReloadOrderAsync(order.Id), amount)).Should().ContainSingle().Subject;
+        return await ClickAsync(order, (service, stored) => service.PartiallyRefundAsync(stored, amount));
     }
 
     /// <summary>
-    /// Ask the plugin for a refund the way nopCommerce does, without nopCommerce around it
+    /// Ask the payment method's refund for a refund, as nopCommerce's own refund does when the plugin's proxy is not in front of it
     /// </summary>
     protected async Task<string> RequestAsync(Order order, decimal? partialAmount = null)
     {
@@ -239,11 +259,21 @@ public abstract class RefundTest : SyncTest
     }
 
     /// <summary>
-    /// Get the notes of the plugin about refunds of a payment, oldest first
+    /// Get the notes of the plugin about settled and failed refunds of a payment, oldest first
     /// </summary>
     protected static async Task<IList<string>> GetRefundNotesAsync(int orderId, string goPayPaymentId = PAYMENT_ID)
     {
-        return (await GetPaymentNotesAsync(orderId, goPayPaymentId)).Where(note => note.Contains("GoPay: refund ")).ToList();
+        return (await GetPaymentNotesAsync(orderId, goPayPaymentId))
+            .Where(note => note.Contains("GoPay: refund ") && !note.Contains($", state {GoPayDefaults.RefundState.REQUESTED},")).ToList();
+    }
+
+    /// <summary>
+    /// Get the notes of the plugin about refund requests GoPay accepted, oldest first
+    /// </summary>
+    protected static async Task<IList<string>> GetRefundRequestNotesAsync(int orderId, string goPayPaymentId = PAYMENT_ID)
+    {
+        return (await GetPaymentNotesAsync(orderId, goPayPaymentId))
+            .Where(note => note.Contains("GoPay: refund ") && note.Contains($", state {GoPayDefaults.RefundState.REQUESTED},")).ToList();
     }
 
     #endregion

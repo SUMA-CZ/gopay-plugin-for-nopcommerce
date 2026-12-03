@@ -229,8 +229,10 @@ public class GoPayPaymentMethod : BasePlugin, IPaymentMethod, IWidgetPlugin
     /// </returns>
     public async Task<RefundPaymentResult> RefundAsync(RefundPaymentRequest refundPaymentRequest)
     {
-        //GoPay only accepts a refund request and settles it later, so the result always carries a message as an "error":
-        //nopCommerce then leaves the order as it is, and the status check records the refund once GoPay confirms it
+        //nopCommerce's own refund comes here only when another plugin replaced the plugin's proxy of the order processing service
+        //(see GoPayOrderProcessingProxy), or code calls the payment method directly. GoPay only accepts a refund request and settles
+        //it later, so the result always carries the message as an "error": the caller then leaves the order as it is, and the status
+        //check records the refund once GoPay confirms it
         return await _refundService.RequestAsync(refundPaymentRequest);
     }
 

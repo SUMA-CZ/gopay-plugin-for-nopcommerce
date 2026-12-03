@@ -1,12 +1,15 @@
 using AwesomeAssertions;
 using Moq;
+using Nop.Core;
 using Nop.Core.Domain.Directory;
 using Nop.Core.Domain.Payments;
 using Nop.Plugin.Payments.GoPay.Domain;
+using Nop.Plugin.Payments.GoPay.Infrastructure;
 using Nop.Plugin.Payments.GoPay.Services;
 using Nop.Plugin.Payments.GoPay.Services.Api;
 using Nop.Plugin.Payments.GoPay.Tests.Infrastructure;
 using Nop.Services.Directory;
+using Nop.Services.Orders;
 using NUnit.Framework;
 
 namespace Nop.Plugin.Payments.GoPay.Tests.Refunds;
@@ -38,7 +41,7 @@ public class RefundRequestTests : RefundTest
     {
         var (order, payment) = await CreatePaidOrderAsync();
 
-        var message = await RefundAsync(order);
+        var click = await RefundAsync(order);
 
         RefundRequests.Should().ContainSingle();
         RefundRequests[0].PaymentId.Should().Be(PAYMENT_ID);
@@ -47,10 +50,13 @@ public class RefundRequestTests : RefundTest
         RefundRequests[0].Credentials.GoId.Should().Be(GO_ID);
         RefundRequests[0].Credentials.IsProduction.Should().BeFalse();
 
-        message.Should().Be(Text("Requested", "100.00 USD", REFUND_ID));
+        click.Notice.Should().Be(Text("Accepted", "100.00 USD", REFUND_ID));
+        click.Error.Should().BeNull("an accepted request is no error");
         await AssertNothingChangedAsync(order.Id);
-        (await GetOrderNotesAsync(order.Id)).Should().Contain($"{UNABLE_TO_REFUND_NOTE}{message}",
-            "nopCommerce writes the message into its own note, which shows the refund as requested with GoPay's refund ID");
+        (await GetRefundRequestNotesAsync(order.Id)).Should().Equal(
+            Note(PAYMENT_ID, "Plugins.Payments.GoPay.Refund.Note.Requested", RefundValues(REFUND_ID, "REQUESTED", 10000), REFUND_ID, "100.00 USD", "100.00 USD"));
+        (await GetOrderNotesAsync(order.Id)).Should().NotContain(note => note.StartsWith("Unable to"));
+        LogEntries.Should().BeEmpty();
 
         var refund = await ReloadRefundAsync();
         refund.State.Should().Be(GoPayDefaults.RefundState.REQUESTED);
@@ -70,12 +76,14 @@ public class RefundRequestTests : RefundTest
     {
         var (order, _) = await CreatePaidOrderAsync();
 
-        var message = await PartiallyRefundAsync(order, 30.5M);
+        var click = await PartiallyRefundAsync(order, 30.5M);
 
         RefundRequests.Should().ContainSingle().Which.Amount.Should().Be(3050);
-        message.Should().Be(Text("Requested", "30.50 USD", REFUND_ID));
+        click.Notice.Should().Be(Text("Accepted", "30.50 USD", REFUND_ID));
         await AssertNothingChangedAsync(order.Id);
-        (await GetOrderNotesAsync(order.Id)).Should().Contain($"{UNABLE_TO_PARTIALLY_REFUND_NOTE}{message}");
+        (await GetRefundRequestNotesAsync(order.Id)).Should().ContainSingle();
+        (await GetOrderNotesAsync(order.Id)).Should().NotContain(note => note.StartsWith("Unable to"));
+        LogEntries.Should().BeEmpty();
         (await ReloadRefundAsync()).OrderAmount.Should().Be(30.5M);
     }
 
@@ -87,7 +95,7 @@ public class RefundRequestTests : RefundTest
         var message = await RequestAsync(order, 10M);
 
         RefundRequests.Should().ContainSingle().Which.Amount.Should().Be(900);
-        message.Should().Be(Text("Requested.Converted", "10.00 USD", "9.00 EUR", REFUND_ID));
+        message.Should().Be(Text("Accepted.Converted", "10.00 USD", "9.00 EUR", REFUND_ID));
         var refund = await ReloadRefundAsync();
         refund.AmountInMinorUnits.Should().Be(900);
         refund.CurrencyCode.Should().Be("EUR");
@@ -103,7 +111,7 @@ public class RefundRequestTests : RefundTest
         var message = await RequestAsync(order);
 
         RefundRequests.Should().ContainSingle().Which.Amount.Should().Be(333);
-        message.Should().Be(Text("Requested.Converted", "10.00 USD", "3.33 EUR", REFUND_ID));
+        message.Should().Be(Text("Accepted.Converted", "10.00 USD", "3.33 EUR", REFUND_ID));
     }
 
     [Test]
@@ -116,7 +124,7 @@ public class RefundRequestTests : RefundTest
         var message = await RequestAsync(order, 5M);
 
         RefundRequests.Select(request => request.Amount).Should().Equal(167, 166);
-        message.Should().Be(Text("Requested.Converted", "5.00 USD", "1.66 EUR", SECOND_REFUND_ID));
+        message.Should().Be(Text("Accepted.Converted", "5.00 USD", "1.66 EUR", SECOND_REFUND_ID));
     }
 
     [Test]
@@ -125,10 +133,10 @@ public class RefundRequestTests : RefundTest
         var (order, _) = await CreatePaidOrderAsync();
         await RequestAsync(order, 30M);
 
-        var message = await RefundAsync(order);
+        var message = (await RefundAsync(order)).Notice;
 
         RefundRequests.Select(request => request.Amount).Should().Equal(3000, 7000);
-        message.Should().Be(Text("Requested", "70.00 USD", SECOND_REFUND_ID));
+        message.Should().Be(Text("Accepted", "70.00 USD", SECOND_REFUND_ID));
         (await ReloadRefundAsync(SECOND_REFUND_ID)).OrderAmount.Should().Be(70);
     }
 
@@ -140,10 +148,10 @@ public class RefundRequestTests : RefundTest
         await OrderProcessingService.PartiallyRefundOfflineAsync(await ReloadOrderAsync(order.Id), 40M);
         EventRecorder.Reset();
 
-        var message = await PartiallyRefundAsync(order, 60M);
+        var message = (await PartiallyRefundAsync(order, 60M)).Notice;
 
         RefundRequests.Should().ContainSingle().Which.Amount.Should().Be(6000);
-        message.Should().Be(Text("Requested", "60.00 USD", REFUND_ID));
+        message.Should().Be(Text("Accepted", "60.00 USD", REFUND_ID));
         await AssertNothingChangedAsync(order.Id, 40M);
     }
 
@@ -176,7 +184,7 @@ public class RefundRequestTests : RefundTest
             var message = await RequestAsync(order, 30.5M);
 
             RefundRequests.Should().ContainSingle().Which.Amount.Should().Be(3050);
-            message.Should().Be(Text("Requested", "30.50 USD", REFUND_ID));
+            message.Should().Be(Text("Accepted", "30.50 USD", REFUND_ID));
         }
         finally
         {
@@ -226,7 +234,39 @@ public class RefundRequestTests : RefundTest
         var message = await RequestAsync(order, 80M);
 
         RefundRequests.Select(request => request.Amount).Should().Equal(8000, 8000);
-        message.Should().Be(Text("Requested", "80.00 USD", SECOND_REFUND_ID));
+        message.Should().Be(Text("Accepted", "80.00 USD", SECOND_REFUND_ID));
+    }
+
+    [Test]
+    public async Task NopCommercesOwnRefundWithoutTheProxyGetsTheAcceptedRequestAsAnErrorAndLeavesTheOrderAsItWas()
+    {
+        //another plugin registered its order processing service after this one: nopCommerce calls the payment method itself
+        var (order, _) = await CreatePaidOrderAsync();
+
+        var errors = await GetService<IOrderProcessingService>().RefundAsync(await ReloadOrderAsync(order.Id));
+
+        var message = errors.Should().ContainSingle().Subject;
+        message.Should().Be(Text("Accepted", "100.00 USD", REFUND_ID));
+        await AssertNothingChangedAsync(order.Id);
+        (await GetOrderNotesAsync(order.Id)).Should().Contain($"{UNABLE_TO_REFUND_NOTE}{message}");
+        (await GetRefundRequestNotesAsync(order.Id)).Should().ContainSingle();
+    }
+
+    [Test]
+    public async Task NopCommercesChecksComeBeforeGoPayIsAsked()
+    {
+        var (order, _) = await CreatePaidOrderAsync();
+        await OrderProcessingService.PartiallyRefundOfflineAsync(await ReloadOrderAsync(order.Id), 40M);
+        var proxy = GoPayOrderProcessingProxy.Create(GetService<IOrderProcessingService>(), Context);
+
+        //nopCommerce allows "Refund" only before any refund, and a part only up to what is left of the order
+        var refund = async () => await proxy.RefundAsync(await ReloadOrderAsync(order.Id));
+        var partOverTheRest = async () => await proxy.PartiallyRefundAsync(await ReloadOrderAsync(order.Id), 60.01M);
+
+        await refund.Should().ThrowAsync<NopException>().WithMessage("Cannot do refund for order.");
+        await partOverTheRest.Should().ThrowAsync<NopException>().WithMessage("Cannot do partial refund for order.");
+        RefundRequests.Should().BeEmpty();
+        Get<GoPayRefundNoticeService>().Take(order.Id).Should().BeEmpty();
     }
 
     #endregion
@@ -239,7 +279,7 @@ public class RefundRequestTests : RefundTest
         var (order, _) = await CreatePaidOrderAsync();
         await RequestAsync(order, 60M);
 
-        var message = await PartiallyRefundAsync(order, 50M);
+        var message = (await PartiallyRefundAsync(order, 50M)).Error;
 
         RefundRequests.Should().ContainSingle("GoPay was asked for the first refund only");
         message.Should().Be(Text("Refused.OverTheRest", "50.00 USD", "40.00 USD", "60.00 USD"));
@@ -252,7 +292,7 @@ public class RefundRequestTests : RefundTest
         var (order, _) = await CreatePaidOrderAsync();
         await RequestAsync(order);
 
-        var message = await RefundAsync(order);
+        var message = (await RefundAsync(order)).Error;
 
         RefundRequests.Should().ContainSingle();
         message.Should().Be(Text("Refused.NothingLeft", "100.00 USD"));
@@ -264,7 +304,7 @@ public class RefundRequestTests : RefundTest
         var (order, _) = await CreateOrderWithPaymentAsync();
         await OrderProcessingService.MarkOrderAsPaidAsync(await ReloadOrderAsync(order.Id));
 
-        var message = await RefundAsync(order);
+        var message = (await RefundAsync(order)).Error;
 
         RefundRequests.Should().BeEmpty();
         message.Should().Be(Text("Refused.NoPayment"));
@@ -304,7 +344,7 @@ public class RefundRequestTests : RefundTest
         var message = await RequestAsync(order, 30M);
 
         RefundRequests.Should().ContainSingle();
-        message.Should().Be(Text("Requested", "30.00 USD", REFUND_ID));
+        message.Should().Be(Text("Accepted", "30.00 USD", REFUND_ID));
         secondMessage.Should().Be(Text("Refused.InProgress"));
         (await Claims.Table.AnyAsync(claim => claim.ClaimKey == GoPayDefaults.GetRefundRequestClaimKey(order.Id))).Should().BeFalse("it is held only while GoPay is asked");
     }
@@ -319,7 +359,7 @@ public class RefundRequestTests : RefundTest
 
         var message = await RequestAsync(order, 30M);
 
-        message.Should().Be(Text("Requested", "30.00 USD", REFUND_ID));
+        message.Should().Be(Text("Accepted", "30.00 USD", REFUND_ID));
     }
 
     #endregion
@@ -337,13 +377,14 @@ public class RefundRequestTests : RefundTest
         var (order, _) = await CreatePaidOrderAsync();
         RefundRequestFailure = Conflict;
 
-        var message = await PartiallyRefundAsync(order, 10M);
+        var message = (await PartiallyRefundAsync(order, 10M)).Error;
 
         message.Should().Be(Text("Refused.Part", "HTTP 409, CONFLICT, Refund not allowed, in the current state"));
         message.Should().Contain("refund the order in full, or try the partial refund later");
         await AssertNothingChangedAsync(order.Id);
         (await ReloadRefundAsync()).Should().BeNull();
         (await GetOrderNotesAsync(order.Id)).Should().Contain($"{UNABLE_TO_PARTIALLY_REFUND_NOTE}{message}");
+        LogEntries.Should().Contain(("Error", $"[GoPay] Unable to partially refund order {order.Id}. {message}"));
     }
 
     [Test]
@@ -352,7 +393,7 @@ public class RefundRequestTests : RefundTest
         var (order, _) = await CreatePaidOrderAsync();
         RefundRequestFailure = Conflict;
 
-        var message = await RefundAsync(order);
+        var message = (await RefundAsync(order)).Error;
 
         message.Should().Be(Text("Refused.Amount", "HTTP 409, CONFLICT, Refund not allowed, in the current state"));
         await AssertNothingChangedAsync(order.Id);
@@ -377,7 +418,7 @@ public class RefundRequestTests : RefundTest
         var (order, _) = await CreatePaidOrderAsync();
         RefundRequestFailure = () => new GoPayApiException("GoPay answered HTTP 403", 403, "FORBIDDEN", "Operation not allowed");
 
-        var message = await RefundAsync(order);
+        var message = (await RefundAsync(order)).Error;
 
         message.Should().Be(Text("Refused.GoPayError", "HTTP 403, FORBIDDEN, Operation not allowed"));
         await AssertNothingChangedAsync(order.Id);
@@ -389,7 +430,7 @@ public class RefundRequestTests : RefundTest
         var (order, _) = await CreatePaidOrderAsync();
         RefundRequestFailure = () => new GoPayApiException("GoPay answered HTTP 502", 502, "BAD_GATEWAY", "Something failed");
 
-        var message = await RefundAsync(order);
+        var message = (await RefundAsync(order)).Error;
 
         message.Should().Be(Text("Failed.Unclear", "HTTP 502, BAD_GATEWAY, Something failed"));
         await AssertNothingChangedAsync(order.Id);
@@ -402,7 +443,7 @@ public class RefundRequestTests : RefundTest
         var (order, _) = await CreatePaidOrderAsync();
         RefundRequestFailure = () => new GoPayApiException("GoPay's answer could not be read: it has no refund identifier", 201);
 
-        var message = await RefundAsync(order);
+        var message = (await RefundAsync(order)).Error;
 
         message.Should().Be(Text("Failed.Unclear", "GoPay's answer could not be read: it has no refund identifier"));
         await AssertNothingChangedAsync(order.Id);
@@ -414,7 +455,7 @@ public class RefundRequestTests : RefundTest
         var (order, _) = await CreatePaidOrderAsync();
         RefundRequestFailure = () => new GoPayApiException("GoPay did not answer POST /payments/300000001/refunds within 10 seconds");
 
-        var message = await RefundAsync(order);
+        var message = (await RefundAsync(order)).Error;
 
         message.Should().Be(Text("Failed.NoAnswer", "GoPay did not answer POST /payments/300000001/refunds within 10 seconds"));
         await AssertNothingChangedAsync(order.Id);
@@ -427,7 +468,7 @@ public class RefundRequestTests : RefundTest
         var (order, _) = await CreatePaidOrderAsync();
         RefundRequestFailure = () => new GoPayApiException("GoPay answered HTTP 401", 401, "UNAUTHORIZED", "Invalid credentials");
 
-        var message = await RefundAsync(order);
+        var message = (await RefundAsync(order)).Error;
         await RefundAsync(order);
 
         message.Should().Be(Text("Refused.CredentialsRejected", "test", GO_ID, "HTTP 401, UNAUTHORIZED, Invalid credentials"));
@@ -442,7 +483,7 @@ public class RefundRequestTests : RefundTest
         var (order, _) = await CreatePaidOrderAsync();
         RefundRequestFailure = () => new InvalidOperationException("the database is away");
 
-        var message = await RefundAsync(order);
+        var message = (await RefundAsync(order)).Error;
 
         message.Should().Be(Text("Failed.Error", "the database is away"));
         LogEntries.Should().Contain(entry => entry.Level == "Error" && entry.Message.Contains("the database is away"));

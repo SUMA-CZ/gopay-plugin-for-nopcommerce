@@ -51,6 +51,19 @@ public class EventConsumer :
     #region Utilities
 
     /// <summary>
+    /// Get a value indicating whether the current request is the passed action of an order controller, whatever its method
+    /// </summary>
+    /// <param name="action">Action name</param>
+    /// <returns>True when it is</returns>
+    private bool IsOrderAction(string action)
+    {
+        var routeValues = _httpContextAccessor.HttpContext?.GetRouteData()?.Values;
+
+        return string.Equals(routeValues?["controller"]?.ToString(), "Order", StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(routeValues?["action"]?.ToString(), action, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
     /// Get a value indicating whether the current request opens an order page: a GET of the passed action of an order controller
     /// </summary>
     /// <param name="action">Action name</param>
@@ -58,13 +71,8 @@ public class EventConsumer :
     private bool IsOrderPage(string action)
     {
         var httpContext = _httpContextAccessor.HttpContext;
-        if (httpContext is null || !HttpMethods.IsGet(httpContext.Request.Method))
-            return false;
 
-        var routeValues = httpContext.GetRouteData()?.Values;
-
-        return string.Equals(routeValues?["controller"]?.ToString(), "Order", StringComparison.OrdinalIgnoreCase) &&
-            string.Equals(routeValues?["action"]?.ToString(), action, StringComparison.OrdinalIgnoreCase);
+        return httpContext is not null && HttpMethods.IsGet(httpContext.Request.Method) && IsOrderAction(action);
     }
 
     /// <summary>
@@ -177,6 +185,7 @@ public class EventConsumer :
 
     /// <summary>
     /// Handle the model prepared event. In checkout, the logo of the payment option is set to the one the merchant chose.
+    /// When the merchant opens an order, the notices about refund requests GoPay accepted are shown (see <see cref="GoPayRefundNoticeService"/>).
     /// When the merchant or the customer opens an order, its GoPay payments are checked
     /// (see <see cref="GoPayOrderOpenedService"/>) and, after a change, the statuses the page shows are corrected.
     /// The page is shown whatever happens here
@@ -187,6 +196,11 @@ public class EventConsumer :
     {
         try
         {
+            //a refund request GoPay accepted is told on the order page: after the redirect of "Refund", or when the "Partial refund"
+            //window closes and refreshes the page behind it, which nopCommerce does with a GET and a POST of the page at the same time
+            if (eventMessage?.Model is OrderModel noticeModel && IsOrderAction("Edit"))
+                _serviceProvider.GetRequiredService<GoPayRefundNoticeService>().Show(noticeModel.Id);
+
             if (eventMessage?.Model is OrderModel adminModel && IsOrderPage("Edit"))
             {
                 var order = await CheckOpenedOrderAsync(adminModel.Id);

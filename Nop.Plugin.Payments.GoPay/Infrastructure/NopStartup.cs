@@ -49,6 +49,8 @@ public class NopStartup : INopStartup
         services.AddScoped<GoPayOrderOpenedService>();
         services.AddScoped<GoPayPayAgainService>();
         services.AddScoped<GoPayPaymentService>();
+        services.AddScoped<GoPayRefundButtonService>();
+        services.AddScoped<GoPayRefundNoticeService>();
         services.AddScoped<GoPayRefundService>();
         services.AddScoped<GoPaySettingsProvider>();
         services.AddScoped<GoPaySynchronizer>();
@@ -72,6 +74,9 @@ public class NopStartup : INopStartup
         //shop and admin
         services.AddScoped<GoPayAdminModelFactory>();
         services.AddScoped<GoPayPublicModelFactory>();
+
+        //nopCommerce's "Refund" and "Partial refund" of a GoPay order only request the refund (see GoPayOrderProcessingProxy)
+        GoPayOrderProcessingProxy.Register(services);
     }
 
     /// <summary>

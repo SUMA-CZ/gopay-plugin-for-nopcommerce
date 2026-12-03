@@ -443,20 +443,37 @@ Use nopCommerce's "Refund" and "Partial refund" buttons on the order page. Sever
 until their sum reaches the paid amount. The offline buttons do not contact GoPay.
 
 **GoPay never completes a refund at once.** It accepts the request and settles it later. nopCommerce's refund
-button expects an immediate result, so the plugin answers it this way:
+buttons expect an immediate result, so for a GoPay order the plugin answers them itself:
 
-- After the click admin shows a red message:
-  "Refund requested at GoPay — this is not a failure. Amount: … GoPay refund ID: … The order is marked as refunded
-  when GoPay confirms the refund."
-- nopCommerce writes the same text into an order note that starts with "Unable to refund order." or "Unable to
-  partially refund order.", and into the system log at level Error. That log entry is nopCommerce's own and has no
-  `[GoPay]` prefix. A log forwarder that works by level alone will forward it.
-- The order is not changed yet.
+- After an accepted request the order page shows a green message: "Refund of … requested at GoPay (refund ID …).
+  The order is updated when GoPay confirms the refund." The "Partial refund" window closes as for any successful
+  refund, and the message appears on the order page. The order gets a note with GoPay's refund ID.
+- The order is not changed yet: no new payment status, no "Order refunded" e-mails, no refund event of nopCommerce.
 - When GoPay confirms the refund, the plugin records it on the order with nopCommerce's offline refund, and the
   order becomes "Refunded" or "Partially refunded". The confirmation comes through the event log, a webhook, opening
   the order, or "Check status with GoPay now".
 - If GoPay reports that the refund failed, the order stays as it was, gets a note, and the merchant gets the alert
   `refund-failed`. The refund can be requested again.
+- A request that was not sent, that GoPay refused, or of which it is not known whether GoPay took it, is an error:
+  admin shows the reason in red, the order gets nopCommerce's note "Unable to refund order. Error 0: …" (or "Unable to
+  partially refund order."), and the system log an entry at level Error that starts with `[GoPay] Unable to`.
+
+How it works: the plugin puts itself in front of nopCommerce's order processing service (`IOrderProcessingService`).
+"Refund" and "Partial refund" of a GoPay order go to the plugin, after nopCommerce's own checks; every other call,
+and every call for another payment method, goes to the service that was registered before, unchanged. This has
+consequences for other plugins and code:
+
+- A plugin that registers its own `IOrderProcessingService` before this plugin (its `INopStartup.Order` is lower than
+  3000) keeps working: the plugin passes everything else to it.
+- A plugin that registers its own `IOrderProcessingService` after this plugin (`Order` higher than 3000) replaces
+  it. Refunds still work and the order is still changed only when GoPay confirms the refund, but an accepted request
+  is shown as a red error again, with nopCommerce's note "Unable to refund order. Error 0: Refund of … requested at
+  GoPay …" and an Error entry of nopCommerce in the system log. The same happens with equal `Order` values, in an
+  order that is not defined.
+- Code that calls `RefundAsync` or `PartiallyRefundAsync` of `IOrderProcessingService` for a GoPay order gets no
+  errors when GoPay accepted the request. That does not mean that the order was refunded: read the order again
+  later. Code that calls the payment method's `RefundAsync` directly always gets an error, also for an accepted
+  request, so that it does not change the order.
 
 Other rules:
 
@@ -613,7 +630,8 @@ Not part of the plugin:
 
 Behaviour to be aware of:
 
-- A requested refund is shown by nopCommerce as an error, see [Refunds](#refunds).
+- A plugin that replaces nopCommerce's order processing service after this one brings back the red message for an
+  accepted refund, see [Refunds](#refunds).
 - In GoPay's sandbox a partial refund of a fresh card payment was refused with status 409, and GoPay also created a
   refund in state `FAILED`. The merchant then gets the refusal at once and a `refund-failed` alert a moment later.
 - The button "Check status with GoPay now" needs the permission to manage payment methods. Order staff without it
@@ -647,7 +665,7 @@ start with `[GoPay]`, alerts with `[GoPay] Alert`).
 | The schedule task shows no successful run | System → Schedule tasks and the system log. The server must reach the first store's URL. After changing the period, restart the application |
 | Customer returned and saw "We are verifying your payment" | GoPay could not be asked at that moment, or the payment did not match the order. The order is updated by the next signal. See the system log |
 | No "Retry payment" button on the customer's order page | nopCommerce's setting `AllowRePostingPayments`. A payment waiting for its result also hides it |
-| Refund shows a red message and "Unable to refund order" | Expected when the text says "Refund requested at GoPay — this is not a failure". See [Refunds](#refunds) |
+| Refund shows a red message "Refund of … requested at GoPay" | The refund was requested. Another plugin replaced nopCommerce's order processing service after this one, see [Refunds](#refunds) |
 | Partial refund refused | A card payment can at first be refunded only in full. Refund in full or try later |
 | No alert e-mail | Checklist: alert channels. The message template `GoPay.Alert` must exist and be active, and there must be an address |
 | No "order paid" e-mail to the customer | nopCommerce's templates `OrderPaid.CustomerNotification` and `OrderPaid.StoreOwnerNotification` are inactive in a new nopCommerce installation. Activate them in the message templates. The same goes for `OrderRefunded.CustomerNotification` |

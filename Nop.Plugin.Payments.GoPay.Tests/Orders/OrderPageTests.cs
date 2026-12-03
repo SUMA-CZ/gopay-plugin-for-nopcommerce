@@ -8,12 +8,14 @@ using Nop.Core.Domain.Payments;
 using Nop.Plugin.Payments.GoPay.Components.Admin;
 using Nop.Plugin.Payments.GoPay.Controllers;
 using Nop.Plugin.Payments.GoPay.Factories;
+using Nop.Plugin.Payments.GoPay.Infrastructure;
 using Nop.Plugin.Payments.GoPay.Models.Admin;
 using Nop.Plugin.Payments.GoPay.Services;
 using Nop.Plugin.Payments.GoPay.Services.Api;
 using Nop.Plugin.Payments.GoPay.Tests.Refunds;
 using Nop.Services.Common;
 using Nop.Services.Messages;
+using Nop.Services.Orders;
 using Nop.Web.Areas.Admin.Models.Orders;
 using Nop.Web.Framework.Events;
 using Nop.Web.Framework.Infrastructure;
@@ -324,6 +326,75 @@ public class OrderPageTests : RefundTest
         await FluentActions.Awaiting(() => OpenAsync(new OrderDetailsModel { Id = order.Id })).Should().NotThrowAsync();
 
         LogEntries.Should().Contain(entry => entry.Level == "Warning" && entry.Message.Contains("the database is away"));
+    }
+
+    #endregion
+
+    #region Refund notice
+
+    [TestCase("GET")]
+    [TestCase("POST")]
+    public async Task AcceptedPartialRefundIsToldOnTheOrderPageAfterTheWindowCloses(string refreshMethod)
+    {
+        var (order, _) = await CreatePaidOrderAsync();
+        var orderProcessingService = GoPayOrderProcessingProxy.Create(GetService<IOrderProcessingService>(), Context);
+        Context.Use(new Mock<Nop.Web.Areas.Admin.Factories.IOrderModelFactory>(MockBehavior.Strict).Object);
+
+        //the "Partial refund" window posts the amount and renders nopCommerce's notifications itself before it closes
+        RequestIs("POST", "Order", "PartiallyRefundOrderPopup");
+        (await orderProcessingService.PartiallyRefundAsync(await ReloadOrderAsync(order.Id), 30M)).Should().BeEmpty();
+        await OpenAsync(new OrderModel { Id = order.Id });
+        _notifications.Should().BeEmpty();
+
+        //then it refreshes the order page behind it, with a GET and a POST of the page at the same time
+        RequestIs(refreshMethod, "Order", "Edit");
+        await OpenAsync(new OrderModel { Id = order.Id });
+        _notifications.Should().Equal(("success", string.Format(Texts["Plugins.Payments.GoPay.Refund.Accepted"], "30.00 USD", REFUND_ID)));
+
+        await OpenAsync(new OrderModel { Id = order.Id });
+        _notifications.Should().ContainSingle("a notice is shown once");
+    }
+
+    [Test]
+    public async Task NoticeIsShownOnThePageOfItsOrderOnly()
+    {
+        var (order, _) = await CreatePaidOrderAsync();
+        var (other, otherPayment) = await CreateOrderWithPaymentAsync(SECOND_PAYMENT_ID);
+        GoPayAnswers(otherPayment, GoPayDefaults.PaymentState.CREATED);
+        RequestIs("POST", "Order", "Edit");
+        (await GoPayOrderProcessingProxy.Create(GetService<IOrderProcessingService>(), Context).RefundAsync(await ReloadOrderAsync(order.Id))).Should().BeEmpty();
+
+        RequestIs("GET", "Order", "Edit");
+        await OpenAsync(new OrderModel { Id = other.Id });
+        _notifications.Should().BeEmpty();
+
+        await OpenAsync(new OrderModel { Id = order.Id });
+        _notifications.Should().Equal(("success", string.Format(Texts["Plugins.Payments.GoPay.Refund.Accepted"], "100.00 USD", REFUND_ID)));
+    }
+
+    [Test]
+    public async Task RefusedRequestIsAnErrorOfNopCommerceAndLeavesNoNotice()
+    {
+        var (order, _) = await CreatePaidOrderAsync();
+        RefundRequestFailure = () => new GoPayApiException("GoPay answered HTTP 403", 403, "FORBIDDEN", "Operation not allowed");
+
+        var errors = await GoPayOrderProcessingProxy.Create(GetService<IOrderProcessingService>(), Context).RefundAsync(await ReloadOrderAsync(order.Id));
+
+        errors.Should().ContainSingle();
+        Get<GoPayRefundNoticeService>().Peek(order.Id).Should().BeEmpty();
+    }
+
+    [Test]
+    public void OutsideARequestNoNoticeIsKept()
+    {
+        _httpContext = null;
+        var noticeService = Get<GoPayRefundNoticeService>();
+
+        noticeService.Add(1, "kept");
+        noticeService.Show(1);
+
+        noticeService.Peek(1).Should().BeEmpty();
+        _notifications.Should().BeEmpty();
     }
 
     #endregion

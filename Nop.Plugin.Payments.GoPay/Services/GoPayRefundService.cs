@@ -100,6 +100,16 @@ public class GoPayRefundService
     }
 
     /// <summary>
+    /// Get the result of a request that GoPay did not accept, or that it is not known whether GoPay took
+    /// </summary>
+    /// <param name="message">Sentence for the merchant</param>
+    /// <returns>Result</returns>
+    private static GoPayRefundRequestResult NotAccepted(string message)
+    {
+        return new GoPayRefundRequestResult { Message = message };
+    }
+
+    /// <summary>
     /// Get an order as it is in the database now
     /// </summary>
     /// <param name="orderId">Order identifier</param>
@@ -187,14 +197,14 @@ public class GoPayRefundService
     }
 
     /// <summary>
-    /// Ask GoPay for a refund; see <see cref="RequestAsync"/>
+    /// Ask GoPay for a refund; see <see cref="RequestRefundAsync(RefundPaymentRequest)"/>
     /// </summary>
     /// <param name="request">Request of nopCommerce</param>
     /// <returns>
     /// A task that represents the asynchronous operation
-    /// The task result contains the sentence for the merchant
+    /// The task result contains the result
     /// </returns>
-    private async Task<string> RequestRefundAsync(RefundPaymentRequest request)
+    private async Task<GoPayRefundRequestResult> AskGoPayAsync(RefundPaymentRequest request)
     {
         var order = request.Order;
         var storeId = order.StoreId;
@@ -202,25 +212,25 @@ public class GoPayRefundService
         //the payment that paid the order is the one in its transaction field
         var payment = await _paymentRecordService.GetByGoPayPaymentIdAsync(order.CaptureTransactionId?.Trim());
         if (payment is null || payment.OrderId != order.Id)
-            return await GetTextAsync(storeId, "Plugins.Payments.GoPay.Refund.Refused.NoPayment");
+            return NotAccepted(await GetTextAsync(storeId, "Plugins.Payments.GoPay.Refund.Refused.NoPayment"));
 
         //the account the payment was created with, whatever is active now
         var credentials = await _settingsProvider.GetCredentialsAsync(payment.StoreId, payment.IsProduction, payment.GoId);
         if (credentials is null)
         {
-            return await GetTextAsync(storeId, "Plugins.Payments.GoPay.Refund.Refused.CredentialsMissing",
-                await _localeService.GetEnvironmentNameAsync(payment), payment.GoId);
+            return NotAccepted(await GetTextAsync(storeId, "Plugins.Payments.GoPay.Refund.Refused.CredentialsMissing",
+                await _localeService.GetEnvironmentNameAsync(payment), payment.GoId));
         }
 
         //one request at a time: what is left is computed from the refunds that are stored, and this one is stored only after GoPay took it
         var claimKey = GoPayDefaults.GetRefundRequestClaimKey(order.Id);
         if (!await _claimService.TryClaimAsync(claimKey, order.Id))
-            return await GetTextAsync(storeId, "Plugins.Payments.GoPay.Refund.Refused.InProgress");
+            return NotAccepted(await GetTextAsync(storeId, "Plugins.Payments.GoPay.Refund.Refused.InProgress"));
 
         var claim = await _claimService.GetAsync(claimKey);
         try
         {
-            return await RequestRefundAsync(request, payment, credentials);
+            return await AskGoPayAsync(request, payment, credentials);
         }
         finally
         {
@@ -229,7 +239,7 @@ public class GoPayRefundService
     }
 
     /// <summary>
-    /// Ask GoPay for a refund of a payment; see <see cref="RequestAsync"/>.
+    /// Ask GoPay for a refund of a payment; see <see cref="RequestRefundAsync(RefundPaymentRequest)"/>.
     /// Only the request that holds the right to request refunds of the order comes here
     /// </summary>
     /// <param name="request">Request of nopCommerce</param>
@@ -237,9 +247,9 @@ public class GoPayRefundService
     /// <param name="credentials">Credentials of the account the payment was created with</param>
     /// <returns>
     /// A task that represents the asynchronous operation
-    /// The task result contains the sentence for the merchant
+    /// The task result contains the result
     /// </returns>
-    private async Task<string> RequestRefundAsync(RefundPaymentRequest request, GoPayPayment payment, GoPayCredentials credentials)
+    private async Task<GoPayRefundRequestResult> AskGoPayAsync(RefundPaymentRequest request, GoPayPayment payment, GoPayCredentials credentials)
     {
         var order = request.Order;
         var storeId = order.StoreId;
@@ -256,18 +266,18 @@ public class GoPayRefundService
 
         var primaryCurrencyCode = await _currencyService.GetPrimaryStoreCurrencyCodeAsync();
         if (leftInMinorUnits <= 0 || left <= decimal.Zero)
-            return await GetTextAsync(storeId, "Plugins.Payments.GoPay.Refund.Refused.NothingLeft", GoPayCurrencyService.Format(waiting, primaryCurrencyCode));
+            return NotAccepted(await GetTextAsync(storeId, "Plugins.Payments.GoPay.Refund.Refused.NothingLeft", GoPayCurrencyService.Format(waiting, primaryCurrencyCode)));
 
         //"Refund" of nopCommerce means all that is left
         var amount = request.IsPartialRefund ? request.AmountToRefund : left;
         if (amount <= decimal.Zero)
-            return await GetTextAsync(storeId, "Plugins.Payments.GoPay.Refund.Refused.NoAmount");
+            return NotAccepted(await GetTextAsync(storeId, "Plugins.Payments.GoPay.Refund.Refused.NoAmount"));
 
         if (amount > left)
         {
-            return await GetTextAsync(storeId, "Plugins.Payments.GoPay.Refund.Refused.OverTheRest",
+            return NotAccepted(await GetTextAsync(storeId, "Plugins.Payments.GoPay.Refund.Refused.OverTheRest",
                 GoPayCurrencyService.Format(amount, primaryCurrencyCode), GoPayCurrencyService.Format(left, primaryCurrencyCode),
-                GoPayCurrencyService.Format(waiting, primaryCurrencyCode));
+                GoPayCurrencyService.Format(waiting, primaryCurrencyCode)));
         }
 
         //the last refund returns exactly what is left of the charged amount, so that no rounding residue stays at GoPay.
@@ -286,7 +296,7 @@ public class GoPayRefundService
         }
 
         if (amountInMinorUnits <= 0)
-            return await GetTextAsync(storeId, "Plugins.Payments.GoPay.Refund.Refused.NoAmount");
+            return NotAccepted(await GetTextAsync(storeId, "Plugins.Payments.GoPay.Refund.Refused.NoAmount"));
 
         RefundDetails details;
         try
@@ -295,7 +305,7 @@ public class GoPayRefundService
         }
         catch (GoPayApiException exception)
         {
-            return await GetRefusalAsync(payment, order, exception, amountInMinorUnits < leftInMinorUnits);
+            return NotAccepted(await GetRefusalAsync(payment, order, exception, amountInMinorUnits < leftInMinorUnits));
         }
 
         var refundId = details.Id.Trim();
@@ -334,11 +344,29 @@ public class GoPayRefundService
         }
 
         var goPayAmount = GoPayCurrencyService.Format(_currencyService.FromMinorUnits(amountInMinorUnits), payment.CurrencyCode);
+        var orderAmount = GoPayCurrencyService.Format(amount, primaryCurrencyCode);
 
-        return string.Equals(payment.CurrencyCode, primaryCurrencyCode, StringComparison.OrdinalIgnoreCase)
-            ? await GetTextAsync(storeId, "Plugins.Payments.GoPay.Refund.Requested", goPayAmount, refundId)
-            : await GetTextAsync(storeId, "Plugins.Payments.GoPay.Refund.Requested.Converted",
-                GoPayCurrencyService.Format(amount, primaryCurrencyCode), goPayAmount, refundId);
+        //the order shows the request until GoPay confirms it: nopCommerce writes no note of its own about a refund it was not told of
+        try
+        {
+            var sentence = await GetTextAsync(storeId, "Plugins.Payments.GoPay.Refund.Note.Requested", refundId, goPayAmount, orderAmount);
+            var state = Shorten(details.State, GoPayDefaults.ColumnLength.State) ?? GoPayDefaults.RefundState.REQUESTED;
+            await _noteService.WriteAsync(payment, await _noteService.GetNoteAsync(payment, sentence,
+                await GetGoPayValuesAsync(payment, refundId, state, amountInMinorUnits)));
+        }
+        catch (Exception exception)
+        {
+            await _logger.ErrorAsync($"{GoPayDefaults.LogPrefix} The refund {refundId} of GoPay payment {payment.GoPayPaymentId} " +
+                $"was requested, but its note could not be written. Order: {order.Id}. {exception.Message}", exception);
+        }
+
+        return new GoPayRefundRequestResult
+        {
+            Accepted = true,
+            Message = string.Equals(payment.CurrencyCode, primaryCurrencyCode, StringComparison.OrdinalIgnoreCase)
+                ? await GetTextAsync(storeId, "Plugins.Payments.GoPay.Refund.Accepted", goPayAmount, refundId)
+                : await GetTextAsync(storeId, "Plugins.Payments.GoPay.Refund.Accepted.Converted", orderAmount, goPayAmount, refundId)
+        };
     }
 
     /// <summary>
@@ -532,9 +560,43 @@ public class GoPayRefundService
     /// Ask GoPay to refund an order, in full or in part, for nopCommerce's "Refund" and "Partial refund" buttons.
     /// The amount the merchant typed is in the primary store currency; GoPay gets it in the currency of the payment,
     /// converted with the rate stored with the payment, and the last refund returns exactly what is left of the charged amount.
-    /// The result always carries one "error": nopCommerce changes an order at once when a refund is answered without one,
-    /// and a refund at GoPay is only requested here. An accepted request says so in that text, with the amount and GoPay's
-    /// refund identifier; the order becomes refunded when the status check sees the refund settled.
+    /// GoPay only accepts a request: an accepted request is stored, gets a note on the order with GoPay's refund identifier,
+    /// and the order becomes refunded when the status check sees the refund settled.
+    /// This method does not throw
+    /// </summary>
+    /// <param name="request">Request of nopCommerce</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains whether GoPay accepted the request, and the sentence for the merchant
+    /// </returns>
+    public virtual async Task<GoPayRefundRequestResult> RequestRefundAsync(RefundPaymentRequest request)
+    {
+        try
+        {
+            ArgumentNullException.ThrowIfNull(request?.Order);
+
+            return await AskGoPayAsync(request);
+        }
+        catch (Exception exception)
+        {
+            try
+            {
+                await _logger.ErrorAsync($"{GoPayDefaults.LogPrefix} The refund of the order {request?.Order?.Id} could not be requested. {exception.Message}", exception);
+
+                return NotAccepted(await GetTextAsync(request?.Order?.StoreId ?? 0, "Plugins.Payments.GoPay.Refund.Failed.Error", exception.Message));
+            }
+            catch
+            {
+                return NotAccepted(exception.Message);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Ask GoPay to refund an order, for a caller that changes the order at once when a refund is answered without an error:
+    /// the payment method, which nopCommerce's own refund calls. See <see cref="RequestRefundAsync(RefundPaymentRequest)"/>.
+    /// The result always carries one "error", also for an accepted request, so that such a caller leaves the order as it is.
+    /// The plugin's replacement of nopCommerce's refund (<see cref="GoPayRefundButtonService"/>) does not come here.
     /// This method does not throw
     /// </summary>
     /// <param name="request">Request of nopCommerce</param>
@@ -545,23 +607,7 @@ public class GoPayRefundService
     public virtual async Task<RefundPaymentResult> RequestAsync(RefundPaymentRequest request)
     {
         var result = new RefundPaymentResult();
-        try
-        {
-            ArgumentNullException.ThrowIfNull(request?.Order);
-            result.AddError(await RequestRefundAsync(request));
-        }
-        catch (Exception exception)
-        {
-            try
-            {
-                await _logger.ErrorAsync($"{GoPayDefaults.LogPrefix} The refund of the order {request?.Order?.Id} could not be requested. {exception.Message}", exception);
-                result.AddError(await GetTextAsync(request?.Order?.StoreId ?? 0, "Plugins.Payments.GoPay.Refund.Failed.Error", exception.Message));
-            }
-            catch
-            {
-                result.AddError(exception.Message);
-            }
-        }
+        result.AddError((await RequestRefundAsync(request)).Message);
 
         return result;
     }
