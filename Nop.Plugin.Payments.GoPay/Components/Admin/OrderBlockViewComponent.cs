@@ -38,7 +38,8 @@ public class OrderBlockViewComponent : NopViewComponent
     /// </returns>
     public async Task<IViewComponentResult> InvokeAsync(string widgetZone, object additionalData)
     {
-        if (additionalData is not OrderModel orderModel)
+        //nopCommerce keeps the payment, the totals and the notes of an order from a vendor; this block shows them all
+        if (additionalData is not OrderModel { IsLoggedInAsVendor: false } orderModel)
             return Content(string.Empty);
 
         try

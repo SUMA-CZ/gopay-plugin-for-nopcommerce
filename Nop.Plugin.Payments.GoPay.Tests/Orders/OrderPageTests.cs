@@ -116,6 +116,19 @@ public class OrderPageTests : RefundTest
     }
 
     [Test]
+    public async Task VendorDoesNotSeeTheBlock()
+    {
+        //nopCommerce keeps the payment, the totals and the notes of an order from a vendor
+        var (order, _) = await CreatePaidOrderAsync();
+        var component = Context.Create<OrderBlockViewComponent>();
+
+        (await component.InvokeAsync(AdminWidgetZones.OrderDetailsBlock, new OrderModel { Id = order.Id, IsLoggedInAsVendor = true })).Should()
+            .BeOfType<Microsoft.AspNetCore.Mvc.ViewComponents.ContentViewComponentResult>().Which.Content.Should().BeEmpty();
+        (await component.InvokeAsync(AdminWidgetZones.OrderDetailsBlock, new OrderModel { Id = order.Id })).Should()
+            .BeOfType<Microsoft.AspNetCore.Mvc.ViewComponents.ViewViewComponentResult>();
+    }
+
+    [Test]
     public async Task ComponentRendersNothingForAnotherPageOrAnOrderWithoutAPayment()
     {
         var order = await CreateOrderAsync();

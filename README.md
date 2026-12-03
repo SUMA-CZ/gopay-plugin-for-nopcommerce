@@ -407,7 +407,7 @@ The customer never sees GoPay's codes or error texts. Those go to the merchant.
 - GoPay's payment ID of the payment that paid the order is in the order's capture transaction ID.
 - The "GoPay payments" block lists the order's payments: ID, date, amount, state, refunds, the data GoPay returned,
   and the button "Check status with GoPay now". The button needs the permission to manage payment methods. Admins
-  who only manage orders see the block without the button.
+  who only manage orders see the block without the button. Vendors do not see the block.
 
 ### Switching environment or credentials
 
