@@ -1,5 +1,9 @@
+using System.Globalization;
+using System.Text;
 using Microsoft.AspNetCore.Mvc.Rendering;
+using Newtonsoft.Json;
 using Nop.Core;
+using Nop.Core.Domain.ScheduleTasks;
 using Nop.Data;
 using Nop.Plugin.Payments.GoPay.Domain;
 using Nop.Plugin.Payments.GoPay.Models.Admin;
@@ -26,6 +30,7 @@ public class GoPayAdminModelFactory
     private readonly GoPayAccountStateService _accountStateService;
     private readonly GoPayChecklistService _checklistService;
     private readonly GoPayCurrencyService _currencyService;
+    private readonly GoPayLocaleService _localeService;
     private readonly GoPayPaymentRecordService _paymentRecordService;
     private readonly GoPayRefundRecordService _refundRecordService;
     private readonly GoPaySettingsProvider _settingsProvider;
@@ -48,6 +53,7 @@ public class GoPayAdminModelFactory
     public GoPayAdminModelFactory(GoPayAccountStateService accountStateService,
         GoPayChecklistService checklistService,
         GoPayCurrencyService currencyService,
+        GoPayLocaleService localeService,
         GoPayPaymentRecordService paymentRecordService,
         GoPayRefundRecordService refundRecordService,
         GoPaySettingsProvider settingsProvider,
@@ -66,6 +72,7 @@ public class GoPayAdminModelFactory
         _accountStateService = accountStateService;
         _checklistService = checklistService;
         _currencyService = currencyService;
+        _localeService = localeService;
         _paymentRecordService = paymentRecordService;
         _refundRecordService = refundRecordService;
         _settingsProvider = settingsProvider;
@@ -191,7 +198,96 @@ public class GoPayAdminModelFactory
     /// <returns>Text</returns>
     private static string FormatJson(string json)
     {
-        return GoPayJson.TryParse(json, out var token) ? token.ToString(Newtonsoft.Json.Formatting.Indented) : json;
+        return GoPayJson.TryParse(json, out var token) ? token.ToString(Formatting.Indented) : json;
+    }
+
+    /// <summary>
+    /// Write a time of the "Technical details" page
+    /// </summary>
+    /// <param name="utc">Time</param>
+    /// <returns>Text</returns>
+    private static string FormatTime(DateTime? utc)
+    {
+        return utc.HasValue ? $"{utc.Value.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)} UTC" : "-";
+    }
+
+    /// <summary>
+    /// Get a text of a value of the "Technical details" page
+    /// </summary>
+    /// <param name="languageId">Language identifier; 0 for the built-in English text, the language of a bug report</param>
+    /// <param name="name">Name of the text below "Plugins.Payments.GoPay.TechnicalDetails.Value."</param>
+    /// <param name="arguments">Values for the placeholders of the text</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains the text
+    /// </returns>
+    private async Task<string> GetDetailTextAsync(int languageId, string name, params object[] arguments)
+    {
+        return await _localeService.GetTextAsync($"Plugins.Payments.GoPay.TechnicalDetails.Value.{name}", languageId, arguments);
+    }
+
+    /// <summary>
+    /// Prepare the name, the state and the times of the schedule task that reads the event log
+    /// </summary>
+    /// <param name="languageId">Language identifier; 0 for English</param>
+    /// <param name="task">Schedule task; null when the shop does not have it</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains the text
+    /// </returns>
+    private async Task<string> PrepareEventLogTaskAsync(int languageId, ScheduleTask task)
+    {
+        if (task is null)
+            return await GetDetailTextAsync(languageId, "TaskMissing");
+
+        return await GetDetailTextAsync(languageId, "Task", task.Name, await GetDetailTextAsync(languageId, task.Enabled ? "On" : "Off"),
+            task.Seconds, FormatTime(task.LastStartUtc), FormatTime(task.LastEndUtc), FormatTime(task.LastSuccessUtc));
+    }
+
+    /// <summary>
+    /// Prepare what is known about an account
+    /// </summary>
+    /// <param name="languageId">Language identifier; 0 for English</param>
+    /// <param name="credentials">Credentials of the account</param>
+    /// <param name="state">State of the account; null when nothing is known about it</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains the names and the values, in the order they are shown
+    /// </returns>
+    private async Task<IList<(string Name, string Value)>> PrepareAccountValuesAsync(int languageId, GoPayCredentials credentials, GoPayAccountState state)
+    {
+        var accepted = state?.CredentialsAccepted ?? false ? "Yes" : state?.CredentialsCheckedOnUtc is null ? "NotChecked" : "No";
+
+        var (keys, fetchedOnUtc) = _webhookKeyCache.Get(credentials.AccountKey);
+        var webhookKeys = fetchedOnUtc is null
+            ? await GetDetailTextAsync(languageId, "NotFetched")
+            : await GetDetailTextAsync(languageId, "Fetched",
+                keys.Any() ? string.Join(", ", keys.Select(key => key.KeyId)) : await GetDetailTextAsync(languageId, "None"), FormatTime(fetchedOnUtc));
+
+        var values = new List<(string Name, string Value)>
+        {
+            ("CredentialsAccepted", await GetDetailTextAsync(languageId, accepted)),
+            ("CredentialsChecked", FormatTime(state?.CredentialsCheckedOnUtc)),
+            ("CredentialsError", state?.CredentialsError ?? "-"),
+            ("PermissionsGranted", string.IsNullOrWhiteSpace(state?.GrantedScopes) ? "-" : state.GrantedScopes),
+            ("AccessObtained", FormatTime(state?.TokenObtainedOnUtc)),
+            ("AccessRunsOut", FormatTime(state?.TokenExpiresOnUtc)),
+            ("EventLogRead", FormatTime(state?.EventLogReadOnUtc)),
+            ("EventLogSucceeded", FormatTime(state?.EventLogSucceededOnUtc)),
+            ("EventLogError", state?.EventLogError ?? "-"),
+            ("EventLogCursor", FormatTime(state?.EventLogCursorUtc)),
+            ("EventsProcessed", (state?.EventsProcessed ?? 0).ToString(CultureInfo.InvariantCulture)),
+            ("LastNotification", FormatTime(state?.LastNotificationOnUtc)),
+            ("LastWebhook", FormatTime(state?.LastWebhookOnUtc)),
+            ("WebhookKeys", webhookKeys),
+            ("LastRefusedWebhook", state?.LastRefusedWebhookOnUtc is null ? "-" : $"{FormatTime(state.LastRefusedWebhookOnUtc)}: {state.LastRefusedWebhookReason}")
+        };
+
+        var named = new List<(string Name, string Value)>();
+        foreach (var (name, value) in values)
+            named.Add((await GetDetailTextAsync(languageId, name), value));
+
+        return named;
     }
 
     /// <summary>
@@ -513,7 +609,9 @@ public class GoPayAdminModelFactory
     /// </returns>
     public virtual async Task<TechnicalDetailsModel> PrepareTechnicalDetailsModelAsync()
     {
-        static string Time(DateTime? utc) => utc.HasValue ? $"{utc.Value:yyyy-MM-dd HH:mm:ss} UTC" : "-";
+        //the page is in the language of the admin, the text for a bug report is in English
+        var languageId = (await _workContext.GetWorkingLanguageAsync())?.Id ?? 0;
+        const int reportLanguageId = 0;
 
         var storeScope = await _storeContext.GetActiveStoreScopeConfigurationAsync();
         var settings = await _settingsProvider.GetSettingsAsync(storeScope);
@@ -523,10 +621,13 @@ public class GoPayAdminModelFactory
             PluginVersion = GoPayDefaults.PluginVersion,
             DocumentationRelease = GoPayDefaults.DocumentationRelease,
             NopVersion = NopVersion.FULL_VERSION,
-            EventLogTask = task is null
-                ? "missing"
-                : $"{task.Name}: {(task.Enabled ? "on" : "off")}, every {task.Seconds} s, last start {Time(task.LastStartUtc)}, last end {Time(task.LastEndUtc)}, last success {Time(task.LastSuccessUtc)}"
+            EventLogTask = await PrepareEventLogTaskAsync(languageId, task)
         };
+
+        var reportedTask = await PrepareEventLogTaskAsync(reportLanguageId, task);
+        var text = new StringBuilder();
+        text.AppendLine($"GoPay plugin {model.PluginVersion}, GoPay documentation {model.DocumentationRelease}, nopCommerce {model.NopVersion}");
+        text.AppendLine($"Event log task: {reportedTask}");
 
         foreach (var isProduction in new[] { false, true })
         {
@@ -535,7 +636,7 @@ public class GoPayAdminModelFactory
                 continue;
 
             var state = await _accountStateService.GetAsync(isProduction, credentials.GoId);
-            model.Environments.Add(new TechnicalDetailsModel.EnvironmentModel
+            var environment = new TechnicalDetailsModel.EnvironmentModel
             {
                 IsProduction = isProduction,
                 IsActive = settings.UseProduction == isProduction,
@@ -543,27 +644,18 @@ public class GoPayAdminModelFactory
                 GoId = credentials.GoId,
                 ClientId = credentials.ClientId,
                 ClientSecretStored = !string.IsNullOrEmpty(credentials.ClientSecret),
-                Values = new List<(string, string)>
-                {
-                    ("Credentials accepted", state is null ? "not checked" : state.CredentialsAccepted ? "yes" : state.CredentialsCheckedOnUtc is null ? "not checked" : "no"),
-                    ("Credentials checked", Time(state?.CredentialsCheckedOnUtc)),
-                    ("Credentials error", state?.CredentialsError ?? "-"),
-                    ("Permissions granted", string.IsNullOrWhiteSpace(state?.GrantedScopes) ? "-" : state.GrantedScopes),
-                    ("Access obtained", Time(state?.TokenObtainedOnUtc)),
-                    ("Access runs out", Time(state?.TokenExpiresOnUtc)),
-                    ("Event log read", Time(state?.EventLogReadOnUtc)),
-                    ("Event log read successfully", Time(state?.EventLogSucceededOnUtc)),
-                    ("Event log error", state?.EventLogError ?? "-"),
-                    ("Last event read (cursor)", Time(state?.EventLogCursorUtc)),
-                    ("Events processed", (state?.EventsProcessed ?? 0).ToString()),
-                    ("Last notification", Time(state?.LastNotificationOnUtc)),
-                    ("Last webhook", Time(state?.LastWebhookOnUtc)),
-                    ("Webhook signing keys known", _webhookKeyCache.Get(credentials.AccountKey) is { FetchedOnUtc: not null } held
-                        ? $"{(held.Keys.Any() ? string.Join(", ", held.Keys.Select(key => key.KeyId)) : "none")} (fetched {Time(held.FetchedOnUtc)})"
-                        : "not fetched yet"),
-                    ("Last refused webhook", state?.LastRefusedWebhookOnUtc is null ? "-" : $"{Time(state.LastRefusedWebhookOnUtc)}: {state.LastRefusedWebhookReason}")
-                }
-            });
+                Values = await PrepareAccountValuesAsync(languageId, credentials, state)
+            };
+            model.Environments.Add(environment);
+
+            text.AppendLine();
+            text.AppendLine($"{(environment.IsProduction ? "Production" : "Test")} environment{(environment.IsActive ? " (in use)" : string.Empty)}");
+            text.AppendLine($"API address: {environment.ApiUrl}");
+            text.AppendLine($"GoID: {environment.GoId}");
+            text.AppendLine($"Client ID: {environment.ClientId}");
+            text.AppendLine($"Client Secret stored: {(environment.ClientSecretStored ? "yes" : "no")}");
+            foreach (var (name, value) in await PrepareAccountValuesAsync(reportLanguageId, credentials, state))
+                text.AppendLine($"{name}: {value}");
         }
 
         foreach (var store in (await _storeService.GetAllStoresAsync()).Where(store => storeScope == 0 || store.Id == storeScope))
@@ -576,58 +668,42 @@ public class GoPayAdminModelFactory
                 NotificationUrl = $"{storeUrl}{GoPayDefaults.NotificationPath}",
                 WebhookUrl = $"{storeUrl}{GoPayDefaults.WebhookPath}"
             });
+
+            text.AppendLine();
+            text.AppendLine($"Store: {store.Name}");
+            text.AppendLine($"Return address: {storeUrl}{GoPayDefaults.ReturnPath}");
+            text.AppendLine($"Notification address: {storeUrl}{GoPayDefaults.NotificationPath}");
+            text.AppendLine($"Webhook address: {storeUrl}{GoPayDefaults.WebhookPath}");
         }
 
         //what was recorded was redacted when it was recorded
-        model.Exchanges = (await _exchangeRepository.Table.OrderByDescending(exchange => exchange.Id).Take(GoPayDefaults.TechnicalDetailsExchanges).ToListAsync())
-            .Select(exchange => new TechnicalDetailsModel.ExchangeModel
+        var exchanges = await _exchangeRepository.Table.OrderByDescending(exchange => exchange.Id).Take(GoPayDefaults.TechnicalDetailsExchanges).ToListAsync();
+        text.AppendLine();
+        text.AppendLine($"Last {exchanges.Count} exchanges with GoPay (newest first)");
+        foreach (var exchange in exchanges)
+        {
+            var exchangeEnvironment = await GetDetailTextAsync(languageId, exchange.IsProduction ? "Production" : "Test");
+            var exchangeModel = new TechnicalDetailsModel.ExchangeModel
             {
-                CreatedOnUtc = Time(exchange.CreatedOnUtc),
-                Direction = exchange.Direction.ToString(),
-                Environment = $"{(exchange.IsProduction ? "production" : "test")} {exchange.GoId}".Trim(),
+                CreatedOnUtc = FormatTime(exchange.CreatedOnUtc),
+                Direction = await GetDetailTextAsync(languageId, $"Direction.{exchange.Direction}"),
+                Environment = $"{exchangeEnvironment} {exchange.GoId}".Trim(),
                 Request = $"{exchange.Method} {exchange.Path}".Trim(),
                 StatusCode = exchange.StatusCode,
                 DurationMilliseconds = exchange.DurationMilliseconds,
                 Error = GoPayRedactor.RemoveSecrets(exchange.Error),
                 RequestContent = GoPayRedactor.RemoveSecrets(exchange.RequestContent),
                 ResponseContent = GoPayRedactor.RemoveSecrets(exchange.ResponseContent)
-            })
-            .ToList();
+            };
+            model.Exchanges.Add(exchangeModel);
 
-        //the same as plain text, for a bug report
-        var text = new System.Text.StringBuilder();
-        text.AppendLine($"GoPay plugin {model.PluginVersion}, GoPay documentation {model.DocumentationRelease}, nopCommerce {model.NopVersion}");
-        text.AppendLine($"Event log task: {model.EventLogTask}");
-        foreach (var environment in model.Environments)
-        {
-            text.AppendLine();
-            text.AppendLine($"{(environment.IsProduction ? "Production" : "Test")} environment{(environment.IsActive ? " (in use)" : string.Empty)}");
-            text.AppendLine($"API address: {environment.ApiUrl}");
-            text.AppendLine($"GoID: {environment.GoId}");
-            text.AppendLine($"Client ID: {environment.ClientId}");
-            text.AppendLine($"Client Secret stored: {(environment.ClientSecretStored ? "yes" : "no")}");
-            foreach (var (name, value) in environment.Values)
-                text.AppendLine($"{name}: {value}");
-        }
-
-        foreach (var addresses in model.Addresses)
-        {
-            text.AppendLine();
-            text.AppendLine($"Store: {addresses.StoreName}");
-            text.AppendLine($"Return address: {addresses.ReturnUrl}");
-            text.AppendLine($"Notification address: {addresses.NotificationUrl}");
-            text.AppendLine($"Webhook address: {addresses.WebhookUrl}");
-        }
-
-        text.AppendLine();
-        text.AppendLine($"Last {model.Exchanges.Count} exchanges with GoPay (newest first)");
-        foreach (var exchange in model.Exchanges)
-        {
-            text.AppendLine($"{exchange.CreatedOnUtc} | {exchange.Direction} | {exchange.Environment} | {exchange.Request} | {exchange.StatusCode?.ToString() ?? "-"} | {exchange.DurationMilliseconds} ms | {exchange.Error ?? "-"}");
-            if (!string.IsNullOrEmpty(exchange.RequestContent))
-                text.AppendLine(exchange.RequestContent);
-            if (!string.IsNullOrEmpty(exchange.ResponseContent))
-                text.AppendLine(exchange.ResponseContent);
+            var environment = $"{(exchange.IsProduction ? "production" : "test")} {exchange.GoId}".Trim();
+            text.AppendLine($"{exchangeModel.CreatedOnUtc} | {exchange.Direction} | {environment} | {exchangeModel.Request} | " +
+                $"{exchange.StatusCode?.ToString() ?? "-"} | {exchange.DurationMilliseconds} ms | {exchangeModel.Error ?? "-"}");
+            if (!string.IsNullOrEmpty(exchangeModel.RequestContent))
+                text.AppendLine(exchangeModel.RequestContent);
+            if (!string.IsNullOrEmpty(exchangeModel.ResponseContent))
+                text.AppendLine(exchangeModel.ResponseContent);
         }
 
         model.Text = text.ToString();

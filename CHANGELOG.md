@@ -30,6 +30,8 @@ Admin:
   order page. An update switches them on again.
 - Vendors saw the GoPay block of an order.
 - The GoPay block of the order page did not stay folded away.
+- "GoPay technical details" showed English names of values in every language, and dates in the calendar of the admin's
+  language. The text for a bug report stays English.
 - A language added to the shop after the plugin had no texts of the plugin.
 
 ## [1.0.0] - 2026-12-02

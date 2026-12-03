@@ -3,6 +3,7 @@ using AwesomeAssertions;
 using Microsoft.AspNetCore.Mvc;
 using Moq;
 using Nop.Core;
+using Nop.Core.Domain.Localization;
 using Nop.Data;
 using Nop.Plugin.Payments.GoPay.Controllers;
 using Nop.Plugin.Payments.GoPay.Domain;
@@ -10,6 +11,7 @@ using Nop.Plugin.Payments.GoPay.Models.Admin;
 using Nop.Plugin.Payments.GoPay.Services;
 using Nop.Plugin.Payments.GoPay.Services.Api;
 using Nop.Plugin.Payments.GoPay.Tests.Infrastructure;
+using Nop.Services.Localization;
 using Nop.Services.Messages;
 using NUnit.Framework;
 
@@ -160,6 +162,40 @@ public class TechnicalDetailsTests : GoPayTest
 
         var everything = Newtonsoft.Json.JsonConvert.SerializeObject(model);
         everything.Should().NotContain(CLIENT_SECRET).And.NotContain(ACCESS_TOKEN).And.NotContain(PAYMENT_SECRET);
+    }
+
+    [Test]
+    public async Task PageIsInTheLanguageOfTheAdminAndTheCopiedTextIsEnglish()
+    {
+        var languageService = GetService<ILanguageService>();
+        var czech = new Language { Name = "Čeština", LanguageCulture = "cs-CZ", UniqueSeoCode = "cs", Published = true, DisplayOrder = 2 };
+        await languageService.InsertLanguageAsync(czech);
+        await Get<GoPayLocaleService>().InstallAsync();
+        try
+        {
+            var workContext = new Mock<IWorkContext>();
+            workContext.Setup(context => context.GetWorkingLanguageAsync()).ReturnsAsync(czech);
+            Context.Use(workContext.Object);
+            await GetService<IRepository<GoPayExchange>>().InsertAsync(new GoPayExchange
+            {
+                CreatedOnUtc = DateTime.UtcNow,
+                Direction = GoPayExchangeDirection.Notification,
+                GoId = GO_ID,
+                Method = "GET",
+                Path = "/Plugins/GoPay/Notification"
+            });
+
+            var model = await OpenAsync();
+
+            model.Environments.Should().ContainSingle().Which.Values.Should().Contain(("Přihlašovací údaje přijaty", "neověřeno"));
+            model.Exchanges.Should().ContainSingle().Which.Direction.Should().Be("Notifikace");
+            model.Exchanges[0].Environment.Should().Be($"testovací {GO_ID}");
+            model.Text.Should().Contain("Credentials accepted: not checked").And.Contain($"| Notification | test {GO_ID} |");
+        }
+        finally
+        {
+            await languageService.DeleteLanguageAsync(czech);
+        }
     }
 
     [Test]
