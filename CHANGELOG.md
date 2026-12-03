@@ -50,6 +50,7 @@ Orders:
 - "Retry payment" created a second payment without asking GoPay whether the first was under way or paid.
 - "Pay again" ignored the limits of the plugin to customer roles and stores.
 - A payment that waits for its result and can no longer be checked blocked paying again for ever.
+- An order could be placed in a currency that cannot be charged by changing the currency on the confirm page.
 - Deleting an order did not cancel its untouched payment at GoPay.
 - Opening an unpaid order did not check a payment that was paid and had not reached the order.
 - Notes about a payment said that a paid or cancelled order can be paid again.

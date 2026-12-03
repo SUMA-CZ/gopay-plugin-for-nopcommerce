@@ -2,6 +2,7 @@ using AwesomeAssertions;
 using Microsoft.AspNetCore.Http;
 using Moq;
 using Nop.Core.Domain.Orders;
+using Nop.Core.Domain.Payments;
 using Nop.Plugin.Payments.GoPay.Services;
 using Nop.Plugin.Payments.GoPay.Tests.Infrastructure;
 using Nop.Services.Payments;
@@ -72,6 +73,31 @@ public class PaymentMethodTests : GoPayTest
     public async Task IsHiddenWhileNothingIsConfigured()
     {
         (await Context.Create<GoPayPaymentMethod>().HidePaymentMethodAsync(new List<ShoppingCartItem>())).Should().BeTrue();
+    }
+
+    [Test]
+    public async Task OrderThatCouldNotBePaidIsNotPlaced()
+    {
+        //nopCommerce asked whether the option is offered when it listed the options; since then the customer can have changed the currency
+        var checkoutService = Context.Mock<GoPayCheckoutService>();
+        checkoutService.Setup(service => service.HidePaymentMethodAsync(It.IsAny<IList<ShoppingCartItem>>())).ReturnsAsync(true);
+        checkoutService.Setup(service => service.GetNotAvailableTextAsync()).ReturnsAsync("not available");
+
+        var result = await Context.Create<GoPayPaymentMethod>().ProcessPaymentAsync(new ProcessPaymentRequest());
+
+        result.Success.Should().BeFalse();
+        result.Errors.Should().Equal("not available");
+    }
+
+    [Test]
+    public async Task OrderIsPlacedAsUnpaid()
+    {
+        Context.Mock<GoPayCheckoutService>().Setup(service => service.HidePaymentMethodAsync(It.IsAny<IList<ShoppingCartItem>>())).ReturnsAsync(false);
+
+        var result = await Context.Create<GoPayPaymentMethod>().ProcessPaymentAsync(new ProcessPaymentRequest());
+
+        result.Success.Should().BeTrue();
+        result.NewPaymentStatus.Should().Be(PaymentStatus.Pending);
     }
 
     [Test]

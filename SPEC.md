@@ -87,7 +87,8 @@ confirms it a little later; the money goes back to the method the customer used.
   payment" logo shipped with the plugin, or none.
 - **CHK-4 (Must)** The option is offered only when the plugin can actually take the payment: it is configured, the
   active credentials were accepted by GoPay, and there is a currency to charge (CUR-2, CUR-3). Otherwise it is not
-  shown; the customer never meets a dead end.
+  shown; the customer never meets a dead end. The same is looked at when the order is confirmed (the customer can have
+  changed the currency since): an order that could not be paid is not placed.
 - **CHK-5 (Must)** The option is not offered for carts with recurring products.
 - **CHK-6 (Must)** nopCommerce's own controls keep working without plugin code: activate/deactivate, limit to stores,
   limit to customer roles, restrict by country, display order.

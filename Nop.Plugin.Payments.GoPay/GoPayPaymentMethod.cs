@@ -111,10 +111,16 @@ public class GoPayPaymentMethod : BasePlugin, IPaymentMethod, IWidgetPlugin
     /// A task that represents the asynchronous operation
     /// The task result contains the process payment result
     /// </returns>
-    public Task<ProcessPaymentResult> ProcessPaymentAsync(ProcessPaymentRequest processPaymentRequest)
+    public async Task<ProcessPaymentResult> ProcessPaymentAsync(ProcessPaymentRequest processPaymentRequest)
     {
-        //the order is placed as unpaid; the payment is created after that, in PostProcessPaymentAsync
-        return Task.FromResult(new ProcessPaymentResult());
+        //the order is placed as unpaid; the payment is created after that, in PostProcessPaymentAsync.
+        //nopCommerce asks whether the option is offered only while it lists the options: since then the customer can have changed
+        //the currency, and an order in a currency that cannot be charged could never be paid
+        var result = new ProcessPaymentResult();
+        if (await _checkoutService.HidePaymentMethodAsync(null))
+            result.AddError(await _checkoutService.GetNotAvailableTextAsync());
+
+        return result;
     }
 
     /// <summary>

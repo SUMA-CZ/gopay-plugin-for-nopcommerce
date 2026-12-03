@@ -177,6 +177,18 @@ public class GoPayCheckoutService
     }
 
     /// <summary>
+    /// Get the sentence that tells the customer that the payment option cannot be used for the order
+    /// </summary>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains the sentence
+    /// </returns>
+    public virtual async Task<string> GetNotAvailableTextAsync()
+    {
+        return await _localizationService.GetResourceAsync("Plugins.Payments.GoPay.Checkout.NotAvailable");
+    }
+
+    /// <summary>
     /// Get the additional fee of the payment option for a cart
     /// </summary>
     /// <param name="cart">Shopping cart</param>

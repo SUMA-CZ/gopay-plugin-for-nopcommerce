@@ -93,6 +93,7 @@
   "Plugins.Payments.GoPay.Checklist.Warning": "Warning:",
   "Plugins.Payments.GoPay.Checkout.FallbackCurrency": "This payment is charged in {0}. You will pay {1}.",
   "Plugins.Payments.GoPay.Checkout.FallbackCurrency.AmountUnknown": "This payment is charged in {0}.",
+  "Plugins.Payments.GoPay.Checkout.NotAvailable": "This payment option cannot be used for your order right now. Please choose another payment option or another currency.",
   "Plugins.Payments.GoPay.Configuration.AdditionalFee.Info": "Charging customers a fee for a payment method may be against GoPay's terms and conditions. Check them before you set a fee other than zero; you use this setting at your own risk.",
   "Plugins.Payments.GoPay.Configuration.Advanced": "Advanced",
   "Plugins.Payments.GoPay.Configuration.Alerts": "Alerts",

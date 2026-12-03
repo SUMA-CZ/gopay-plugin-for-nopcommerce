@@ -319,7 +319,8 @@ The record of exchanges is kept for 30 days and at most 20 000 rows. Recorded co
 4. The plugin learns that the payment changed, asks GoPay for its state and marks the order as paid.
 
 The payment option is offered only when the credentials of the environment in use are filled in and were accepted by
-GoPay, there is a currency to charge, and the cart has no recurring product.
+GoPay, there is a currency to charge, and the cart has no recurring product. The credentials and the currency are
+looked at again when the customer confirms the order: an order that could not be paid is not placed.
 
 If the payment cannot be created, the order stays unpaid, the customer sees the "Payment failed" page with a "Pay
 again" button, and the order gets a note with the reason.

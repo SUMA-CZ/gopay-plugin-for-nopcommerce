@@ -93,6 +93,7 @@
   "Plugins.Payments.GoPay.Checklist.Warning": "Varování:",
   "Plugins.Payments.GoPay.Checkout.FallbackCurrency": "Tato platba proběhne v měně {0}. Zaplatíte {1}.",
   "Plugins.Payments.GoPay.Checkout.FallbackCurrency.AmountUnknown": "Tato platba proběhne v měně {0}.",
+  "Plugins.Payments.GoPay.Checkout.NotAvailable": "Tuto platební možnost teď pro vaši objednávku nelze použít. Zvolte prosím jinou platební možnost nebo jinou měnu.",
   "Plugins.Payments.GoPay.Configuration.AdditionalFee.Info": "Účtovat zákazníkům poplatek za platební metodu může být v rozporu s obchodními podmínkami GoPay. Než nastavíte jiný poplatek než nulový, ověřte si je; toto nastavení používáte na vlastní riziko.",
   "Plugins.Payments.GoPay.Configuration.Advanced": "Rozšířené",
   "Plugins.Payments.GoPay.Configuration.Alerts": "Upozornění",
