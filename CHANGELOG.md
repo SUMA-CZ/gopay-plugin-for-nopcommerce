@@ -6,14 +6,6 @@ All notable changes to this plugin are documented in this file. The format is ba
 Each release states the nopCommerce version it supports and the release of GoPay's Payments API v4 documentation it
 was checked against.
 
-Two things are listed here whenever they change, because shops depend on them:
-
-- **The alert contract.** The system-log prefixes `[GoPay]` (every entry) and `[GoPay] Alert` (alerts), the alert
-  codes, their log levels and the order of the parts of an alert entry are documented behaviour (README, "Alerts").
-  Tools that forward the system log rely on them.
-- **Default texts.** An update adds texts that are missing and never overwrites existing ones, so a changed default
-  text does not reach a shop that already has the old one. Changed texts are listed with their resource names.
-
 ## [1.1.0] - 2026-12-03
 
 - nopCommerce 5.00 (.NET 10), built and tested against `release-5.00.1`.
