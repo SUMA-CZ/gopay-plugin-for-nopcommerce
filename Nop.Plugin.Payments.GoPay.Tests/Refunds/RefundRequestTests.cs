@@ -1,10 +1,12 @@
 using AwesomeAssertions;
 using Moq;
+using Nop.Core.Domain.Directory;
 using Nop.Core.Domain.Payments;
 using Nop.Plugin.Payments.GoPay.Domain;
 using Nop.Plugin.Payments.GoPay.Services;
 using Nop.Plugin.Payments.GoPay.Services.Api;
 using Nop.Plugin.Payments.GoPay.Tests.Infrastructure;
+using Nop.Services.Directory;
 using NUnit.Framework;
 
 namespace Nop.Plugin.Payments.GoPay.Tests.Refunds;
@@ -156,6 +158,31 @@ public class RefundRequestTests : RefundTest
         await PartiallyRefundAsync(order, 50M);
 
         RefundRequests.Select(request => request.Amount).Should().Equal(3000, 5000);
+    }
+
+    [Test]
+    public async Task PartIsNotRoundedToThePriceStepsOfTheCurrency()
+    {
+        //cash rounding is about prices: the merchant gets what was typed refunded
+        var currencyService = GetService<ICurrencyService>();
+        var currency = await currencyService.GetCurrencyByCodeAsync("USD");
+        var roundingTypeId = currency.RoundingTypeId;
+        try
+        {
+            currency.RoundingType = RoundingType.Rounding1;
+            await currencyService.UpdateCurrencyAsync(currency);
+            var (order, _) = await CreatePaidOrderAsync();
+
+            var message = await RequestAsync(order, 30.5M);
+
+            RefundRequests.Should().ContainSingle().Which.Amount.Should().Be(3050);
+            message.Should().Be(Text("Requested", "30.50 USD", REFUND_ID));
+        }
+        finally
+        {
+            currency.RoundingTypeId = roundingTypeId;
+            await currencyService.UpdateCurrencyAsync(currency);
+        }
     }
 
     [Test]

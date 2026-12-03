@@ -32,6 +32,7 @@ Refunds:
 
 - After an offline refund, or after the total of the order was changed, refunding the rest of the order sent GoPay
   everything left of the payment. It sends the amount asked for.
+- A partial refund was rounded to the cash rounding of the currency.
 - An error on GoPay's side and an answer that cannot be read were told as a refusal ("Nothing was changed").
 - Two refund requests at the same moment (a double click) were both sent.
 - A settled refund of an order whose total had been raised was recorded as a refund of the whole order.

@@ -250,9 +250,8 @@ public class GoPayRefundService
         var refunded = storedOrder.RefundedAmount;
         var refunds = (await _refundRecordService.GetByPaymentRecordIdAsync(payment.Id)).Where(GoPayRefundRecordService.Counts).ToList();
         var leftInMinorUnits = payment.AmountInMinorUnits - refunds.Sum(refund => refund.AmountInMinorUnits);
-        var waiting = decimal.Zero;
-        foreach (var refund in refunds.Where(refund => refund.BookedOnUtc is null))
-            waiting += refund.OrderAmount ?? await _currencyService.GetOrderAmountAsync(refund.AmountInMinorUnits, payment.Rate);
+        var waiting = refunds.Where(GoPayRefundRecordService.IsWaiting)
+            .Sum(refund => refund.OrderAmount ?? _currencyService.GetOrderAmount(refund.AmountInMinorUnits, payment.Rate));
         var left = storedOrder.OrderTotal - refunded - waiting;
 
         var primaryCurrencyCode = await _currencyService.GetPrimaryStoreCurrencyCodeAsync();
@@ -278,12 +277,12 @@ public class GoPayRefundService
         var isRest = amount == left && refunded <= recorded && await _currencyService.IsForOrderTotalAsync(payment, storedOrder);
         var amountInMinorUnits = isRest
             ? leftInMinorUnits
-            : (await _currencyService.GetAmountAsync(amount, payment.Rate, payment.CurrencyCode)).AmountInMinorUnits;
+            : _currencyService.GetRefundAmountInMinorUnits(amount, payment.Rate, payment.CurrencyCode);
         if (amountInMinorUnits > leftInMinorUnits)
         {
             //less was paid than the order is for now: the order is refunded by what GoPay can return
             amountInMinorUnits = leftInMinorUnits;
-            amount = Math.Min(amount, await _currencyService.GetOrderAmountAsync(amountInMinorUnits, payment.Rate));
+            amount = Math.Min(amount, _currencyService.GetOrderAmount(amountInMinorUnits, payment.Rate));
         }
 
         if (amountInMinorUnits <= 0)
@@ -407,7 +406,7 @@ public class GoPayRefundService
                 var left = order.OrderTotal - order.RefundedAmount;
                 amount = refund.Origin == GoPayRefundOrigin.Shop && refund.OrderAmount is decimal requested
                     ? requested
-                    : await _currencyService.GetOrderAmountAsync(refund.AmountInMinorUnits, payment.Rate);
+                    : _currencyService.GetOrderAmount(refund.AmountInMinorUnits, payment.Rate);
 
                 //the refund that completes the payment takes exactly what is left of the order, so that no rounding residue stays there;
                 //when the merchant edited the order, what is left of it is not what is left of the payment

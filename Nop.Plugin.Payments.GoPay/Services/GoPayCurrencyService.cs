@@ -294,24 +294,30 @@ public class GoPayCurrencyService
     }
 
     /// <summary>
-    /// Get the amount in the currency of the order total that an amount charged or refunded at GoPay stands for:
-    /// the way back of <see cref="GetAmountAsync"/>, with the rate stored with the payment
+    /// Get the amount to refund at GoPay for an amount in the currency of the order total, with the rate stored with the payment.
+    /// Unlike a charge it is not rounded to the price steps of the currency (cash rounding): what is entered is what is refunded
+    /// </summary>
+    /// <param name="amount">Amount in the primary store currency</param>
+    /// <param name="rate">Rate: units of the charged currency per unit of the order total</param>
+    /// <param name="currencyCode">Code of the charged currency</param>
+    /// <returns>Amount in minor units of the charged currency</returns>
+    public virtual long GetRefundAmountInMinorUnits(decimal amount, decimal rate, string currencyCode)
+    {
+        return ToMinorUnits(_currencyService.ConvertCurrency(amount, rate), currencyCode);
+    }
+
+    /// <summary>
+    /// Get the amount in the currency of the order total that an amount refunded at GoPay stands for:
+    /// the way back of <see cref="GetRefundAmountInMinorUnits"/>
     /// </summary>
     /// <param name="amountInMinorUnits">Amount in minor units of the charged currency</param>
     /// <param name="rate">Rate: units of the charged currency per unit of the order total</param>
-    /// <returns>
-    /// A task that represents the asynchronous operation
-    /// The task result contains the amount in the primary store currency, rounded the way nopCommerce rounds a price
-    /// </returns>
-    public virtual async Task<decimal> GetOrderAmountAsync(long amountInMinorUnits, decimal rate)
+    /// <returns>Amount in the primary store currency</returns>
+    public virtual decimal GetOrderAmount(long amountInMinorUnits, decimal rate)
     {
         var amount = FromMinorUnits(amountInMinorUnits);
-        if (rate > decimal.Zero)
-            amount /= rate;
 
-        var primaryStoreCurrency = await _currencyService.GetCurrencyByIdAsync(_currencySettings.PrimaryStoreCurrencyId);
-
-        return primaryStoreCurrency is null ? Math.Round(amount, 2) : await _priceCalculationService.RoundPriceAsync(amount, primaryStoreCurrency);
+        return Math.Round(rate > decimal.Zero ? amount / rate : amount, 2);
     }
 
     /// <summary>
