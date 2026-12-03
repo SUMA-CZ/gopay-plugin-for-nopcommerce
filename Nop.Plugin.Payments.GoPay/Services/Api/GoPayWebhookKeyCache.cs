@@ -14,6 +14,7 @@ public class GoPayWebhookKeyCache
     #region Fields
 
     private readonly ConcurrentDictionary<string, (IList<SigningKey> Keys, DateTime FetchedOnUtc)> _keys = new(StringComparer.OrdinalIgnoreCase);
+    private readonly GoPayLock _lock = new(StringComparer.OrdinalIgnoreCase);
 
     #endregion
 
@@ -38,6 +39,20 @@ public class GoPayWebhookKeyCache
     public virtual void Set(string accountKey, IList<SigningKey> keys, DateTime fetchedOnUtc)
     {
         _keys[accountKey ?? string.Empty] = (keys ?? new List<SigningKey>(), fetchedOnUtc);
+    }
+
+    /// <summary>
+    /// Wait for the right to fetch the keys of an account, so that webhooks that arrive at the same moment make one request to GoPay
+    /// </summary>
+    /// <param name="accountKey">Key of the account</param>
+    /// <param name="timeout">The longest time to wait</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains the right, to be disposed of when done; null when the wait took too long
+    /// </returns>
+    public virtual async Task<IDisposable> LockAsync(string accountKey, TimeSpan timeout)
+    {
+        return await _lock.WaitAsync(accountKey ?? string.Empty, timeout);
     }
 
     #endregion

@@ -346,6 +346,37 @@ public class WebhookTests : EventsTest
     }
 
     [Test]
+    public async Task WebhooksThatArriveTogetherMakeOneRequestForTheKeys()
+    {
+        await InsertPaymentAsync();
+        var requests = 0;
+        var asked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var answer = new TaskCompletionSource<IList<SigningKey>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _client.Setup(client => client.GetWebhookKeysAsync(It.IsAny<GoPayCredentials>())).Returns(() =>
+        {
+            requests++;
+            asked.TrySetResult();
+
+            return answer.Task;
+        });
+        var service = Get<GoPayWebhookService>();
+        var keyCache = Get<GoPayWebhookKeyCache>();
+        var accountKey = GoPayCredentials.GetAccountKey(false, GO_ID);
+
+        //the first one asks GoPay and holds the lock; the second one waits for it
+        var first = service.ReceiveAsync(Encoding.UTF8.GetBytes(Body("01A")), _signer.Sign(Body("01A")));
+        await asked.Task;
+        var waiting = keyCache.LockAsync(accountKey, TimeSpan.FromSeconds(30));
+        waiting.IsCompleted.Should().BeFalse("the keys are being fetched");
+        answer.SetResult(_publishedKeys.ToList());
+        (await first).StatusCode.Should().Be(200);
+        (await waiting).Dispose();
+
+        (await service.ReceiveAsync(Encoding.UTF8.GetBytes(Body("01B")), _signer.Sign(Body("01B")))).StatusCode.Should().Be(200);
+        requests.Should().Be(1);
+    }
+
+    [Test]
     public async Task KeysThatCannotBeFetchedRefuseTheWebhookSoThatGoPaySendsItAgain()
     {
         await InsertPaymentAsync();

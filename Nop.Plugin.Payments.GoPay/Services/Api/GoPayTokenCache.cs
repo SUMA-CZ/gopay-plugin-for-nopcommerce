@@ -16,7 +16,7 @@ public class GoPayTokenCache
 {
     #region Fields
 
-    private readonly ConcurrentDictionary<string, SemaphoreSlim> _locks = new(StringComparer.Ordinal);
+    private readonly GoPayLock _lock = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, (string Scopes, string SecretHash)> _scopes = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, (AccessToken AccessToken, string SecretHash)> _tokens = new(StringComparer.Ordinal);
 
@@ -124,31 +124,7 @@ public class GoPayTokenCache
     /// </returns>
     public virtual async Task<IDisposable> LockAsync(GoPayCredentials credentials, TimeSpan timeout)
     {
-        var semaphore = _locks.GetOrAdd(GetKey(credentials), _ => new SemaphoreSlim(1, 1));
-
-        return await semaphore.WaitAsync(timeout) ? new Releaser(semaphore) : null;
-    }
-
-    #endregion
-
-    #region Nested classes
-
-    /// <summary>
-    /// Represents the right to request a new access token
-    /// </summary>
-    private sealed class Releaser : IDisposable
-    {
-        private SemaphoreSlim _semaphore;
-
-        public Releaser(SemaphoreSlim semaphore)
-        {
-            _semaphore = semaphore;
-        }
-
-        public void Dispose()
-        {
-            Interlocked.Exchange(ref _semaphore, null)?.Release();
-        }
+        return await _lock.WaitAsync(GetKey(credentials), timeout);
     }
 
     #endregion

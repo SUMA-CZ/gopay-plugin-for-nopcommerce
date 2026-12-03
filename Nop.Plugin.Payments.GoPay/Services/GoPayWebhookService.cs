@@ -106,8 +106,18 @@ public class GoPayWebhookService
     /// </returns>
     protected virtual async Task<IList<SigningKey>> GetKeysAsync(GoPayCredentials credentials, string keyId)
     {
+        bool needFetch(IList<SigningKey> heldKeys, DateTime? heldSinceUtc) => heldKeys.All(key => key.KeyId != keyId) &&
+            !(heldSinceUtc > DateTime.UtcNow - GoPayDefaults.WebhookKeyRefetchInterval);
+
         var (keys, fetchedOnUtc) = _keyCache.Get(credentials.AccountKey);
-        if (keys.Any(key => key.KeyId == keyId) || fetchedOnUtc > DateTime.UtcNow - GoPayDefaults.WebhookKeyRefetchInterval)
+        if (!needFetch(keys, fetchedOnUtc))
+            return keys;
+
+        //nobody waits longer than one request may take
+        using var keyLock = await _keyCache.LockAsync(credentials.AccountKey, GoPayDefaults.RequestTimeout);
+
+        (keys, fetchedOnUtc) = _keyCache.Get(credentials.AccountKey);
+        if (!needFetch(keys, fetchedOnUtc))
             return keys;
 
         try
