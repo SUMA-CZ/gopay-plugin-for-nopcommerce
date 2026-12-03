@@ -11,9 +11,9 @@ using NUnit.Framework;
 namespace Nop.Plugin.Payments.GoPay.Tests.Configuration;
 
 /// <summary>
-/// The views of the configuration page and of the quick setup, which share their fields. The shop compiles a view when it is
-/// first needed; here they are compiled the same way (Razor to C#, C# against the assemblies of the shop), so that a mistake
-/// in them fails a test. The views are not rendered
+/// The views of the plugin, above all those of the configuration page and of the quick setup, which share their fields.
+/// The shop compiles a view when it is first needed; here they are compiled the same way (Razor to C#, C# against the assemblies
+/// of the shop), so that a mistake in them fails a test. The views are not rendered
 /// </summary>
 [TestFixture]
 public class ConfigurationViewTests
@@ -48,6 +48,11 @@ public class ConfigurationViewTests
     [TestCase("/Views/Admin/_CurrenciesFields.cshtml", "NopSelectTagHelper", "NopOverrideStoreCheckboxHelper", "NopLabelTagHelper")]
     [TestCase("/Views/Admin/_AlertsFields.cshtml", "NopEditorTagHelper", "NopOverrideStoreCheckboxHelper", "NopLabelTagHelper")]
     [TestCase("/Views/Admin/_Webhooks.cshtml")]
+    [TestCase("/Views/Admin/_Checklist.cshtml")]
+    [TestCase("/Views/Admin/_OrderBlock.cshtml", "NopCardTagHelper")]
+    [TestCase("/Views/Admin/TechnicalDetails.cshtml")]
+    [TestCase("/Views/Public/_FallbackCurrencyNotice.cshtml")]
+    [TestCase("/Views/Public/PaymentResult.cshtml")]
     public void ViewCompiles(string viewPath, params string[] tagHelpers)
     {
         var references = GetReferences();

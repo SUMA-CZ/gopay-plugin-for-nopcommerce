@@ -469,6 +469,20 @@ public class ChecklistItemTests : GoPayTest
     }
 
     [Test]
+    public async Task FallbackCurrencyThatIsNotAcceptedIsAProblem()
+    {
+        _context.Settings.AcceptedCurrencyCodes = ["USD"];
+        _context.Settings.UnacceptedCurrencyBehavior = UnacceptedCurrencyBehavior.ChargeFallbackCurrency;
+        _context.Settings.FallbackCurrencyCode = "EUR";
+        ShopHasCurrencies(("USD", 1, true), ("EUR", 0.9M, true));
+
+        var results = await CheckAsync<CurrencyChecklistItem>();
+
+        ShouldBe(results, (GoPayChecklistStatus.Problem, Text("Currency.FallbackNotAccepted", "EUR")));
+        results[0].Url.Should().Be(GoPayDefaults.AdminPath.ConfigurationPart.Currencies);
+    }
+
+    [Test]
     public async Task FallbackCurrencyDoesNotHaveToBePublished()
     {
         _context.Settings.AcceptedCurrencyCodes = ["EUR"];
