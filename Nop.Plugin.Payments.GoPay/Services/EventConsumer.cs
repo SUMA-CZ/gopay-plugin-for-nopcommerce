@@ -8,6 +8,7 @@ using Nop.Core.Events;
 using Nop.Data;
 using Nop.Services.Events;
 using Nop.Services.Logging;
+using Nop.Services.Plugins;
 using Nop.Web.Areas.Admin.Models.Orders;
 using Nop.Web.Framework.Events;
 using Nop.Web.Framework.Models;
@@ -22,7 +23,8 @@ namespace Nop.Plugin.Payments.GoPay.Services;
 public class EventConsumer :
     IConsumer<EntityInsertedEvent<Language>>,
     IConsumer<ModelPreparedEvent<BaseNopModel>>,
-    IConsumer<OrderStatusChangedEvent>
+    IConsumer<OrderStatusChangedEvent>,
+    IConsumer<PluginUpdatedEvent>
 {
     #region Fields
 
@@ -133,6 +135,21 @@ public class EventConsumer :
     public async Task HandleEventAsync(EntityInsertedEvent<Language> eventMessage)
     {
         await _serviceProvider.GetRequiredService<GoPayLocaleService>().AddMissingAsync();
+    }
+
+    /// <summary>
+    /// Handle the plugin updated event. The "Edit" window of nopCommerce has one box "Is enabled" for a plugin that is a payment method
+    /// and a widget: saving it while the payment option is not active (to rename or to limit it) switches the widget off as well,
+    /// and the plugin is not in the list of widgets, where it could be switched on again
+    /// </summary>
+    /// <param name="eventMessage">Event message</param>
+    /// <returns>A task that represents the asynchronous operation</returns>
+    public async Task HandleEventAsync(PluginUpdatedEvent eventMessage)
+    {
+        if (!string.Equals(eventMessage?.Plugin?.SystemName, GoPayDefaults.SystemName, StringComparison.OrdinalIgnoreCase) || !eventMessage.Plugin.Installed)
+            return;
+
+        await _serviceProvider.GetRequiredService<GoPayWidgetService>().ActivateAsync();
     }
 
     /// <summary>

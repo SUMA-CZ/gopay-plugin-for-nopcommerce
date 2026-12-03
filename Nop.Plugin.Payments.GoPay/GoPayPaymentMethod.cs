@@ -30,6 +30,7 @@ public class GoPayPaymentMethod : BasePlugin, IPaymentMethod, IWidgetPlugin
     private readonly GoPayPayAgainService _payAgainService;
     private readonly GoPayPaymentService _paymentService;
     private readonly GoPayRefundService _refundService;
+    private readonly GoPayWidgetService _widgetService;
     private readonly IHttpContextAccessor _httpContextAccessor;
     private readonly ILogger _logger;
     private readonly INopUrlHelper _nopUrlHelper;
@@ -49,6 +50,7 @@ public class GoPayPaymentMethod : BasePlugin, IPaymentMethod, IWidgetPlugin
         GoPayPayAgainService payAgainService,
         GoPayPaymentService paymentService,
         GoPayRefundService refundService,
+        GoPayWidgetService widgetService,
         IHttpContextAccessor httpContextAccessor,
         ILogger logger,
         INopUrlHelper nopUrlHelper,
@@ -64,6 +66,7 @@ public class GoPayPaymentMethod : BasePlugin, IPaymentMethod, IWidgetPlugin
         _payAgainService = payAgainService;
         _paymentService = paymentService;
         _refundService = refundService;
+        _widgetService = widgetService;
         _httpContextAccessor = httpContextAccessor;
         _logger = logger;
         _nopUrlHelper = nopUrlHelper;
@@ -345,13 +348,8 @@ public class GoPayPaymentMethod : BasePlugin, IPaymentMethod, IWidgetPlugin
         //settings: the test environment, no credentials, no accepted currency, no fee
         await _settingService.SaveSettingAsync(new GoPaySettings());
 
-        //the plugin shows the charged amount on the confirm step of checkout, for that it has to be an active widget.
-        //It is not activated as a payment method: that is the merchant's step
-        if (!_widgetSettings.ActiveWidgetSystemNames.Contains(GoPayDefaults.SystemName))
-        {
-            _widgetSettings.ActiveWidgetSystemNames.Add(GoPayDefaults.SystemName);
-            await _settingService.SaveSettingAsync(_widgetSettings);
-        }
+        //an active widget, but not activated as a payment method: that is the merchant's step
+        await _widgetService.ActivateAsync();
 
         //texts
         await _localeService.InstallAsync();
@@ -426,6 +424,9 @@ public class GoPayPaymentMethod : BasePlugin, IPaymentMethod, IWidgetPlugin
 
         //the message template of the alert e-mails came with version 0.3.0; an existing one stays as the merchant has it
         await _alertMessageService.InstallTemplateAsync();
+
+        //nopCommerce's "Edit" window of the plugin could switch the widget off before version 1.1
+        await _widgetService.ActivateAsync();
 
         await base.UpdateAsync(currentVersion, targetVersion);
     }

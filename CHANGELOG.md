@@ -25,6 +25,8 @@ Orders:
 
 Admin:
 
+- nopCommerce's "Edit" window of the plugin switched off the notice about the fallback currency and the block on the
+  order page. An update switches them on again.
 - A language added to the shop after the plugin had no texts of the plugin.
 
 ## [1.0.0] - 2026-12-02

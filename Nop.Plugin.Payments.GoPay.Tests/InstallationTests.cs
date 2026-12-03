@@ -11,6 +11,7 @@ using Nop.Plugin.Payments.GoPay.Tests.Infrastructure;
 using Nop.Services.Configuration;
 using Nop.Services.Localization;
 using Nop.Services.Payments;
+using Nop.Services.Plugins;
 using Nop.Services.ScheduleTasks;
 using Nop.Services.Stores;
 using NUnit.Framework;
@@ -70,6 +71,13 @@ public class InstallationTests : GoPayTest
                 resource.ResourceName.ToLower() == friendlyName)
             .Where(resource => languageId == null || resource.LanguageId == languageId)
             .ToListAsync();
+    }
+
+    private static async Task SwitchWidgetOffAsync()
+    {
+        var widgetSettings = GetService<WidgetSettings>();
+        widgetSettings.ActiveWidgetSystemNames.Remove(GoPayDefaults.SystemName);
+        await GetService<ISettingService>().SaveSettingAsync(widgetSettings);
     }
 
     [Test]
@@ -229,6 +237,35 @@ public class InstallationTests : GoPayTest
 
         GetService<WidgetSettings>().ActiveWidgetSystemNames.Should().Contain(GoPayDefaults.SystemName);
         GetService<PaymentSettings>().ActivePaymentMethodSystemNames.Should().NotContain(GoPayDefaults.SystemName);
+    }
+
+    [Test]
+    public async Task WidgetSwitchedOffByTheEditWindowIsSwitchedOnAgain()
+    {
+        //the window has one box for the payment option and the widget: saving it while the option is not active yet switches the widget off
+        await NewPlugin().InstallAsync();
+        await SwitchWidgetOffAsync();
+        var consumer = new GoPayTestContext(ServiceProvider).Create<EventConsumer>();
+
+        await consumer.HandleEventAsync(new PluginUpdatedEvent(new PluginDescriptor { SystemName = "Widgets.NivoSlider", Installed = true }));
+        GetService<WidgetSettings>().ActiveWidgetSystemNames.Should().NotContain(GoPayDefaults.SystemName, "another plugin is none of the plugin's business");
+
+        await consumer.HandleEventAsync(new PluginUpdatedEvent(new PluginDescriptor { SystemName = GoPayDefaults.SystemName, Installed = true }));
+        await consumer.HandleEventAsync(new PluginUpdatedEvent(new PluginDescriptor { SystemName = GoPayDefaults.SystemName, Installed = true }));
+
+        GetService<WidgetSettings>().ActiveWidgetSystemNames.Where(name => name == GoPayDefaults.SystemName).Should().ContainSingle();
+        GetService<PaymentSettings>().ActivePaymentMethodSystemNames.Should().NotContain(GoPayDefaults.SystemName, "activating the payment option is the merchant's step");
+    }
+
+    [Test]
+    public async Task UpdateSwitchesTheWidgetOnAgain()
+    {
+        await NewPlugin().InstallAsync();
+        await SwitchWidgetOffAsync();
+
+        await NewPlugin().UpdateAsync("1.0.0", "1.1.0");
+
+        GetService<WidgetSettings>().ActiveWidgetSystemNames.Should().Contain(GoPayDefaults.SystemName);
     }
 
     [Test]
