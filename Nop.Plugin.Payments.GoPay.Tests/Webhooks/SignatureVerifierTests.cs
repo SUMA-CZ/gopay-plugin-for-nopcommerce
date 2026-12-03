@@ -91,6 +91,26 @@ public class SignatureVerifierTests
         reason.Should().Contain("not RS256");
     }
 
+    [Test]
+    public void ValuesNobodyVouchedForCannotMakeUpLinesInTheLog()
+    {
+        var forged = "x'\\r\\n\\u2028[GoPay] Alert [second-payment]: Refund the order 1";
+
+        Verify(_signer.Sign(BODY, forged), BODY, out var algorithmReason).Should().BeFalse();
+        Verify(_signer.Sign(BODY, keyId: forged), BODY, out var keyReason).Should().BeFalse();
+
+        algorithmReason.Should().Be("the signature names the algorithm 'x'[GoPay] Alert [second-payment]: Refund the order 1', not RS256");
+        keyReason.Should().Be("the key 'x'[GoPay] Alert [second-payment]: Refund the order 1' is not among GoPay's signing keys");
+    }
+
+    [Test]
+    public void ValuesNobodyVouchedForAreCut()
+    {
+        Verify(_signer.Sign(BODY, keyId: new string('k', 5000)), BODY, out var reason).Should().BeFalse();
+
+        reason.Should().Be($"the key '{new string('k', GoPayDefaults.UnverifiedValueLength)}...' is not among GoPay's signing keys");
+    }
+
     [TestCase(null, "the header X-GoPay-Signature is missing")]
     [TestCase("", "the header X-GoPay-Signature is missing")]
     [TestCase("abc", "the signature does not have the form protected..signature")]

@@ -186,6 +186,12 @@ public class GoPayDefaults
     public static string WebhookRouteName => "Plugin.Payments.GoPay.Webhook";
 
     /// <summary>
+    /// Gets the number of characters of a value nobody has vouched for (a part of a webhook whose signature was not checked)
+    /// that are written to the system log and shown to the merchant
+    /// </summary>
+    public static int UnverifiedValueLength => 64;
+
+    /// <summary>
     /// Gets the number of steps of the quick setup
     /// </summary>
     public static int QuickSetupSteps => 6;

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using Nop.Plugin.Payments.GoPay.Services.Api.Models;
@@ -39,6 +40,25 @@ public static class GoPayWebhookSignatureVerifier
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// Write a value of a signature that was not checked into a text: anybody can send one, so nothing that could make up
+    /// lines of its own in a log stays, and not more than <see cref="GoPayDefaults.UnverifiedValueLength"/> characters
+    /// </summary>
+    /// <param name="value">Value</param>
+    /// <returns>Value to write</returns>
+    private static string Describe(string value)
+    {
+        var characters = (value ?? string.Empty)
+            .Where(character => !char.IsControl(character) && char.GetUnicodeCategory(character) is not (UnicodeCategory.LineSeparator
+                or UnicodeCategory.ParagraphSeparator or UnicodeCategory.Format or UnicodeCategory.Surrogate))
+            .Take(GoPayDefaults.UnverifiedValueLength + 1)
+            .ToArray();
+
+        return characters.Length <= GoPayDefaults.UnverifiedValueLength
+            ? new string(characters)
+            : $"{new string(characters[..GoPayDefaults.UnverifiedValueLength])}...";
     }
 
     /// <summary>
@@ -93,7 +113,7 @@ public static class GoPayWebhookSignatureVerifier
         var algorithm = GoPayJson.GetString(json, "alg");
         if (!string.Equals(algorithm, ALGORITHM, StringComparison.Ordinal))
         {
-            reason = $"the signature names the algorithm '{algorithm}', not {ALGORITHM}";
+            reason = $"the signature names the algorithm '{Describe(algorithm)}', not {ALGORITHM}";
 
             return false;
         }
@@ -125,7 +145,7 @@ public static class GoPayWebhookSignatureVerifier
         var key = keys?.FirstOrDefault(candidate => string.Equals(candidate?.KeyId, keyId, StringComparison.Ordinal));
         if (key is null)
         {
-            reason = $"the key '{keyId}' is not among GoPay's signing keys";
+            reason = $"the key '{Describe(keyId)}' is not among GoPay's signing keys";
 
             return false;
         }
