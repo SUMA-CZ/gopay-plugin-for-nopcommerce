@@ -263,6 +263,25 @@ public class GoPayCurrencyService
     }
 
     /// <summary>
+    /// Get a value indicating whether a payment is for the total its order has now. It is not when the merchant edited the order
+    /// after the payment was created
+    /// </summary>
+    /// <param name="payment">Payment record</param>
+    /// <param name="order">Order</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains true when the amounts are the same
+    /// </returns>
+    public virtual async Task<bool> IsForOrderTotalAsync(GoPayPayment payment, Order order)
+    {
+        ArgumentNullException.ThrowIfNull(payment);
+        ArgumentNullException.ThrowIfNull(order);
+
+        return payment.Rate > decimal.Zero &&
+            (await GetAmountAsync(order.OrderTotal, payment.Rate, payment.CurrencyCode)).AmountInMinorUnits == payment.AmountInMinorUnits;
+    }
+
+    /// <summary>
     /// Get the code of the primary store currency, the currency of an order total
     /// </summary>
     /// <returns>

@@ -131,6 +131,49 @@ public class RefundRequestTests : RefundTest
     }
 
     [Test]
+    public async Task RestOfAnOrderPartlyRefundedOfflineIsAllThatIsSentToGoPay()
+    {
+        //40 USD were returned another way: 60 USD are left of the order, although the whole payment is still at GoPay
+        var (order, _) = await CreatePaidOrderAsync();
+        await OrderProcessingService.PartiallyRefundOfflineAsync(await ReloadOrderAsync(order.Id), 40M);
+        EventRecorder.Reset();
+
+        var message = await PartiallyRefundAsync(order, 60M);
+
+        RefundRequests.Should().ContainSingle().Which.Amount.Should().Be(6000);
+        message.Should().Be(Text("Requested", "60.00 USD", REFUND_ID));
+        await AssertNothingChangedAsync(order.Id, 40M);
+    }
+
+    [Test]
+    public async Task RestAfterARefundAtGoPayAndAnOfflineRefundIsAllThatIsSentToGoPay()
+    {
+        var (order, _) = await CreatePaidOrderAsync();
+        await PartiallyRefundAsync(order, 30M);
+        await SettleAsync();
+        await OrderProcessingService.PartiallyRefundOfflineAsync(await ReloadOrderAsync(order.Id), 20M);
+
+        await PartiallyRefundAsync(order, 50M);
+
+        RefundRequests.Select(request => request.Amount).Should().Equal(3000, 5000);
+    }
+
+    [Test]
+    public async Task RefundRecordedSinceNopCommerceReadTheOrderCountsAgainstWhatIsLeft()
+    {
+        //the admin page was opened, then the first refund was settled and recorded; the click comes with the order read before
+        var (order, _) = await CreatePaidOrderAsync();
+        await RequestAsync(order, 80M);
+        var read = await ReloadOrderAsync(order.Id);
+        await SettleAsync();
+
+        var result = await Get<GoPayRefundService>().RequestAsync(new() { Order = read, AmountToRefund = 30M, IsPartialRefund = true });
+
+        RefundRequests.Should().ContainSingle("GoPay was asked for the first refund only");
+        result.Errors.Should().Equal(Text("Refused.OverTheRest", "30.00 USD", "20.00 USD", "0.00 USD"));
+    }
+
+    [Test]
     public async Task PaymentOfTheOtherEnvironmentIsRefundedWithTheCredentialsItWasCreatedWith()
     {
         var order = await CreateOrderAsync();

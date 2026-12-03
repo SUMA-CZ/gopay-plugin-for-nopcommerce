@@ -244,13 +244,16 @@ public class GoPayRefundService
         var order = request.Order;
         var storeId = order.StoreId;
 
-        //what is left: of the payment at GoPay, and of the order once the refunds GoPay has not confirmed yet are recorded
+        //what is left: of the payment at GoPay, and of the order once the refunds GoPay has not confirmed yet are recorded.
+        //A refund can have been recorded since nopCommerce read the order
+        var storedOrder = await GetOrderAsync(order.Id) ?? order;
+        var refunded = storedOrder.RefundedAmount;
         var refunds = (await _refundRecordService.GetByPaymentRecordIdAsync(payment.Id)).Where(GoPayRefundRecordService.Counts).ToList();
         var leftInMinorUnits = payment.AmountInMinorUnits - refunds.Sum(refund => refund.AmountInMinorUnits);
         var waiting = decimal.Zero;
         foreach (var refund in refunds.Where(refund => refund.BookedOnUtc is null))
             waiting += refund.OrderAmount ?? await _currencyService.GetOrderAmountAsync(refund.AmountInMinorUnits, payment.Rate);
-        var left = order.OrderTotal - order.RefundedAmount - waiting;
+        var left = storedOrder.OrderTotal - refunded - waiting;
 
         var primaryCurrencyCode = await _currencyService.GetPrimaryStoreCurrencyCodeAsync();
         if (leftInMinorUnits <= 0 || left <= decimal.Zero)
@@ -268,10 +271,21 @@ public class GoPayRefundService
                 GoPayCurrencyService.Format(waiting, primaryCurrencyCode));
         }
 
-        //the last refund returns exactly what is left of the charged amount, so that no rounding residue stays at GoPay
-        var amountInMinorUnits = amount == left
+        //the last refund returns exactly what is left of the charged amount, so that no rounding residue stays at GoPay.
+        //The rest of the order is not the rest of the payment when something was refunded with the offline buttons (it has not left GoPay)
+        //or when the merchant edited the order
+        var recorded = refunds.Where(GoPayRefundRecordService.IsRecordedOnOrder).Sum(refund => refund.OrderAmount ?? decimal.Zero);
+        var isRest = amount == left && refunded <= recorded && await _currencyService.IsForOrderTotalAsync(payment, storedOrder);
+        var amountInMinorUnits = isRest
             ? leftInMinorUnits
-            : Math.Min((await _currencyService.GetAmountAsync(amount, payment.Rate, payment.CurrencyCode)).AmountInMinorUnits, leftInMinorUnits);
+            : (await _currencyService.GetAmountAsync(amount, payment.Rate, payment.CurrencyCode)).AmountInMinorUnits;
+        if (amountInMinorUnits > leftInMinorUnits)
+        {
+            //less was paid than the order is for now: the order is refunded by what GoPay can return
+            amountInMinorUnits = leftInMinorUnits;
+            amount = Math.Min(amount, await _currencyService.GetOrderAmountAsync(amountInMinorUnits, payment.Rate));
+        }
+
         if (amountInMinorUnits <= 0)
             return await GetTextAsync(storeId, "Plugins.Payments.GoPay.Refund.Refused.NoAmount");
 
@@ -395,30 +409,32 @@ public class GoPayRefundService
                     ? requested
                     : await _currencyService.GetOrderAmountAsync(refund.AmountInMinorUnits, payment.Rate);
 
-                //the refund that completes the payment takes exactly what is left of the order
+                //the refund that completes the payment takes exactly what is left of the order, so that no rounding residue stays there;
+                //when the merchant edited the order, what is left of it is not what is left of the payment
                 var settled = refunds.Where(item => item.State?.Trim() == GoPayDefaults.RefundState.SUCCESS).ToList();
                 var others = (await _refundRecordService.GetByPaymentRecordIdAsync(payment.Id))
                     .Where(other => other.Id != refund.Id && other.BookedOnUtc is null &&
                         settled.Any(item => string.Equals(item.Id?.Trim(), other.GoPayRefundId, StringComparison.Ordinal)));
-                if (settled.Sum(item => item.Amount) >= payment.AmountInMinorUnits && !others.Any())
+                if (settled.Sum(item => item.Amount) >= payment.AmountInMinorUnits && !others.Any() &&
+                    await _currencyService.IsForOrderTotalAsync(payment, order))
+                {
                     amount = left;
+                }
 
                 amount = Math.Min(amount, left);
-                if (amount > decimal.Zero)
+                var isWhole = order.RefundedAmount == decimal.Zero && amount == order.OrderTotal && _orderProcessingService.CanRefundOffline(order);
+                recorded = amount > decimal.Zero && (isWhole || _orderProcessingService.CanPartiallyRefundOffline(order, amount));
+                if (recorded)
                 {
                     refund.OrderAmount = amount;
                     refund.OrderRefundedAmountBefore = order.RefundedAmount;
                     await _refundRecordService.UpdateAsync(refund);
 
-                    if (order.RefundedAmount == decimal.Zero && amount == order.OrderTotal && _orderProcessingService.CanRefundOffline(order))
+                    if (isWhole)
                         await _orderProcessingService.RefundOfflineAsync(order);
-                    else if (_orderProcessingService.CanPartiallyRefundOffline(order, amount))
-                        await _orderProcessingService.PartiallyRefundOfflineAsync(order, amount);
                     else
-                        amount = decimal.Zero;
+                        await _orderProcessingService.PartiallyRefundOfflineAsync(order, amount);
                 }
-
-                recorded = amount > decimal.Zero;
             }
 
             var resourceName = (recorded, refund.Origin) switch

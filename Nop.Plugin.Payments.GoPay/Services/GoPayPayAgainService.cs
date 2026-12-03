@@ -156,13 +156,7 @@ public class GoPayPayAgainService
 
         //still the amount of the order, computed the way the amount of a new payment is;
         //the rate is the one of the payment, today's rate is not looked at
-        if (payment.Rate <= decimal.Zero ||
-            (await _currencyService.GetAmountAsync(order.OrderTotal, payment.Rate, currencyCode)).AmountInMinorUnits != payment.AmountInMinorUnits)
-        {
-            return null;
-        }
-
-        return payment;
+        return await _currencyService.IsForOrderTotalAsync(payment, order) ? payment : null;
     }
 
     #endregion

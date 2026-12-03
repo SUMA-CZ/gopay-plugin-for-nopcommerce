@@ -46,6 +46,16 @@ public class GoPayRefundRecordService
     }
 
     /// <summary>
+    /// Get a value indicating whether a refund was recorded on its order
+    /// </summary>
+    /// <param name="refund">Refund record</param>
+    /// <returns>True when the refunded amount of the order includes the refund</returns>
+    public static bool IsRecordedOnOrder(GoPayRefund refund)
+    {
+        return refund.BookedOnUtc is not null && refund.OrderRefundedAmountBefore is not null;
+    }
+
+    /// <summary>
     /// Store a refund unless a refund with the same GoPay identifier is stored already
     /// </summary>
     /// <param name="refund">Refund record</param>

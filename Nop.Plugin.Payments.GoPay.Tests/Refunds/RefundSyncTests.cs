@@ -7,6 +7,7 @@ using Nop.Plugin.Payments.GoPay.Services;
 using Nop.Plugin.Payments.GoPay.Services.Api;
 using Nop.Plugin.Payments.GoPay.Tests.Infrastructure;
 using Nop.Plugin.Payments.GoPay.Tests.Sync;
+using Nop.Services.Orders;
 using NUnit.Framework;
 
 namespace Nop.Plugin.Payments.GoPay.Tests.Refunds;
@@ -195,6 +196,67 @@ public class RefundSyncTests : RefundTest
     #endregion
 
     #region Issued in the GoPay account
+
+    private async Task<Order> ChangeTotalAsync(Order order, decimal orderTotal)
+    {
+        var stored = await ReloadOrderAsync(order.Id);
+        stored.OrderTotal = orderTotal;
+        await GetService<IOrderService>().UpdateOrderAsync(stored);
+
+        return stored;
+    }
+
+    [Test]
+    public async Task RefundOfThePaymentOfAnOrderWhoseTotalWasRaisedIsRecordedWithWhatWasReturned()
+    {
+        //goods for 50 USD were added and paid another way; the payment of 100 USD is refunded in full
+        var (order, _) = await CreatePaidOrderAsync();
+        await ChangeTotalAsync(order, 150M);
+
+        await PartiallyRefundAsync(order, 100M);
+        await SettleAsync();
+
+        RefundRequests.Should().ContainSingle().Which.Amount.Should().Be(10000);
+        await AssertRefundedAsync(order, PaymentStatus.PartiallyRefunded, 100, 100);
+    }
+
+    [Test]
+    public async Task RefundButtonOfAnOrderWhoseTotalWasRaisedRecordsWhatGoPayCanReturn()
+    {
+        var (order, _) = await CreatePaidOrderAsync();
+        await ChangeTotalAsync(order, 150M);
+
+        await RefundAsync(order);
+        await SettleAsync();
+
+        RefundRequests.Should().ContainSingle().Which.Amount.Should().Be(10000);
+        await AssertRefundedAsync(order, PaymentStatus.PartiallyRefunded, 100, 100);
+    }
+
+    [Test]
+    public async Task RefundIssuedInTheGoPayAccountForAnOrderWhoseTotalWasRaisedIsRecordedWithWhatWasReturned()
+    {
+        var (order, _) = await CreatePaidOrderAsync();
+        await ChangeTotalAsync(order, 150M);
+        GoPayHasRefund(REFUND_ID, 10000);
+        await GoPayAnswersWithRefundStateAsync();
+
+        await SyncAsync(source: GoPayDefaults.SignalSource.EVENT_LOG);
+
+        await AssertRefundedAsync(order, PaymentStatus.PartiallyRefunded, 100, 100);
+    }
+
+    [Test]
+    public async Task PartOfAnOrderWhoseTotalWasLoweredReturnsOnlyThatPart()
+    {
+        //goods for 60 USD were taken off the paid order; what is left of the order is less than what is left of the payment
+        var (order, _) = await CreatePaidOrderAsync();
+        await ChangeTotalAsync(order, 40M);
+
+        await PartiallyRefundAsync(order, 40M);
+
+        RefundRequests.Should().ContainSingle().Which.Amount.Should().Be(4000);
+    }
 
     [Test]
     public async Task RefundIssuedInTheGoPayAccountEndsOnTheOrderLikeOneFromTheShop()

@@ -785,7 +785,7 @@ public class GoPayAdminModelFactory
                     Amount = FormatAmount(refund.AmountInMinorUnits, refund.CurrencyCode),
                     State = refund.State,
                     IssuedAtGoPay = refund.Origin == GoPayRefundOrigin.GoPayAccount,
-                    Recorded = refund.BookedOnUtc.HasValue && refund.OrderRefundedAmountBefore.HasValue
+                    Recorded = GoPayRefundRecordService.IsRecordedOnOrder(refund)
                 });
             }
 

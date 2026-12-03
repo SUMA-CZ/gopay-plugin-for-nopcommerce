@@ -449,6 +449,8 @@ Other rules:
   not known whether GoPay took it. Check the payment in the GoPay account before repeating it. A refund GoPay did take
   is recorded on the order once it is settled.
 - One refund of an order is requested at a time. A second click while GoPay is being asked sends nothing.
+- What was refunded with the offline buttons has not left GoPay. After that a refund sends GoPay the amount asked for,
+  not all that is left of the payment. The same goes for an order whose total was changed after the payment.
 - Refunds go back to the method the customer paid with.
 
 ## Alerts
