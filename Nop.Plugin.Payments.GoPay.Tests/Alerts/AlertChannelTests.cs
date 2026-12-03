@@ -266,6 +266,20 @@ public class AlertChannelTests : GoPayTest
     }
 
     [Test]
+    public async Task SmsTheProviderDidNotSendIsLogged()
+    {
+        await SaveSettingsAsync(new GoPaySettings { AlertEmailAddress = "alerts@example.com", AlertSmsEnabled = true, AlertSmsPhoneNumber = "+420123456789" });
+        _smsProvider.Setup(provider => provider.SendSmsAsync(It.IsAny<string>(), It.IsAny<string>())).ReturnsAsync(false);
+        UseSmsProvider(_smsProvider.Object);
+
+        await RaiseAsync(await CreateOrderAsync());
+
+        var log = await GetLogAsync();
+        log.Should().HaveCount(2);
+        log[1].Should().Be("[GoPay] The alert 'second-payment' could not be sent by SMS. The SMS provider did not send the message.");
+    }
+
+    [Test]
     public async Task EmailThatCannotBeQueuedStopsNeitherTheLogNorTheSms()
     {
         await SaveSettingsAsync(new GoPaySettings { AlertEmailAddress = "alerts@example.com", AlertSmsEnabled = true, AlertSmsPhoneNumber = "+420123456789" });

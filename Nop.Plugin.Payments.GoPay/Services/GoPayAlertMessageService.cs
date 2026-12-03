@@ -1,3 +1,4 @@
+using Nop.Core;
 using Nop.Core.Domain.Messages;
 using Nop.Core.Domain.Stores;
 using Nop.Services.Configuration;
@@ -161,7 +162,11 @@ public class GoPayAlertMessageService
         var text = await _localeService.GetMerchantTextAsync("Plugins.Payments.GoPay.AlertMessages.Sms", message.StoreId ?? 0,
             message.AlertCode, message.StoreName, message.OrderNumber);
 
-        return await provider.SendSmsAsync(settings.AlertSmsPhoneNumber.Trim(), text);
+        //a provider tells about a failure with an exception or with its result
+        if (!await provider.SendSmsAsync(settings.AlertSmsPhoneNumber.Trim(), text))
+            throw new NopException("The SMS provider did not send the message.");
+
+        return true;
     }
 
     /// <summary>

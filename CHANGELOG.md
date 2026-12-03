@@ -55,6 +55,7 @@ Admin:
 Alerts and webhooks:
 
 - E-mail alerts without an address went to the e-mail account of the message template, not to the default one.
+- An SMS the provider did not send was not logged.
 
 ## [1.0.0] - 2026-12-02
 
