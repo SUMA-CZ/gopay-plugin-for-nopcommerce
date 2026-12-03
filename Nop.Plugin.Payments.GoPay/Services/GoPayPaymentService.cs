@@ -8,7 +8,6 @@ using Nop.Plugin.Payments.GoPay.Services.Api;
 using Nop.Plugin.Payments.GoPay.Services.Api.Models;
 using Nop.Services.Common;
 using Nop.Services.Directory;
-using Nop.Services.Localization;
 using Nop.Services.Logging;
 using Nop.Services.Orders;
 using Nop.Services.Stores;
@@ -33,7 +32,6 @@ public class GoPayPaymentService
     private readonly GoPaySettingsProvider _settingsProvider;
     private readonly IAddressService _addressService;
     private readonly ICountryService _countryService;
-    private readonly ILocalizationService _localizationService;
     private readonly ILogger _logger;
     private readonly INopUrlHelper _nopUrlHelper;
     private readonly IOrderService _orderService;
@@ -72,7 +70,6 @@ public class GoPayPaymentService
         GoPaySettingsProvider settingsProvider,
         IAddressService addressService,
         ICountryService countryService,
-        ILocalizationService localizationService,
         ILogger logger,
         INopUrlHelper nopUrlHelper,
         IOrderService orderService,
@@ -89,7 +86,6 @@ public class GoPayPaymentService
         _settingsProvider = settingsProvider;
         _addressService = addressService;
         _countryService = countryService;
-        _localizationService = localizationService;
         _logger = logger;
         _nopUrlHelper = nopUrlHelper;
         _orderService = orderService;
@@ -174,19 +170,7 @@ public class GoPayPaymentService
     /// </returns>
     private async Task<string> GetDescriptionAsync(Order order, string orderNumber)
     {
-        try
-        {
-            var text = await _localizationService.GetResourceAsync(DESCRIPTION_RESOURCE, order.CustomerLanguageId, false, string.Empty, true);
-            if (!string.IsNullOrWhiteSpace(text))
-                return string.Format(text, orderNumber);
-        }
-        catch (Exception exception)
-        {
-            await LogErrorAsync($"The description of the payment of the order {orderNumber} could not be read in the language {order.CustomerLanguageId}; the English one is used. {exception.Message}", exception);
-        }
-
-        //the language has no text (it was added to the shop after the plugin) or the merchant's text cannot be used
-        return string.Format(GoPayLocaleService.LoadResources("en")[DESCRIPTION_RESOURCE], orderNumber);
+        return await _localeService.GetTextAsync(DESCRIPTION_RESOURCE, order.CustomerLanguageId, orderNumber);
     }
 
     /// <summary>

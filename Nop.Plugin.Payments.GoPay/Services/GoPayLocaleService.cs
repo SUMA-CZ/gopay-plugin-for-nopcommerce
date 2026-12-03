@@ -23,6 +23,7 @@ public class GoPayLocaleService
     private static readonly string _resourcePrefix = "Localization/";
     private static readonly string _fileExtension = ".json";
     private static readonly string _englishLanguageCode = "en";
+    private static readonly Lazy<IDictionary<string, string>> _englishTexts = new(() => LoadResources(_englishLanguageCode));
 
     #endregion
 
@@ -86,6 +87,29 @@ public class GoPayLocaleService
             resources[name] = value;
 
         return resources;
+    }
+
+    /// <summary>
+    /// Put values into the placeholders of a text
+    /// </summary>
+    /// <param name="text">Text</param>
+    /// <param name="arguments">Values for the {0}, {1}... placeholders of the text</param>
+    /// <param name="formatted">Text with the values</param>
+    /// <returns>False when the text cannot be used: a merchant can write a placeholder wrongly</returns>
+    private static bool TryFormat(string text, object[] arguments, out string formatted)
+    {
+        try
+        {
+            formatted = arguments is { Length: > 0 } ? string.Format(text, arguments) : text;
+
+            return true;
+        }
+        catch (FormatException)
+        {
+            formatted = null;
+
+            return false;
+        }
     }
 
     #endregion
@@ -157,6 +181,29 @@ public class GoPayLocaleService
     }
 
     /// <summary>
+    /// Get a text in a language. The built-in English text stands in for one the language does not have (it was added to the shop
+    /// after the plugin) and for one that cannot be used (a placeholder the merchant wrote wrongly): a text must never be
+    /// the reason why an order is not marked as paid
+    /// </summary>
+    /// <param name="resourceName">Resource name</param>
+    /// <param name="languageId">Language identifier</param>
+    /// <param name="arguments">Values for the {0}, {1}... placeholders of the text</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains the text; the resource name when the plugin has no such text
+    /// </returns>
+    public virtual async Task<string> GetTextAsync(string resourceName, int languageId, params object[] arguments)
+    {
+        var text = await _localizationService.GetResourceAsync(resourceName, languageId, false, string.Empty, true);
+        if (!string.IsNullOrWhiteSpace(text) && TryFormat(text, arguments, out var formatted))
+            return formatted;
+
+        return _englishTexts.Value.TryGetValue(resourceName, out var englishText) && TryFormat(englishText, arguments, out formatted)
+            ? formatted
+            : resourceName;
+    }
+
+    /// <summary>
     /// Get a text meant for the merchant (an order note, an alert, a system log entry). Such a text is written
     /// in the default language of the store it concerns, never in the language of the customer whose request triggered it
     /// </summary>
@@ -169,10 +216,7 @@ public class GoPayLocaleService
     /// </returns>
     public virtual async Task<string> GetMerchantTextAsync(string resourceName, int storeId, params object[] arguments)
     {
-        var languageId = await GetMerchantLanguageIdAsync(storeId);
-        var text = await _localizationService.GetResourceAsync(resourceName, languageId, false, resourceName);
-
-        return arguments is { Length: > 0 } ? string.Format(text, arguments) : text;
+        return await GetTextAsync(resourceName, await GetMerchantLanguageIdAsync(storeId), arguments);
     }
 
     /// <summary>

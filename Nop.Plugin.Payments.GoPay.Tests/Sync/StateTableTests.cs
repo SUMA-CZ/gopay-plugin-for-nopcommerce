@@ -4,6 +4,7 @@ using Nop.Core.Domain.Payments;
 using Nop.Data;
 using Nop.Plugin.Payments.GoPay.Services;
 using Nop.Plugin.Payments.GoPay.Tests.Infrastructure;
+using Nop.Services.Localization;
 using NUnit.Framework;
 
 namespace Nop.Plugin.Payments.GoPay.Tests.Sync;
@@ -161,6 +162,50 @@ public class StateTableTests : SyncTest
         await AssertUnpaidAndPayableAsync(order);
         (await GetOrderNotesAsync(order.Id)).Should().Equal(Note(PAYMENT_ID, "Plugins.Payments.GoPay.Sync.State.Expired", "state TIMEOUTED"));
         (await ReloadPaymentAsync()).State.Should().Be(GoPayDefaults.PaymentState.TIMEOUTED);
+    }
+
+    [Test]
+    public async Task TextTheMerchantBrokeDoesNotKeepAnOrderUnpaid()
+    {
+        const string resourceName = "Plugins.Payments.GoPay.Sync.Values.State";
+        var localizationService = GetService<ILocalizationService>();
+        var languageId = (await GetService<ILanguageService>().GetAllLanguagesAsync()).First().Id;
+        await localizationService.AddOrUpdateLocaleResourceAsync(new Dictionary<string, string> { [resourceName] = "state {state}" }, languageId);
+        try
+        {
+            var (order, payment) = await CreateOrderWithPaymentAsync();
+            GoPayAnswers(payment, GoPayDefaults.PaymentState.PAID);
+
+            await SyncAsync();
+
+            await AssertPaidExactlyOnceAsync(order);
+        }
+        finally
+        {
+            await localizationService.AddOrUpdateLocaleResourceAsync(new Dictionary<string, string> { [resourceName] = Texts[resourceName] }, languageId);
+        }
+    }
+
+    [Test]
+    public async Task LanguageWithoutTheTextsGetsEnglishNotesForEveryState()
+    {
+        await Get<GoPayLocaleService>().UninstallAsync();
+        try
+        {
+            var (order, payment) = await CreateOrderWithPaymentAsync();
+            GoPayAnswers(payment, GoPayDefaults.PaymentState.PAYMENT_METHOD_CHOSEN);
+            await SyncAsync();
+            GoPayAnswers(payment, GoPayDefaults.PaymentState.PAID);
+            await SyncAsync();
+
+            (await GetPaymentNotesAsync(order.Id)).Should().Equal(
+                Note(PAYMENT_ID, "Plugins.Payments.GoPay.Sync.State.Waiting", "state PAYMENT_METHOD_CHOSEN"),
+                Note(PAYMENT_ID, "Plugins.Payments.GoPay.Sync.State.Paid", "state PAID"));
+        }
+        finally
+        {
+            await Get<GoPayLocaleService>().InstallAsync();
+        }
     }
 
     [Test]
