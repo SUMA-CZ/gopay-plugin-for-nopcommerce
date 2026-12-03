@@ -349,6 +349,18 @@ public class PayAgainTests : PublicTest
         ShouldHaveCreatedANewPayment(await PayAgainAsync(order.Id), order);
     }
 
+    [TestCase(GoPayDefaults.PaymentState.CANCELED)]
+    [TestCase(GoPayDefaults.PaymentState.TIMEOUTED)]
+    public async Task WaitingPaymentThatEndedIsFollowedByANewOne(string state)
+    {
+        //an attempt GoPay kept waiting for (for example an unfinished Skip Pay one) has expired or was declined since
+        var order = await CreateOrderAsync();
+        var payment = await CreatePaymentAsync(order, GoPayDefaults.PaymentState.PAYMENT_METHOD_CHOSEN, TimeSpan.FromHours(14));
+        GoPayReports(payment, state);
+
+        ShouldHaveCreatedANewPayment(await PayAgainAsync(order.Id), order);
+    }
+
     [Test]
     public async Task ExpiredPaymentIsFollowedByANewOne()
     {
