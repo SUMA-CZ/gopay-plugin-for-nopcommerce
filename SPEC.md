@@ -178,9 +178,9 @@ number, a link to the order and a continue button, and uses the theme's standard
     and currency, the customer continues with the same payment. Otherwise a new payment is created. GoPay expires
     a payment nobody tried to pay after one hour by default.
   - An order that is paid, cancelled or deleted cannot be paid.
-- **PAY-7 (Should)** When an order is cancelled in nopCommerce, by anyone or by auto-cancel, the plugin cancels the
-  order's GoPay payment at GoPay if nobody has tried to pay it yet, so that it cannot be paid afterwards. GoPay
-  allows this only for a payment in `CREATED`; a payment already under way cannot be stopped (EDG-1).
+- **PAY-7 (Should)** When an order is cancelled in nopCommerce, by anyone or by auto-cancel, or deleted, the plugin
+  cancels the order's GoPay payment at GoPay if nobody has tried to pay it yet, so that it cannot be paid afterwards.
+  GoPay allows this only for a payment in `CREATED`; a payment already under way cannot be stopped (EDG-1).
 
 ---
 

@@ -1,10 +1,12 @@
 using AwesomeAssertions;
 using Moq;
 using Nop.Core.Domain.Orders;
+using Nop.Core.Events;
 using Nop.Plugin.Payments.GoPay.Domain;
 using Nop.Plugin.Payments.GoPay.Services;
 using Nop.Plugin.Payments.GoPay.Services.Api;
 using Nop.Plugin.Payments.GoPay.Tests.Sync;
+using Nop.Services.Orders;
 using NUnit.Framework;
 
 namespace Nop.Plugin.Payments.GoPay.Tests.Orders;
@@ -71,6 +73,31 @@ public class CancellationTests : SyncTest
         GoPayAnswers(payment, GoPayDefaults.PaymentState.CANCELED);
         await SyncAsync();
         (await GetPaymentNotesAsync(order.Id)).Should().ContainSingle();
+    }
+
+    [Test]
+    public async Task UntouchedPaymentOfADeletedOrderIsCancelledAtGoPay()
+    {
+        //nopCommerce deletes an order without changing its status
+        var (order, _) = await CreateOrderWithPaymentAsync();
+        var stored = await ReloadOrderAsync(order.Id);
+        await GetService<IOrderService>().DeleteOrderAsync(stored);
+
+        await Context.Create<EventConsumer>().HandleEventAsync(new EntityDeletedEvent<Order>(stored));
+
+        _cancellations.Should().ContainSingle().Which.PaymentId.Should().Be(PAYMENT_ID);
+        (await ReloadPaymentAsync()).State.Should().Be(GoPayDefaults.PaymentState.CANCELED);
+    }
+
+    [Test]
+    public async Task DeletedOrderOfAnotherPaymentMethodIsNotTouched()
+    {
+        var order = await CreateOrderAsync(paymentMethodSystemName: "Payments.CheckMoneyOrder");
+        await CreatePaymentAsync(order);
+
+        await Context.Create<EventConsumer>().HandleEventAsync(new EntityDeletedEvent<Order>(await ReloadOrderAsync(order.Id)));
+
+        _cancellations.Should().BeEmpty();
     }
 
     [Test]

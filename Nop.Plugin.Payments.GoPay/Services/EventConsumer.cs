@@ -21,6 +21,7 @@ namespace Nop.Plugin.Payments.GoPay.Services;
 /// Represents the plugin event consumer
 /// </summary>
 public class EventConsumer :
+    IConsumer<EntityDeletedEvent<Order>>,
     IConsumer<EntityInsertedEvent<Language>>,
     IConsumer<ModelPreparedEvent<BaseNopModel>>,
     IConsumer<OrderStatusChangedEvent>,
@@ -125,6 +126,21 @@ public class EventConsumer :
             return;
 
         await _serviceProvider.GetRequiredService<GoPayCancellationService>().CancelPaymentsAsync(eventMessage.Order);
+    }
+
+    /// <summary>
+    /// Handle the entity deleted event of an order: nopCommerce deletes an order without changing its status. The untouched
+    /// GoPay payments of a deleted order are cancelled at GoPay as those of a cancelled one
+    /// </summary>
+    /// <param name="eventMessage">Event message</param>
+    /// <returns>A task that represents the asynchronous operation</returns>
+    public async Task HandleEventAsync(EntityDeletedEvent<Order> eventMessage)
+    {
+        //an order of another payment method is none of the plugin's business
+        if (!string.Equals(eventMessage?.Entity?.PaymentMethodSystemName, GoPayDefaults.SystemName, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        await _serviceProvider.GetRequiredService<GoPayCancellationService>().CancelPaymentsAsync(eventMessage.Entity);
     }
 
     /// <summary>

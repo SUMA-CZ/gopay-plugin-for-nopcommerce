@@ -22,6 +22,7 @@ Orders:
 
 - A merchant text that was missing in a language, or had a broken placeholder, kept orders unpaid or notes unwritten.
   The built-in English text stands in.
+- Deleting an order did not cancel its untouched payment at GoPay.
 
 Admin:
 
