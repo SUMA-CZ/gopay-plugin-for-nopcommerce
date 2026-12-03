@@ -27,6 +27,7 @@ public class GoPayController : BasePaymentController
 
     private readonly GoPayAccountStateService _accountStateService;
     private readonly GoPayAdminModelFactory _modelFactory;
+    private readonly GoPayAlertService _alertService;
     private readonly GoPayEventService _eventService;
     private readonly GoPayHttpClient _goPayHttpClient;
     private readonly GoPayPaymentRecordService _paymentRecordService;
@@ -43,6 +44,7 @@ public class GoPayController : BasePaymentController
 
     public GoPayController(GoPayAccountStateService accountStateService,
         GoPayAdminModelFactory modelFactory,
+        GoPayAlertService alertService,
         GoPayEventService eventService,
         GoPayHttpClient goPayHttpClient,
         GoPayPaymentRecordService paymentRecordService,
@@ -55,6 +57,7 @@ public class GoPayController : BasePaymentController
     {
         _accountStateService = accountStateService;
         _modelFactory = modelFactory;
+        _alertService = alertService;
         _eventService = eventService;
         _goPayHttpClient = goPayHttpClient;
         _paymentRecordService = paymentRecordService;
@@ -76,9 +79,10 @@ public class GoPayController : BasePaymentController
     /// </summary>
     /// <param name="previousSettings">Settings before they were saved</param>
     /// <param name="settings">Saved settings</param>
+    /// <param name="storeScope">Store scope the settings belong to; 0 for all stores</param>
     /// <param name="isProduction">Whether to check the credentials of the production environment; otherwise of the test environment</param>
     /// <returns>A task that represents the asynchronous operation</returns>
-    private async Task CheckCredentialsAsync(GoPaySettings previousSettings, GoPaySettings settings, bool isProduction)
+    private async Task CheckCredentialsAsync(GoPaySettings previousSettings, GoPaySettings settings, int storeScope, bool isProduction)
     {
         var credentials = _settingsProvider.GetCredentials(settings, isProduction);
         if (credentials is null)
@@ -139,7 +143,18 @@ public class GoPayController : BasePaymentController
             return;
         }
 
-        await _accountStateService.SetCredentialsRejectedAsync(isProduction, credentials.GoId, goPayDetails);
+        //credentials that worked until now and did not change: the merchant is alerted, as when any other call to GoPay learns it.
+        //Newly entered ones are only told to whoever entered them
+        var news = await _accountStateService.SetCredentialsRejectedAsync(isProduction, credentials.GoId, goPayDetails);
+        if (news && unchanged)
+        {
+            await _alertService.RaiseAsync(GoPayDefaults.AlertCode.CREDENTIALS_REJECTED, new GoPayAlertContext
+            {
+                Key = credentials.AccountKey,
+                StoreId = storeScope > 0 ? storeScope : null,
+                GoPayDetails = goPayDetails
+            });
+        }
 
         //the client tells when GoPay accepted the Client ID and the Client Secret and refused them for the GoID
         var reason = result.GoIdRejected
@@ -190,8 +205,8 @@ public class GoPayController : BasePaymentController
 
         //rejected credentials stay saved; the account is marked as not accepted
         settings = await _settingsProvider.GetSettingsAsync(storeScope);
-        await CheckCredentialsAsync(previousSettings, settings, false);
-        await CheckCredentialsAsync(previousSettings, settings, true);
+        await CheckCredentialsAsync(previousSettings, settings, storeScope, false);
+        await CheckCredentialsAsync(previousSettings, settings, storeScope, true);
     }
 
     #endregion
@@ -311,8 +326,8 @@ public class GoPayController : BasePaymentController
         if (_settingsProvider.GetCredentials(settings, false) is null && _settingsProvider.GetCredentials(settings, true) is null)
             _notificationService.WarningNotification(await _localizationService.GetResourceAsync("Plugins.Payments.GoPay.TechnicalDetails.NothingToTest"));
 
-        await CheckCredentialsAsync(settings, settings, false);
-        await CheckCredentialsAsync(settings, settings, true);
+        await CheckCredentialsAsync(settings, settings, storeScope, false);
+        await CheckCredentialsAsync(settings, settings, storeScope, true);
 
         return RedirectToAction("TechnicalDetails");
     }

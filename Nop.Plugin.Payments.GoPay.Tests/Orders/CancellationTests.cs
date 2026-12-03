@@ -192,6 +192,20 @@ public class CancellationTests : SyncTest
     }
 
     [Test]
+    public async Task RejectedCredentialsAreRecordedAndAlertedOnce()
+    {
+        var (order, _) = await CreateOrderWithPaymentAsync();
+        _cancellationFailure = () => new GoPayApiException("GoPay answered HTTP 401", 401, "UNAUTHORIZED", "Invalid credentials");
+        GoPayAnswers(PAYMENT_ID, () => throw new GoPayApiException("GoPay answered HTTP 401", 401, "UNAUTHORIZED", "Invalid credentials"));
+
+        await CancelOrderAsync(order);
+
+        (await Get<GoPayAccountStateService>().AreCredentialsRejectedAsync(false, GO_ID)).Should().BeTrue();
+        Alerts.Should().ContainSingle().Which.Code.Should().Be(GoPayDefaults.AlertCode.CREDENTIALS_REJECTED);
+        (await GetPaymentNotesAsync(order.Id)).Should().ContainSingle().Which.Should().Contain("HTTP 401, UNAUTHORIZED, Invalid credentials");
+    }
+
+    [Test]
     public async Task PaymentWhoseCredentialsAreNoLongerStoredIsNotedAndNotCancelled()
     {
         var order = await CreateOrderAsync();

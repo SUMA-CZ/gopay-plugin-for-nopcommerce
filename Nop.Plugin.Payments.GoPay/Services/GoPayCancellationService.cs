@@ -99,8 +99,9 @@ public class GoPayCancellationService
                     }
                     catch (GoPayApiException exception)
                     {
-                        //GoPay refuses a payment that is no longer untouched: its real state decides what happens next
-                        if (exception.StatusCode == StatusCodes.Status409Conflict)
+                        //GoPay refuses a payment that is no longer untouched: its real state decides what happens next.
+                        //Rejected credentials are dealt with by the status check as well (the merchant is alerted once)
+                        if (exception.StatusCode == StatusCodes.Status409Conflict || exception.CredentialsRejected)
                             await _synchronizer.SynchronizeAsync(payment.GoPayPaymentId, GoPayDefaults.SignalSource.ORDER_CANCELLED);
 
                         failure = await _localeService.GetMerchantTextAsync(exception.StatusCode == StatusCodes.Status409Conflict

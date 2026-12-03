@@ -6,6 +6,7 @@ using Newtonsoft.Json;
 using Nop.Plugin.Payments.GoPay.Controllers;
 using Nop.Plugin.Payments.GoPay.Domain;
 using Nop.Plugin.Payments.GoPay.Models.Admin;
+using Nop.Plugin.Payments.GoPay.Services;
 using Nop.Plugin.Payments.GoPay.Services.Api;
 using Nop.Services.Security;
 using Nop.Web.Framework;
@@ -597,6 +598,35 @@ public class ConfigurationControllerTests : ConfigurationTest
         await PostAsync(new ConfigurationModel { TestGoId = GO_ID, TestClientId = CLIENT_ID });
 
         AccountStateService.Verify(service => service.SetCredentialsRejectedAsync(false, GO_ID, "HTTP 401, UNAUTHORIZED, Wrong credentials"), Times.Once);
+    }
+
+    [TestCase(true, 1)]
+    [TestCase(false, 0)]
+    public async Task RejectionOfCredentialsThatWorkedUntilNowIsAlertedWhenItIsNews(bool news, int alertCount)
+    {
+        var alerts = new List<string>();
+        Context.Mock<GoPayAlertService>().Setup(service => service.RaiseAsync(It.IsAny<string>(), It.IsAny<GoPayAlertContext>()))
+            .Callback((string code, GoPayAlertContext _) => alerts.Add(code))
+            .Returns(Task.CompletedTask);
+        await PostAsync(NewTestEnvironmentModel());
+        AccountStateService.Setup(service => service.SetCredentialsRejectedAsync(false, GO_ID, It.IsAny<string>())).ReturnsAsync(news);
+        GoPayRejects(401, "UNAUTHORIZED", "Wrong credentials");
+
+        await PostAsync(new ConfigurationModel { TestGoId = GO_ID, TestClientId = CLIENT_ID });
+
+        alerts.Should().Equal(Enumerable.Repeat(GoPayDefaults.AlertCode.CREDENTIALS_REJECTED, alertCount));
+    }
+
+    [Test]
+    public async Task RejectionOfNewlyEnteredCredentialsIsToldOnThePageOnly()
+    {
+        var alertService = Context.Mock<GoPayAlertService>();
+        AccountStateService.Setup(service => service.SetCredentialsRejectedAsync(false, GO_ID, It.IsAny<string>())).ReturnsAsync(true);
+        GoPayRejects(401, "UNAUTHORIZED", "Wrong credentials");
+
+        await PostAsync(NewTestEnvironmentModel());
+
+        alertService.Verify(service => service.RaiseAsync(It.IsAny<string>(), It.IsAny<GoPayAlertContext>()), Times.Never);
     }
 
     [TestCase(null)]

@@ -465,7 +465,7 @@ A part that does not apply is `-`.
 
 | Code | Level | Raised when |
 | --- | --- | --- |
-| `credentials-rejected` | Error | GoPay rejects the credentials. The payment option leaves checkout until GoPay accepts them |
+| `credentials-rejected` | Error | GoPay rejects the credentials. The payment option leaves checkout until GoPay accepts them. Not raised for newly entered credentials, which are refused on the configuration page |
 | `payment-create-failing` | Error | A payment could not be created for the third time within 10 minutes |
 | `currency-refused` | Error | GoPay refuses a payment because of its currency |
 | `payment-mismatch` | Error | The payment GoPay reports does not match its order. The order is not changed |

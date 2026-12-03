@@ -13,6 +13,7 @@ public class CredentialsChecklistItem : GoPayChecklistItem
     #region Fields
 
     private readonly GoPayAccountStateService _accountStateService;
+    private readonly GoPayAlertService _alertService;
     private readonly GoPayHttpClient _goPayHttpClient;
 
     #endregion
@@ -20,11 +21,13 @@ public class CredentialsChecklistItem : GoPayChecklistItem
     #region Ctor
 
     public CredentialsChecklistItem(GoPayAccountStateService accountStateService,
+        GoPayAlertService alertService,
         GoPayHttpClient goPayHttpClient,
         IDateTimeHelper dateTimeHelper,
         ILocalizationService localizationService) : base(dateTimeHelper, localizationService)
     {
         _accountStateService = accountStateService;
+        _alertService = alertService;
         _goPayHttpClient = goPayHttpClient;
     }
 
@@ -61,7 +64,18 @@ public class CredentialsChecklistItem : GoPayChecklistItem
             if (check?.Accepted ?? false)
                 await _accountStateService.SetCredentialsAcceptedAsync(credentials.IsProduction, credentials.GoId, check.GrantedScopes);
             else if (check is { Refused: true })
-                await _accountStateService.SetCredentialsRejectedAsync(credentials.IsProduction, credentials.GoId, check.Error.GoPayDetails);
+            {
+                //as everywhere else: whoever learns that the credentials are no longer accepted alerts the merchant, not only the admin at this page
+                if (await _accountStateService.SetCredentialsRejectedAsync(credentials.IsProduction, credentials.GoId, check.Error.GoPayDetails))
+                {
+                    await _alertService.RaiseAsync(GoPayDefaults.AlertCode.CREDENTIALS_REJECTED, new GoPayAlertContext
+                    {
+                        Key = credentials.AccountKey,
+                        StoreId = context.StoreScope > 0 ? context.StoreScope : null,
+                        GoPayDetails = check.Error.GoPayDetails
+                    });
+                }
+            }
             else
                 noAnswer = check?.Error?.GoPayDetails ?? string.Empty;
 

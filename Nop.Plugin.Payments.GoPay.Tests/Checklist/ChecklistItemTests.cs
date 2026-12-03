@@ -162,6 +162,27 @@ public class ChecklistItemTests : GoPayTest
         (await Get<GoPayAccountStateService>().AreCredentialsRejectedAsync(false, GO_ID)).Should().BeTrue();
     }
 
+    [Test]
+    public async Task RejectionFoundByTheChecklistIsAlertedOnce()
+    {
+        await Get<GoPayAccountStateService>().SetCredentialsAcceptedAsync(false, GO_ID, GoPayDefaults.Scopes);
+        await MakeTheLastCheckOldAsync();
+        var alerts = new List<(string Code, GoPayAlertContext Context)>();
+        Context.Mock<GoPayAlertService>().Setup(service => service.RaiseAsync(It.IsAny<string>(), It.IsAny<GoPayAlertContext>()))
+            .Callback((string code, GoPayAlertContext context) => alerts.Add((code, context)))
+            .Returns(Task.CompletedTask);
+        GoPayAnswersTheCheck(new GoPayCredentialsCheckResult { Error = new GoPayApiException("GoPay answered HTTP 401", 401, "UNAUTHORIZED", "Invalid credentials") });
+
+        await CheckAsync<CredentialsChecklistItem>();
+        await MakeTheLastCheckOldAsync();
+        await CheckAsync<CredentialsChecklistItem>();
+
+        var alert = alerts.Should().ContainSingle().Subject;
+        alert.Code.Should().Be(GoPayDefaults.AlertCode.CREDENTIALS_REJECTED);
+        alert.Context.StoreId.Should().BeNull("the checklist was evaluated for all stores");
+        alert.Context.GoPayDetails.Should().Be("HTTP 401, UNAUTHORIZED, Invalid credentials");
+    }
+
     [TestCase(200)]
     [TestCase(302)]
     [TestCase(408)]

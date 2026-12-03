@@ -20,6 +20,11 @@ Two things are listed here whenever they change, because shops depend on them:
 
 - Checklist item: stores that share a GoID with different credentials.
 
+### Changed
+
+- Alert `credentials-rejected` is also raised when the checklist, "Test the connection", saving unchanged credentials or
+  the cancellation of a payment learns of the rejection.
+
 ### Fixed
 
 Orders:
