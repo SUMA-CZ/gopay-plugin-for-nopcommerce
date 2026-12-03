@@ -320,6 +320,7 @@
   "Plugins.Payments.GoPay.Sync.State.Paid": "Platba byla zaplacena. Objednávka byla označena jako zaplacená.",
   "Plugins.Payments.GoPay.Sync.State.Paid.AlreadyPaid": "Platba byla zaplacena, ale objednávka už byla označena jako zaplacená bez této platby, proto se na ní nic nezměnilo. Zkontrolujte, zda objednávka nebyla zaplacena dvakrát; pokud ano, vraťte platbu v účtu GoPay.",
   "Plugins.Payments.GoPay.Sync.State.Paid.OrderNotPayable": "Platba byla zaplacena, ale objednávka je zrušená, smazaná nebo ji už nelze označit jako zaplacenou, proto se na ní nic nezměnilo. Peníze přišly: vraťte platbu v účtu GoPay, nebo objednávku obnovte a označte ji jako zaplacenou ručně.",
+  "Plugins.Payments.GoPay.Sync.State.Paid.OtherAmount": "Platba byla zaplacena a objednávka byla označena jako zaplacená, ale zaplaceno bylo {0} a celková cena objednávky je {1}: objednávka se po vytvoření platby změnila. Rozdíl vyrovnejte se zákazníkem.",
   "Plugins.Payments.GoPay.Sync.State.Paid.SecondPayment": "Platba byla zaplacena, ale už dříve byla zaplacena platba GoPay {0} téže objednávky. Na objednávce se nic nezměnilo. Zkontrolujte obě platby a tu, která je navíc, vraťte v účtu GoPay.",
   "Plugins.Payments.GoPay.Sync.State.Unknown": "GoPay hlásí stav platby, který plugin nezná. Na objednávce se nic nezměnilo.",
   "Plugins.Payments.GoPay.Sync.State.Waiting": "Zákazník zvolil způsob platby a platba čeká na výsledek. Objednávka zůstává nezaplacená, dokud GoPay platbu nepotvrdí.",

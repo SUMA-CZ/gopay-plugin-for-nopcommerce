@@ -320,6 +320,7 @@
   "Plugins.Payments.GoPay.Sync.State.Paid": "The payment was paid. The order was marked as paid.",
   "Plugins.Payments.GoPay.Sync.State.Paid.AlreadyPaid": "The payment was paid, but the order had already been marked as paid without this payment, so nothing was changed on it. Check whether the order was paid twice; if so, refund the payment in the GoPay account.",
   "Plugins.Payments.GoPay.Sync.State.Paid.OrderNotPayable": "The payment was paid, but the order is cancelled, deleted or can no longer be marked as paid, so nothing was changed on it. The money was received: refund the payment in the GoPay account, or restore the order and mark it as paid by hand.",
+  "Plugins.Payments.GoPay.Sync.State.Paid.OtherAmount": "The payment was paid and the order was marked as paid, but {0} was paid and the total of the order is {1}: the order was changed after the payment was created. Settle the difference with the customer.",
   "Plugins.Payments.GoPay.Sync.State.Paid.SecondPayment": "The payment was paid, but GoPay payment {0} of the same order had been paid before. Nothing was changed on the order. Check both payments and refund the one that is one too many in the GoPay account.",
   "Plugins.Payments.GoPay.Sync.State.Unknown": "GoPay reports a state of the payment that the plugin does not know. Nothing was changed on the order.",
   "Plugins.Payments.GoPay.Sync.State.Waiting": "The customer has chosen how to pay and the payment is waiting for its result. The order stays unpaid until GoPay confirms the payment.",

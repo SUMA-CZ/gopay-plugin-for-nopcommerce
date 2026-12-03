@@ -346,6 +346,33 @@ public class PaidEdgeCaseTests : SyncTest
 
     #endregion
 
+    #region Other amount
+
+    [Test]
+    public async Task PaymentOfAnOrderWhoseTotalWasChangedMarksItAndAlertsTheMerchant()
+    {
+        //the merchant added a product after the payment had been created
+        var (order, payment) = await CreateOrderWithPaymentAsync();
+        var stored = await ReloadOrderAsync(order.Id);
+        stored.OrderTotal = 150M;
+        await GetService<IOrderService>().UpdateOrderAsync(stored);
+        GoPayAnswers(payment, GoPayDefaults.PaymentState.PAID);
+
+        var result = await SyncAsync();
+        await NewRequest().SynchronizeAsync(PAYMENT_ID, GoPayDefaults.SignalSource.EVENT_LOG);
+
+        result.MarkedAsPaid.Should().BeTrue();
+        (await ReloadOrderAsync(order.Id)).PaymentStatus.Should().Be(PaymentStatus.Paid);
+        (await GetPaymentNotesAsync(order.Id)).Should().Equal(
+            Note(PAYMENT_ID, "Plugins.Payments.GoPay.Sync.State.Paid.OtherAmount", "state PAID", "100.00 USD", "150.00 USD"));
+        Alerts.Should().ContainSingle();
+        Alerts[0].Code.Should().Be(GoPayDefaults.AlertCode.PAYMENT_MISMATCH);
+        Alerts[0].Context.Order.Id.Should().Be(order.Id);
+        Alerts[0].Context.GoPayPaymentId.Should().Be(PAYMENT_ID);
+    }
+
+    #endregion
+
     #region Paid by hand
 
     [Test]

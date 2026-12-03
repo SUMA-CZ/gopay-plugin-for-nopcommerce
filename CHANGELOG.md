@@ -22,6 +22,8 @@ Two things are listed here whenever they change, because shops depend on them:
 
 ### Changed
 
+- Alert `payment-mismatch` is also raised when the amount paid differs from the total of the order, because the order
+  was changed after its payment was created. The order is marked as paid as before.
 - Alert `credentials-rejected` is also raised when the checklist, "Test the connection", saving unchanged credentials or
   the cancellation of a payment learns of the rejection.
 - Alerts about an account that only one store uses carry that store and follow its alert settings.

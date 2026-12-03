@@ -224,7 +224,9 @@ Rules for all of them:
 - **ORD-1 (Must)** The signals of section 5.1 can arrive in any order or together. The order is marked paid exactly
   once: one "paid" note, one set of "order paid" e-mails, one stock and reward-points effect.
 - **ORD-2 (Must)** Before any change the plugin checks that the payment GoPay reports is the one it created for this
-  order: same order, same amount, same currency. On a mismatch nothing changes, and the merchant is alerted.
+  order: same order, same amount, same currency. On a mismatch nothing changes, and the merchant is alerted. When the
+  order was changed after its payment was created, so that the amount is no longer its total, the order is marked as
+  paid and the merchant is alerted.
 - **ORD-3 (Must)** All changes go through nopCommerce's normal order operations, so order status, e-mails, events and
   other plugins react as for any other payment method.
 
@@ -474,7 +476,7 @@ The merchant is alerted when a human must act:
 
 - credentials rejected by GoPay;
 - payments cannot be created repeatedly, or GoPay refuses a currency (CUR-5);
-- a payment does not match its order (ORD-2);
+- a payment does not match its order, or the amount paid is not the order's total (ORD-2);
 - money received for a cancelled order (EDG-1) or a second payment for a paid order (EDG-2);
 - a refund failed after it was requested (REF-3);
 - the event log could not be read for a longer time (NOT-3).

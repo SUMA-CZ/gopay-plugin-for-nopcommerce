@@ -32,6 +32,7 @@ public class GoPaySynchronizer
     private readonly GoPayAccountStateService _accountStateService;
     private readonly GoPayAlertService _alertService;
     private readonly GoPayClaimService _claimService;
+    private readonly GoPayCurrencyService _currencyService;
     private readonly GoPayHttpClient _goPayHttpClient;
     private readonly GoPayLocaleService _localeService;
     private readonly GoPayNoteService _noteService;
@@ -50,6 +51,7 @@ public class GoPaySynchronizer
     public GoPaySynchronizer(GoPayAccountStateService accountStateService,
         GoPayAlertService alertService,
         GoPayClaimService claimService,
+        GoPayCurrencyService currencyService,
         GoPayHttpClient goPayHttpClient,
         GoPayLocaleService localeService,
         GoPayNoteService noteService,
@@ -64,6 +66,7 @@ public class GoPaySynchronizer
         _accountStateService = accountStateService;
         _alertService = alertService;
         _claimService = claimService;
+        _currencyService = currencyService;
         _goPayHttpClient = goPayHttpClient;
         _localeService = localeService;
         _noteService = noteService;
@@ -510,6 +513,28 @@ public class GoPaySynchronizer
     }
 
     /// <summary>
+    /// Get the sentence about a payment its order was marked as paid by. The merchant can have edited the order after the payment
+    /// was created; then what was paid differs from the total of the order, and the merchant has to settle the difference
+    /// </summary>
+    /// <param name="payment">Payment record</param>
+    /// <param name="order">Order</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains the sentence and the alert code; no code when the amounts are the same
+    /// </returns>
+    private async Task<(string Sentence, string AlertCode)> GetPaidSentenceAsync(GoPayPayment payment, Order order)
+    {
+        if (await _currencyService.IsForOrderTotalAsync(payment, order))
+            return (await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.State.Paid"), null);
+
+        var total = (await _currencyService.GetAmountAsync(order.OrderTotal, payment.Rate, payment.CurrencyCode)).Amount;
+
+        return (await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.State.Paid.OtherAmount",
+            GoPayCurrencyService.Format(_currencyService.FromMinorUnits(payment.AmountInMinorUnits), payment.CurrencyCode),
+            GoPayCurrencyService.Format(total, payment.CurrencyCode)), GoPayDefaults.AlertCode.PAYMENT_MISMATCH);
+    }
+
+    /// <summary>
     /// Bring the order in step with a paid payment. The claim "paid" is per order: of any number of requests, for this
     /// payment or for another payment of the order, one marks the order. The others record what they found:
     /// nothing for a repeated signal, a note and an alert for a second payment or for an order that cannot become paid,
@@ -551,7 +576,7 @@ public class GoPaySynchronizer
 
         var (sentence, alertCode) = effect switch
         {
-            PaidEffect.PaidByThisPayment => (await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.State.Paid"), null),
+            PaidEffect.PaidByThisPayment => await GetPaidSentenceAsync(payment, order),
             PaidEffect.OrderNotPayable => (await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.State.Paid.OrderNotPayable"),
                 GoPayDefaults.AlertCode.PAID_ORDER_CANCELLED),
             PaidEffect.SecondPayment => (await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.State.Paid.SecondPayment", otherPaymentId),

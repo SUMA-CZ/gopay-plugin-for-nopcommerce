@@ -17,6 +17,7 @@ public class FastSynchronizer : GoPaySynchronizer
     public FastSynchronizer(GoPayAccountStateService accountStateService,
         GoPayAlertService alertService,
         GoPayClaimService claimService,
+        GoPayCurrencyService currencyService,
         GoPayHttpClient goPayHttpClient,
         GoPayLocaleService localeService,
         GoPayNoteService noteService,
@@ -27,8 +28,8 @@ public class FastSynchronizer : GoPaySynchronizer
         ILogger logger,
         IOrderProcessingService orderProcessingService,
         IRepository<Order> orderRepository)
-        : base(accountStateService, alertService, claimService, goPayHttpClient, localeService, noteService, paymentRecordService,
-            refundRecordService, refundService, settingsProvider, logger, orderProcessingService, orderRepository)
+        : base(accountStateService, alertService, claimService, currencyService, goPayHttpClient, localeService, noteService,
+            paymentRecordService, refundRecordService, refundService, settingsProvider, logger, orderProcessingService, orderRepository)
     {
     }
 

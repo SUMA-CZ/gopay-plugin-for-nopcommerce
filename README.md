@@ -341,6 +341,9 @@ same order number, amount and currency.
 
 Signals can arrive in any order, together and more than once. The order is marked as paid once.
 
+If the merchant edits an order between the creation of its payment and the payment, the order is marked as paid all
+the same. The note says what was paid and what the total is, and the merchant gets the alert `payment-mismatch`.
+
 A notification for a payment the shop does not know is answered with 200 and changes nothing. A webhook whose
 signature check fails is answered with 401, ignored and logged.
 
@@ -472,7 +475,7 @@ A part that does not apply is `-`.
 | `credentials-rejected` | Error | GoPay rejects the credentials. The payment option leaves checkout until GoPay accepts them. Not raised for newly entered credentials, which are refused on the configuration page |
 | `payment-create-failing` | Error | A payment could not be created for the third time within 10 minutes |
 | `currency-refused` | Error | GoPay refuses a payment because of its currency |
-| `payment-mismatch` | Error | The payment GoPay reports does not match its order. The order is not changed |
+| `payment-mismatch` | Error | The payment GoPay reports does not match its order; the order is not changed. Or the amount paid differs from the total of the order, which was changed after the payment was created; the order is marked as paid |
 | `paid-order-cancelled` | Error | Money was received for an order that is cancelled or cannot be marked as paid |
 | `second-payment` | Error | A second payment was received for an order that is already paid |
 | `refund-failed` | Error | A requested refund failed at GoPay |
