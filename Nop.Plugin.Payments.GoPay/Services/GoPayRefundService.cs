@@ -130,8 +130,8 @@ public class GoPayRefundService
     }
 
     /// <summary>
-    /// Get the sentence that tells the merchant why GoPay did not take a refund request, chosen from what the plugin knows,
-    /// followed by GoPay's own answer
+    /// Get the sentence that tells the merchant why GoPay did not take a refund request, or that it is not known whether it did,
+    /// chosen from what the plugin knows and followed by GoPay's own answer
     /// </summary>
     /// <param name="payment">Payment record</param>
     /// <param name="order">Order</param>
@@ -164,6 +164,14 @@ public class GoPayRefundService
 
         if (exception.NoAnswer)
             return await GetTextAsync(storeId, "Plugins.Payments.GoPay.Refund.Failed.NoAnswer", exception.GoPayDetails);
+
+        //only an answer 4xx is a refusal. An error on GoPay's side, or an answer that reports success and cannot be read, says nothing
+        //about the refund; what is wrong with the latter is in the message, as such an answer has no words of GoPay
+        if (exception.StatusCode is < 400 or >= 500)
+        {
+            return await GetTextAsync(storeId, "Plugins.Payments.GoPay.Refund.Failed.Unclear",
+                exception.StatusCode < 400 ? exception.Message : exception.GoPayDetails);
+        }
 
         if (exception.StatusCode == StatusCodes.Status409Conflict)
         {

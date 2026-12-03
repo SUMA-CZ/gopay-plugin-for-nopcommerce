@@ -277,6 +277,7 @@
   "Plugins.Payments.GoPay.QuickSetup.Title": "Rychlé nastavení GoPay",
   "Plugins.Payments.GoPay.Refund.Failed.Error": "O vrácení peněz se nepodařilo požádat kvůli chybě v obchodě: {0}",
   "Plugins.Payments.GoPay.Refund.Failed.NoAnswer": "GoPay neodpověděl, takže není jisté, zda žádost o vrácení peněz přijal. Neopakujte ji hned: nejdřív zkontrolujte platbu v účtu GoPay. Vrácení, které GoPay přijal, se po vypořádání zapíše na objednávku samo. GoPay: {0}",
+  "Plugins.Payments.GoPay.Refund.Failed.Unclear": "Z odpovědi GoPay není jisté, zda žádost o vrácení peněz přijal. Neopakujte ji hned: nejdřív zkontrolujte platbu v účtu GoPay. Vrácení, které GoPay přijal, se po vypořádání zapíše na objednávku samo. GoPay: {0}",
   "Plugins.Payments.GoPay.Refund.Note.Failed": "Vrácení {0} ve výši {1} u GoPay selhalo. Peníze vráceny nebyly a objednávka se nezměnila. Požádejte o vrácení znovu, nebo se obraťte na GoPay.",
   "Plugins.Payments.GoPay.Refund.Note.NotOnOrder": "Vrácení {0} ve výši {1} bylo vypořádáno. Na objednávce se nic nezměnilo, protože objednávka nebyla zaplacena touto platbou.",
   "Plugins.Payments.GoPay.Refund.Note.NothingLeft": "Vrácení {0} ve výši {1} bylo vypořádáno, ale na objednávku se nezapsalo: na objednávce už není co vracet, nebo její stav platby vrácení nedovoluje. Zkontrolujte vrácenou částku objednávky.",

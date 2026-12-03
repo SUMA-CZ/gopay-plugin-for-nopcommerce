@@ -453,7 +453,9 @@ Several stores in one nopCommerce installation. The known limits are in the READ
 - **REF-4 (Must)** When GoPay refuses a refund request, the merchant sees why in plain words, followed by GoPay's
   own answer: HTTP status, error name, message and detail (ORD-5). Known cases: the payment is not in a refundable
   state; the amount would exceed what was paid; a card payment can at first only be refunded in full, and partly
-  only once the card company has processed it (the message says to refund in full or try later).
+  only once the card company has processed it (the message says to refund in full or try later). No answer, an error
+  on GoPay's side and an answer that cannot be read are not refusals: the merchant is told that it is not known whether
+  GoPay took the request, and to look before repeating it.
 - **REF-5 (Must)** A refund made directly in the GoPay account shows up on the order with the same result as a
   refund made from nopCommerce.
 - **REF-6 (Must)** No refund is ever counted twice, whichever way the confirmations arrive. Refunds are told apart

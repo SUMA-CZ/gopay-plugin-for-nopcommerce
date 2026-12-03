@@ -28,6 +28,10 @@ Two things are listed here whenever they change, because shops depend on them:
 
 ### Fixed
 
+Refunds:
+
+- An error on GoPay's side and an answer that cannot be read were told as a refusal ("Nothing was changed").
+
 Orders:
 
 - A merchant text that was missing in a language, or had a broken placeholder, kept orders unpaid or notes unwritten.

@@ -270,11 +270,36 @@ public class RefundRequestTests : RefundTest
     public async Task OtherRefusalIsPassedOnWithGoPaysOwnWords()
     {
         var (order, _) = await CreatePaidOrderAsync();
-        RefundRequestFailure = () => new GoPayApiException("GoPay answered HTTP 500", 500, "INTERNAL_SERVER_ERROR", "Something failed");
+        RefundRequestFailure = () => new GoPayApiException("GoPay answered HTTP 403", 403, "FORBIDDEN", "Operation not allowed");
 
         var message = await RefundAsync(order);
 
-        message.Should().Be(Text("Refused.GoPayError", "HTTP 500, INTERNAL_SERVER_ERROR, Something failed"));
+        message.Should().Be(Text("Refused.GoPayError", "HTTP 403, FORBIDDEN, Operation not allowed"));
+        await AssertNothingChangedAsync(order.Id);
+    }
+
+    [Test]
+    public async Task ErrorOnGoPaysSideIsNotToldAsARefusal()
+    {
+        var (order, _) = await CreatePaidOrderAsync();
+        RefundRequestFailure = () => new GoPayApiException("GoPay answered HTTP 502", 502, "BAD_GATEWAY", "Something failed");
+
+        var message = await RefundAsync(order);
+
+        message.Should().Be(Text("Failed.Unclear", "HTTP 502, BAD_GATEWAY, Something failed"));
+        await AssertNothingChangedAsync(order.Id);
+        (await ReloadRefundAsync()).Should().BeNull();
+    }
+
+    [Test]
+    public async Task AcceptedRequestWhoseAnswerCannotBeReadIsNotToldAsARefusal()
+    {
+        var (order, _) = await CreatePaidOrderAsync();
+        RefundRequestFailure = () => new GoPayApiException("GoPay's answer could not be read: it has no refund identifier", 201);
+
+        var message = await RefundAsync(order);
+
+        message.Should().Be(Text("Failed.Unclear", "GoPay's answer could not be read: it has no refund identifier"));
         await AssertNothingChangedAsync(order.Id);
     }
 

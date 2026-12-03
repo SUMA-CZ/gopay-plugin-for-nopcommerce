@@ -445,8 +445,9 @@ Other rules:
 - A refund is never recorded twice. Refunds are told apart by GoPay's refund ID.
 - When GoPay refuses a request, admin shows the reason in plain words followed by GoPay's answer. A card payment can
   at first be refunded only in full, and in part only once the card company has processed it.
-- If GoPay does not answer a refund request, it is not known whether GoPay took it. Check the payment in the GoPay
-  account before repeating it. A refund GoPay did take is recorded on the order once it is settled.
+- If GoPay does not answer a refund request, answers with an error on its side, or its answer cannot be read, it is
+  not known whether GoPay took it. Check the payment in the GoPay account before repeating it. A refund GoPay did take
+  is recorded on the order once it is settled.
 - Refunds go back to the method the customer paid with.
 
 ## Alerts

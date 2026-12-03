@@ -277,6 +277,7 @@
   "Plugins.Payments.GoPay.QuickSetup.Title": "GoPay quick setup",
   "Plugins.Payments.GoPay.Refund.Failed.Error": "The refund could not be requested because of an error in the shop: {0}",
   "Plugins.Payments.GoPay.Refund.Failed.NoAnswer": "GoPay did not answer, so it is not known whether it took the refund request. Do not repeat it right away: check the payment in the GoPay account first. A refund GoPay did take is recorded on the order by itself once it is settled. GoPay: {0}",
+  "Plugins.Payments.GoPay.Refund.Failed.Unclear": "GoPay's answer does not say whether it took the refund request. Do not repeat it right away: check the payment in the GoPay account first. A refund GoPay did take is recorded on the order by itself once it is settled. GoPay: {0}",
   "Plugins.Payments.GoPay.Refund.Note.Failed": "Refund {0} of {1} failed at GoPay. The money was not returned and the order was not changed. Request the refund again or contact GoPay.",
   "Plugins.Payments.GoPay.Refund.Note.NotOnOrder": "Refund {0} of {1} was settled. Nothing was changed on the order, because the order was not paid by this payment.",
   "Plugins.Payments.GoPay.Refund.Note.NothingLeft": "Refund {0} of {1} was settled, but it was not recorded on the order: the order has nothing left to refund, or its payment status does not allow a refund. Check the refunded amount of the order.",
