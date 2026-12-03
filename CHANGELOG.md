@@ -35,6 +35,8 @@ Orders:
 
 Connection:
 
+- Credentials without one of the permissions were accepted, and every call failed. Only the granted permissions are
+  asked for.
 - Answers 408, 429, 3xx and answers that cannot be read counted as rejected credentials.
 - Rejected credentials became "not checked" when they were saved unchanged while GoPay did not answer.
 

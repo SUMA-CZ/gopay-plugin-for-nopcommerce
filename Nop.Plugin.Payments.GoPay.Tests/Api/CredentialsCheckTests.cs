@@ -197,6 +197,7 @@ public class CredentialsCheckTests : GoPayClientTest
         Http.Respond(HttpStatusCode.OK, "{\"access_token\":\"token-2\",\"scope\":\"payment:write\",\"expires_in\":900}");
         Respond(refusal, fixture);
         Http.Respond(HttpStatusCode.OK, "{\"access_token\":\"token-4\",\"expires_in\":900}");
+        Http.Respond(HttpStatusCode.OK, "{\"access_token\":\"token-5\",\"expires_in\":900}");
         var credentials = ApiFixtures.Credentials();
 
         var result = await Client.CheckCredentialsAsync(credentials);
@@ -210,30 +211,115 @@ public class CredentialsCheckTests : GoPayClientTest
             "grant_type=client_credentials&scope=payment%3Aread",
             "grant_type=client_credentials&scope=payment%3Awrite",
             "grant_type=client_credentials&scope=event%3Aread",
-            "grant_type=client_credentials&scope=shared%3Aread");
-        TokenCache.Get(credentials).Should().BeNull("a token of one scope is of no use to the calls");
-        Recorder.Tokens.Should().BeEmpty();
+            "grant_type=client_credentials&scope=shared%3Aread",
+            "grant_type=client_credentials&scope=payment%3Aread%20payment%3Awrite%20shared%3Aread");
+        TokenCache.Get(credentials).Token.Should().Be("token-5", "a token of one scope is of no use to the calls, one with all that is granted is");
+        Recorder.Tokens.Should().ContainSingle();
         result.GoIdChecked.Should().BeFalse("the scope to read events is the missing one");
     }
 
     [Test]
-    public async Task GoIdIsAskedAboutWithTheTokenOfTheEventScopeWhenAnotherScopeIsRefused()
+    public async Task GoIdIsAskedAboutWithTheGrantedScopesWhenAnotherScopeIsRefused()
     {
         Respond(HttpStatusCode.BadRequest, "error-400-scope");
         Http.Respond(HttpStatusCode.OK, "{\"access_token\":\"token-1\",\"scope\":\"payment:read\",\"expires_in\":900}");
         Http.Respond(HttpStatusCode.OK, "{\"access_token\":\"token-2\",\"scope\":\"payment:write\",\"expires_in\":900}");
         Http.Respond(HttpStatusCode.OK, "{\"access_token\":\"token-3\",\"scope\":\"event:read\",\"expires_in\":900}");
         Respond(HttpStatusCode.BadRequest, "error-400-scope");
+        Http.Respond(HttpStatusCode.OK, "{\"access_token\":\"token-5\",\"scope\":\"payment:read payment:write event:read\",\"expires_in\":900}");
         Respond(HttpStatusCode.NotFound, "error-404-goid");
 
         var result = await Client.CheckCredentialsAsync(ApiFixtures.Credentials());
 
-        Http.Requests.Should().HaveCount(6);
-        Http.Requests[5].Uri.AbsolutePath.Should().EndWith($"/eshops/{ApiFixtures.GO_ID}/events");
-        Http.Requests[5].Authorization.Should().Be("Bearer token-3");
+        Http.Requests.Should().HaveCount(7);
+        Http.Requests[6].Uri.AbsolutePath.Should().EndWith($"/eshops/{ApiFixtures.GO_ID}/events");
+        Http.Requests[6].Authorization.Should().Be("Bearer token-5");
         result.MissingScopes.Should().Equal("shared:read");
         result.Accepted.Should().BeFalse();
         result.GoIdRejected.Should().BeTrue();
+    }
+
+    /// <summary>
+    /// GoPay refuses the request for all the scopes and grants each of them on its own except "shared:read"
+    /// </summary>
+    private void RespondWithoutSharedRead()
+    {
+        Respond(HttpStatusCode.BadRequest, "error-400-scope");
+        Http.Respond(HttpStatusCode.OK, "{\"access_token\":\"token-1\",\"scope\":\"payment:read\",\"expires_in\":900}");
+        Http.Respond(HttpStatusCode.OK, "{\"access_token\":\"token-2\",\"scope\":\"payment:write\",\"expires_in\":900}");
+        Http.Respond(HttpStatusCode.OK, "{\"access_token\":\"token-3\",\"scope\":\"event:read\",\"expires_in\":900}");
+        Respond(HttpStatusCode.BadRequest, "error-400-scope");
+    }
+
+    private void RespondGrantedToken(string token)
+    {
+        Http.Respond(HttpStatusCode.OK, $"{{\"access_token\":\"{token}\",\"scope\":\"payment:read payment:write event:read\",\"expires_in\":900}}");
+    }
+
+    [Test]
+    public async Task CredentialsAcceptedWithoutOneScopeServeTheCallsThatDoNotNeedIt()
+    {
+        RespondWithoutSharedRead();
+        RespondGrantedToken("token-5");
+        RespondGoIdKnown();
+        Respond(HttpStatusCode.OK, "payment-paid");
+        var credentials = ApiFixtures.Credentials();
+        (await Client.CheckCredentialsAsync(credentials)).Accepted.Should().BeTrue();
+
+        (await Client.GetPaymentAsync(credentials, ApiFixtures.PAYMENT_ID)).Id.Should().Be(ApiFixtures.PAYMENT_ID);
+
+        Http.Requests.Last().Authorization.Should().Be("Bearer token-5");
+        Http.Requests.Should().HaveCount(8, "the token of the check is good for the call");
+    }
+
+    [Test]
+    public async Task ScopesThatAreGrantedAreLookedForOnce()
+    {
+        RespondWithoutSharedRead();
+        RespondGrantedToken("token-5");
+        Respond(HttpStatusCode.OK, "payment-paid");
+        var credentials = ApiFixtures.Credentials();
+        await Client.GetPaymentAsync(credentials, ApiFixtures.PAYMENT_ID);
+        Http.Requests.Should().HaveCount(7);
+
+        //the token has run out
+        Client.Now = Start.AddHours(1);
+        RespondGrantedToken("token-6");
+        Respond(HttpStatusCode.OK, "payment-paid");
+        await Client.GetPaymentAsync(credentials, ApiFixtures.PAYMENT_ID);
+
+        Http.Requests.Should().HaveCount(9);
+        Http.Requests[7].Body.Should().Be("grant_type=client_credentials&scope=payment%3Aread%20payment%3Awrite%20event%3Aread");
+    }
+
+    [Test]
+    public async Task CheckAsksForAllTheScopesAgain()
+    {
+        //the missing one can have been granted since
+        var credentials = ApiFixtures.Credentials();
+        TokenCache.SetScopes(credentials, "payment:read payment:write event:read");
+        RespondToken();
+        RespondGoIdKnown();
+
+        var result = await Client.CheckCredentialsAsync(credentials);
+
+        result.MissingScopes.Should().BeEmpty();
+        Http.Requests[0].Body.Should().EndWith("scope=payment%3Aread%20payment%3Awrite%20event%3Aread%20shared%3Aread");
+        TokenCache.GetScopes(credentials).Should().BeNull();
+    }
+
+    [Test]
+    public async Task ScopesThatAreNoLongerGrantedAreLookedForAgain()
+    {
+        var credentials = ApiFixtures.Credentials();
+        TokenCache.SetScopes(credentials, "payment:read payment:write event:read shared:read");
+        RespondWithoutSharedRead();
+        RespondGrantedToken("token-5");
+        Respond(HttpStatusCode.OK, "payment-paid");
+
+        await Client.GetPaymentAsync(credentials, ApiFixtures.PAYMENT_ID);
+
+        TokenCache.GetScopes(credentials).Should().Be("payment:read payment:write event:read");
     }
 
     [Test]

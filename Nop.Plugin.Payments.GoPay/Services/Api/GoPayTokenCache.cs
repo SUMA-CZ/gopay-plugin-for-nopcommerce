@@ -6,8 +6,8 @@ using Nop.Plugin.Payments.GoPay.Services.Api.Models;
 namespace Nop.Plugin.Payments.GoPay.Services.Api;
 
 /// <summary>
-/// Represents the access tokens held in the memory of this application instance. Tokens are never stored anywhere else.
-/// A token is held per environment and Client ID
+/// Represents the access tokens held in the memory of this application instance, with the scopes they are requested for.
+/// Tokens are never stored anywhere else. A token is held per environment and Client ID
 /// </summary>
 /// <remarks>
 /// This class is registered as a singleton
@@ -17,6 +17,7 @@ public class GoPayTokenCache
     #region Fields
 
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _locks = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, (string Scopes, string SecretHash)> _scopes = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, (AccessToken AccessToken, string SecretHash)> _tokens = new(StringComparer.Ordinal);
 
     #endregion
@@ -84,6 +85,31 @@ public class GoPayTokenCache
     public virtual void Remove(GoPayCredentials credentials)
     {
         _tokens.TryRemove(GetKey(credentials), out _);
+    }
+
+    /// <summary>
+    /// Get the scopes GoPay grants to the credentials, when it was found that it refuses a request for all of them
+    /// </summary>
+    /// <param name="credentials">Credentials</param>
+    /// <returns>Scopes (space-separated); null when all the scopes are to be asked for</returns>
+    public virtual string GetScopes(GoPayCredentials credentials)
+    {
+        return _scopes.TryGetValue(GetKey(credentials), out var held) && held.SecretHash == GetSecretHash(credentials)
+            ? held.Scopes
+            : null;
+    }
+
+    /// <summary>
+    /// Keep the scopes GoPay grants to the credentials
+    /// </summary>
+    /// <param name="credentials">Credentials</param>
+    /// <param name="scopes">Scopes (space-separated); null when all the scopes are to be asked for</param>
+    public virtual void SetScopes(GoPayCredentials credentials, string scopes)
+    {
+        if (string.IsNullOrWhiteSpace(scopes))
+            _scopes.TryRemove(GetKey(credentials), out _);
+        else
+            _scopes[GetKey(credentials)] = (scopes, GetSecretHash(credentials));
     }
 
     /// <summary>

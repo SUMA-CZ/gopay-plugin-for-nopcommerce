@@ -516,6 +516,55 @@ public class GoPayHttpClient
     }
 
     /// <summary>
+    /// Request a new access token with all the scopes, or with those of them GoPay grants. GoPay does not document what it does with
+    /// a scope that is not granted: it can leave it out, or refuse the request. After a refusal each scope is asked for on its own,
+    /// and those that are granted are asked for together; they are kept, so that they are looked for once
+    /// </summary>
+    /// <param name="credentials">Credentials</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains the access token
+    /// </returns>
+    private async Task<AccessToken> RequestAccessTokenAsync(GoPayCredentials credentials)
+    {
+        var requestedScopes = SplitScopes(Scopes);
+        try
+        {
+            return await RequestAccessTokenAsync(credentials, _tokenCache.GetScopes(credentials) ?? Scopes);
+        }
+        catch (GoPayApiException exception) when (IsRefusal(exception) && requestedScopes.Count > 1)
+        {
+            var grantedScopes = new List<string>();
+            foreach (var scope in requestedScopes)
+            {
+                try
+                {
+                    var scopeToken = await RequestAccessTokenAsync(credentials, scope);
+                    if (string.IsNullOrWhiteSpace(scopeToken.Scope) || SplitScopes(scopeToken.Scope).Contains(scope, StringComparer.Ordinal))
+                        grantedScopes.Add(scope);
+                }
+                catch (GoPayApiException scopeException) when (IsRefusal(scopeException))
+                {
+                    //this scope is not granted
+                }
+            }
+
+            //no scope on its own either: the request is refused for another reason, which GoPay's first answer states
+            if (grantedScopes.Count == 0)
+                throw;
+
+            var scopes = string.Join(' ', grantedScopes);
+            var accessToken = await RequestAccessTokenAsync(credentials, scopes);
+            if (string.IsNullOrWhiteSpace(accessToken.Scope))
+                accessToken.Scope = scopes;
+
+            _tokenCache.SetScopes(credentials, scopes);
+
+            return accessToken;
+        }
+    }
+
+    /// <summary>
     /// Check the GoID with GoPay: the request for an access token does not carry it, so GoPay accepts the Client ID and
     /// the Client Secret whatever the GoID is. The newest event of the GoID is asked for, the cheapest call that names the GoID
     /// </summary>
@@ -543,7 +592,7 @@ public class GoPayHttpClient
     }
 
     /// <summary>
-    /// Get an access token with all the scopes; a held one when it is still good
+    /// Get an access token; a held one when it is still good
     /// </summary>
     /// <param name="credentials">Credentials</param>
     /// <param name="forceNew">Whether to request a new token from GoPay even when a valid one is held</param>
@@ -570,7 +619,7 @@ public class GoPayHttpClient
         AccessToken accessToken;
         try
         {
-            accessToken = await RequestAccessTokenAsync(credentials, Scopes);
+            accessToken = await RequestAccessTokenAsync(credentials);
         }
         catch (GoPayApiException exception) when (exception.CredentialsRejected)
         {
@@ -607,7 +656,7 @@ public class GoPayHttpClient
     #region Methods
 
     /// <summary>
-    /// Get an access token with all the scopes of <see cref="GoPayDefaults.Scopes"/>.
+    /// Get an access token with the scopes of <see cref="GoPayDefaults.Scopes"/> that GoPay grants.
     /// A held token is reused until shortly before it expires
     /// </summary>
     /// <param name="credentials">Credentials</param>
@@ -624,7 +673,7 @@ public class GoPayHttpClient
     /// <summary>
     /// Check the credentials with GoPay by requesting a new access token and, because that request does not carry the GoID,
     /// by asking for the newest event of the GoID. This method does not throw.
-    /// When GoPay refuses the request for all the scopes at once, each scope is asked for on its own to tell which one is not granted
+    /// All the scopes are asked for, also when GoPay refused that before: what is missing can have been granted since
     /// </summary>
     /// <param name="credentials">Credentials</param>
     /// <returns>
@@ -636,52 +685,20 @@ public class GoPayHttpClient
         var result = new GoPayCredentialsCheckResult();
         try
         {
-            var requestedScopes = SplitScopes(Scopes);
-            AccessToken eventToken = null;
-            try
-            {
-                var accessToken = await ObtainAccessTokenAsync(credentials, true);
-                result.Accepted = true;
-                result.GrantedScopes = accessToken.Scope;
+            EnsureComplete(credentials);
+            _tokenCache.SetScopes(credentials, null);
 
-                //when GoPay does not say what it granted, nothing is reported as missing
-                if (!string.IsNullOrWhiteSpace(accessToken.Scope))
-                    result.MissingScopes = requestedScopes.Except(SplitScopes(accessToken.Scope), StringComparer.Ordinal).ToList();
+            var accessToken = await ObtainAccessTokenAsync(credentials, true);
+            result.Accepted = true;
+            result.GrantedScopes = accessToken.Scope;
 
-                eventToken = accessToken;
-            }
-            catch (GoPayApiException exception) when (IsRefusal(exception) && requestedScopes.Count > 1)
-            {
-                var grantedScopes = new List<string>();
-                var missingScopes = new List<string>();
-                foreach (var scope in requestedScopes)
-                {
-                    try
-                    {
-                        var accessToken = await RequestAccessTokenAsync(credentials, scope);
-                        var granted = string.IsNullOrWhiteSpace(accessToken.Scope) || SplitScopes(accessToken.Scope).Contains(scope, StringComparer.Ordinal);
-                        (granted ? grantedScopes : missingScopes).Add(scope);
-                        if (granted && scope == EVENT_SCOPE)
-                            eventToken = accessToken;
-                    }
-                    catch (GoPayApiException scopeException) when (IsRefusal(scopeException))
-                    {
-                        missingScopes.Add(scope);
-                    }
-                }
-
-                //no scope on its own either: the request is refused for another reason, which GoPay's first answer states
-                if (grantedScopes.Count == 0)
-                    throw;
-
-                result.Accepted = true;
-                result.GrantedScopes = string.Join(' ', grantedScopes);
-                result.MissingScopes = missingScopes;
-            }
+            //when GoPay does not say what it granted, nothing is reported as missing
+            if (!string.IsNullOrWhiteSpace(accessToken.Scope))
+                result.MissingScopes = SplitScopes(Scopes).Except(SplitScopes(accessToken.Scope), StringComparer.Ordinal).ToList();
 
             //without the scope to read events there is no call that names the GoID and changes nothing
-            if (eventToken is not null && !result.MissingScopes.Contains(EVENT_SCOPE, StringComparer.Ordinal))
-                await CheckGoIdAsync(credentials, eventToken, result);
+            if (!result.MissingScopes.Contains(GoPayDefaults.Scope.EVENT_READ, StringComparer.Ordinal))
+                await CheckGoIdAsync(credentials, accessToken, result);
         }
         catch (GoPayApiException exception)
         {
