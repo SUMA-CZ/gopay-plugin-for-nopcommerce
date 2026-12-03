@@ -186,6 +186,12 @@ public class GoPayDefaults
     public static string WebhookRouteName => "Plugin.Payments.GoPay.Webhook";
 
     /// <summary>
+    /// Gets the shortest time between two records of a refused webhook with one account: anybody can send a webhook,
+    /// and nobody should be able to make the shop write to the account without end
+    /// </summary>
+    public static TimeSpan WebhookRefusalInterval => TimeSpan.FromMinutes(1);
+
+    /// <summary>
     /// Gets the number of characters of a value nobody has vouched for (a part of a webhook whose signature was not checked)
     /// that are written to the system log and shown to the merchant
     /// </summary>

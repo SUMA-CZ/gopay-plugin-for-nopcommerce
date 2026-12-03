@@ -148,6 +148,10 @@ public class GoPayWebhookService
         {
             foreach (var credentials in accounts)
             {
+                var accountState = await _accountStateService.GetAsync(credentials.IsProduction, credentials.GoId);
+                if (accountState?.LastRefusedWebhookOnUtc > DateTime.UtcNow - GoPayDefaults.WebhookRefusalInterval)
+                    continue;
+
                 await _accountStateService.UpdateAsync(credentials.IsProduction, credentials.GoId, state =>
                 {
                     state.LastRefusedWebhookOnUtc = DateTime.UtcNow;

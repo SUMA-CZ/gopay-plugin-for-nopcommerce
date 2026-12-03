@@ -278,6 +278,25 @@ public class WebhookTests : EventsTest
     }
 
     [Test]
+    public async Task RefusedWebhookIsRecordedOnceAMinute()
+    {
+        //anybody can send one: every one is logged, the row of the account is not written without end
+        await InsertPaymentAsync();
+        await ReceiveAsync(Body(), sign: false);
+        var recorded = (await GetAccountStateAsync()).LastRefusedWebhookOnUtc;
+
+        await ReceiveAsync(Body(), "abc..def");
+
+        (await GetAccountStateAsync()).LastRefusedWebhookOnUtc.Should().Be(recorded);
+        _warnings.Should().HaveCount(2);
+
+        await Get<GoPayAccountStateService>().UpdateAsync(false, GO_ID, state => state.LastRefusedWebhookOnUtc = DateTime.UtcNow - GoPayDefaults.WebhookRefusalInterval - TimeSpan.FromSeconds(1));
+        await ReceiveAsync(Body(), "abc..def");
+
+        (await GetAccountStateAsync()).LastRefusedWebhookReason.Should().Be("the protected header of the signature cannot be read");
+    }
+
+    [Test]
     public async Task EventAboutAPaymentThatNamesNoneIsLeftToTheEventLog()
     {
         //the event log has the same event under the same identifier; what is stored once is not stored from there again
