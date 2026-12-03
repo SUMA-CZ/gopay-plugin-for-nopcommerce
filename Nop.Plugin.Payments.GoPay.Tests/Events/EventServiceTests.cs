@@ -499,6 +499,31 @@ public class EventServiceTests : EventsTest
     }
 
     [Test]
+    public async Task ReadingTheLogProvesCredentialsNobodyCouldAskAboutAndKeepsThePermissionsGrantedMeanwhile()
+    {
+        await SaveSettingsAsync(NewSettings());
+        var accountStateService = Get<GoPayAccountStateService>();
+        await accountStateService.SetCredentialsNotCheckedAsync(false, GO_ID, "GoPay did not answer");
+        Context.Mock<GoPayHttpClient>()
+            .Setup(client => client.GetEventsAsync(It.IsAny<GoPayCredentials>(), It.IsAny<DateTime>(), It.IsAny<string>()))
+            .Returns(async () =>
+            {
+                //the client obtained an access token for the read and recorded what GoPay granted
+                await accountStateService.UpdateAsync(false, GO_ID, state => state.GrantedScopes = GoPayDefaults.Scopes);
+
+                return new List<EventDetails>();
+            });
+
+        await RunAsync();
+
+        var accountState = await GetAccountStateAsync();
+        accountState.CredentialsAccepted.Should().BeTrue();
+        accountState.CredentialsCheckedOnUtc.Should().NotBeNull();
+        accountState.CredentialsError.Should().BeNull();
+        accountState.GrantedScopes.Should().Be(GoPayDefaults.Scopes);
+    }
+
+    [Test]
     public async Task AccountWithRejectedCredentialsIsLeftAloneUntilTheCredentialsAreAcceptedAgain()
     {
         UseEventLogStub();

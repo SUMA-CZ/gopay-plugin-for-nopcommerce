@@ -219,11 +219,15 @@ public class GoPayEventService
             state.EventLogReadOnUtc = utcNow;
             state.EventLogSucceededOnUtc = utcNow;
             state.EventLogError = null;
-        });
 
-        //reading the log of the GoID proves the credentials: an account nobody could ask GoPay about is known to work now
-        if (accountState is { CredentialsAccepted: false, CredentialsCheckedOnUtc: null })
-            await _accountStateService.SetCredentialsAcceptedAsync(credentials.IsProduction, credentials.GoId, accountState.GrantedScopes);
+            //reading the log of the GoID proves the credentials: an account nobody could ask GoPay about is known to work now
+            if (state is { CredentialsAccepted: false, CredentialsCheckedOnUtc: null })
+            {
+                state.CredentialsAccepted = true;
+                state.CredentialsCheckedOnUtc = utcNow;
+                state.CredentialsError = null;
+            }
+        });
 
         //the log can be read: a later failure counts from its own start
         await _alertService.ResolveAsync(GoPayDefaults.AlertCode.EVENT_LOG_UNREADABLE, key: credentials.AccountKey);
