@@ -145,6 +145,9 @@ public abstract class PaymentTest : GoPayTest
         await GetService<ILanguageService>().InsertLanguageAsync(language);
         _languages.Add(language);
 
+        //nopCommerce publishes the new language to the plugin as well; the test container has no services of the plugin and logs that
+        await GetService<ILogger>().ClearLogAsync();
+
         return language;
     }
 

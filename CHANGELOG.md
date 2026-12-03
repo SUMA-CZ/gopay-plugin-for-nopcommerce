@@ -23,6 +23,10 @@ Orders:
 - A merchant text that was missing in a language, or had a broken placeholder, kept orders unpaid or notes unwritten.
   The built-in English text stands in.
 
+Admin:
+
+- A language added to the shop after the plugin had no texts of the plugin.
+
 ## [1.0.0] - 2026-12-02
 
 First release.

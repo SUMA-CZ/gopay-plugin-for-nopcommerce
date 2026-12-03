@@ -3,6 +3,7 @@ using Nop.Core.Domain.Cms;
 using Nop.Core.Domain.Configuration;
 using Nop.Core.Domain.Localization;
 using Nop.Core.Domain.Payments;
+using Nop.Core.Events;
 using Nop.Data;
 using Nop.Plugin.Payments.GoPay.Domain;
 using Nop.Plugin.Payments.GoPay.Services;
@@ -228,6 +229,25 @@ public class InstallationTests : GoPayTest
 
         GetService<WidgetSettings>().ActiveWidgetSystemNames.Should().Contain(GoPayDefaults.SystemName);
         GetService<PaymentSettings>().ActivePaymentMethodSystemNames.Should().NotContain(GoPayDefaults.SystemName);
+    }
+
+    [Test]
+    public async Task LanguageAddedAfterThePluginGetsItsTexts()
+    {
+        await NewPlugin().InstallAsync();
+        var languageService = GetService<ILanguageService>();
+        var slovak = new Language { Name = "Slovenčina", LanguageCulture = "sk-SK", UniqueSeoCode = "sk", Published = true, DisplayOrder = 3 };
+        await languageService.InsertLanguageAsync(slovak);
+        try
+        {
+            await new GoPayTestContext(ServiceProvider).Create<EventConsumer>().HandleEventAsync(new EntityInsertedEvent<Language>(slovak));
+
+            (await GetService<ILocalizationService>().GetResourceAsync(DESCRIPTION_NAME, slovak.Id)).Should().Be(GoPayLocaleService.LoadResources("en")[DESCRIPTION_NAME]);
+        }
+        finally
+        {
+            await languageService.DeleteLanguageAsync(slovak);
+        }
     }
 
     [Test]

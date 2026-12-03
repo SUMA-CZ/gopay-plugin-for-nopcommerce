@@ -2,7 +2,9 @@ using System.Reflection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Nop.Core.Domain.Localization;
 using Nop.Core.Domain.Orders;
+using Nop.Core.Events;
 using Nop.Data;
 using Nop.Services.Events;
 using Nop.Services.Logging;
@@ -18,8 +20,9 @@ namespace Nop.Plugin.Payments.GoPay.Services;
 /// Represents the plugin event consumer
 /// </summary>
 public class EventConsumer :
-    IConsumer<OrderStatusChangedEvent>,
-    IConsumer<ModelPreparedEvent<BaseNopModel>>
+    IConsumer<EntityInsertedEvent<Language>>,
+    IConsumer<ModelPreparedEvent<BaseNopModel>>,
+    IConsumer<OrderStatusChangedEvent>
 {
     #region Fields
 
@@ -120,6 +123,16 @@ public class EventConsumer :
             return;
 
         await _serviceProvider.GetRequiredService<GoPayCancellationService>().CancelPaymentsAsync(eventMessage.Order);
+    }
+
+    /// <summary>
+    /// Handle the entity inserted event of a language: a language added to the shop after the plugin gets the texts of the plugin
+    /// </summary>
+    /// <param name="eventMessage">Event message</param>
+    /// <returns>A task that represents the asynchronous operation</returns>
+    public async Task HandleEventAsync(EntityInsertedEvent<Language> eventMessage)
+    {
+        await _serviceProvider.GetRequiredService<GoPayLocaleService>().AddMissingAsync();
     }
 
     /// <summary>
