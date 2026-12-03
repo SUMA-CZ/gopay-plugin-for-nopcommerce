@@ -278,6 +278,21 @@ public class WebhookTests : EventsTest
     }
 
     [Test]
+    public async Task EventAboutAPaymentThatNamesNoneIsLeftToTheEventLog()
+    {
+        //the event log has the same event under the same identifier; what is stored once is not stored from there again
+        var body = Body().Replace("\"payment_id\"", "\"payment\"");
+
+        var (statusCode, account, reason) = await ReceiveAsync(body);
+
+        statusCode.Should().Be(200, "sending it again would not change it");
+        account.Should().NotBeNull();
+        reason.Should().Contain(EVENT_ID);
+        (await Events.Table.CountAsync()).Should().Be(0);
+        _warnings.Should().ContainSingle().Which.Should().StartWith("[GoPay] ").And.Contain(EVENT_ID);
+    }
+
+    [Test]
     public async Task EventThatCannotBeStoredAsksGoPayToSendItAgain()
     {
         await InsertPaymentAsync();

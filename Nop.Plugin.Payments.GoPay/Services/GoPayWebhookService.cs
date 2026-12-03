@@ -221,6 +221,16 @@ public class GoPayWebhookService
         if (goPayEvent is null)
             return (StatusCodes.Status400BadRequest, account, "the body is not an event");
 
+        //an event about a payment that names none cannot be acted on. It is not stored either: the event log has the same event
+        //under the same identifier, and what is stored once is not stored from there again
+        if (string.IsNullOrEmpty(paymentId) && GoPayDefaults.EventType.Checked.Contains(goPayEvent.Type, StringComparer.OrdinalIgnoreCase))
+        {
+            var missing = $"the event {goPayEvent.Id} names no payment and is left to the event log";
+            await _logger.WarningAsync($"{GoPayDefaults.LogPrefix} A webhook was accepted, but {missing}.");
+
+            return (StatusCodes.Status200OK, account, missing);
+        }
+
         GoPayEvent stored;
         try
         {
