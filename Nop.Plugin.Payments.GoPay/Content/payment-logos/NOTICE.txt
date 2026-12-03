@@ -1,0 +1,39 @@
+Payment method logos shown in checkout
+
+The SVG files in this folder are copied unchanged, except for the file names, from Shopify's payment_icons project:
+https://github.com/activemerchant/payment_icons (folder app/assets/images/payment_icons),
+commit f9901207f6b74ab5c590dce49047b044b9c0d9e6.
+
+  visa.svg           <- visa.svg
+  mastercard.svg     <- master.svg
+  maestro.svg        <- maestro.svg
+  apple-pay.svg      <- apple_pay.svg
+  google-pay.svg     <- google_pay.svg
+  bank-transfer.svg  <- genericbank.svg
+
+The files are under the MIT license below. The license covers the files only. Visa, Mastercard, Maestro, Apple Pay
+and Google Pay are trademarks of their owners (Visa Inc., Mastercard International Inc., Apple Inc., Google LLC).
+A shop shows them as a merchant that accepts these methods, under the owners' brand rules.
+
+----
+
+Copyright 2015 Shopify Inc
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

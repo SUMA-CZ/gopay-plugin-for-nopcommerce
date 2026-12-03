@@ -123,7 +123,7 @@ public class QuickSetupTests : ConfigurationTest
             UnacceptedCurrencyBehaviorId = (int)UnacceptedCurrencyBehavior.ChargeFallbackCurrency,
             FallbackCurrencyCode = "EUR"
         }), 3);
-        ShouldGoTo(await SaveAsync(3, new ConfigurationModel { LogoId = (int)GoPayLogo.None }), 4);
+        ShouldGoTo(await SaveAsync(3, new ConfigurationModel { LogoId = (int)GoPayLogo.None, PaymentMethodLogos = [GoPayPaymentMethodLogo.GOOGLE_PAY, GoPayPaymentMethodLogo.VISA] }), 4);
         ShouldGoTo(await SaveAsync(4, new ConfigurationModel { AlertEmailEnabled = true, AlertEmailAddress = "alerts@example.com" }), 5);
 
         var settings = await GetSettingsAsync();
@@ -133,6 +133,7 @@ public class QuickSetupTests : ConfigurationTest
         settings.UnacceptedCurrencyBehavior.Should().Be(UnacceptedCurrencyBehavior.ChargeFallbackCurrency);
         settings.FallbackCurrencyCode.Should().Be("EUR");
         settings.Logo.Should().Be(GoPayLogo.None);
+        settings.PaymentMethodLogos.Should().Equal(GoPayPaymentMethodLogo.VISA, GoPayPaymentMethodLogo.GOOGLE_PAY);
         settings.AlertEmailEnabled.Should().BeTrue();
         settings.AlertEmailAddress.Should().Be("alerts@example.com");
     }
@@ -161,6 +162,7 @@ public class QuickSetupTests : ConfigurationTest
             TestClientSecret = CLIENT_SECRET,
             AcceptedCurrencyCodes = ["CZK"],
             Logo = GoPayLogo.GoPay,
+            PaymentMethodLogos = [GoPayPaymentMethodLogo.APPLE_PAY],
             AlertEmailAddress = "alerts@example.com",
             AdditionalFee = 2M,
             DebugLog = true
@@ -173,6 +175,7 @@ public class QuickSetupTests : ConfigurationTest
         first.Configuration.TestClientSecret.Should().BeNull();
         (await OpenAsync(2)).Configuration.AcceptedCurrencyCodes.Should().Equal("CZK");
         (await OpenAsync(3)).Configuration.LogoId.Should().Be((int)GoPayLogo.GoPay);
+        (await OpenAsync(3)).Configuration.PaymentMethodLogos.Should().Equal(GoPayPaymentMethodLogo.APPLE_PAY);
         (await OpenAsync(4)).Configuration.AlertEmailAddress.Should().Be("alerts@example.com");
         await OpenAsync(5);
 
@@ -182,6 +185,7 @@ public class QuickSetupTests : ConfigurationTest
         await SaveAsync(3, new ConfigurationModel { LogoId = (int)GoPayLogo.Neutral });
         var settings = await GetSettingsAsync();
         settings.Logo.Should().Be(GoPayLogo.Neutral);
+        settings.PaymentMethodLogos.Should().BeEmpty("the step posted no logo");
         settings.AdditionalFee.Should().Be(2M);
         settings.DebugLog.Should().BeTrue();
     }

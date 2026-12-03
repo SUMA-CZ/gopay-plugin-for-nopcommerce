@@ -85,6 +85,15 @@ public record ConfigurationModel : BaseNopModel
     public bool LogoId_OverrideForStore { get; set; }
     public IList<SelectListItem> AvailableLogos { get; set; }
 
+    [NopResourceDisplayName("Plugins.Payments.GoPay.Fields.PaymentMethodLogos")]
+    public IList<string> PaymentMethodLogos { get; set; } = new List<string>();
+    public bool PaymentMethodLogos_OverrideForStore { get; set; }
+
+    /// <summary>
+    /// Gets or sets the payment method logos to choose from; the shown ones are selected
+    /// </summary>
+    public IList<SelectListItem> AvailablePaymentMethodLogos { get; set; } = new List<SelectListItem>();
+
     /// <summary>
     /// Gets or sets the addresses webhooks are received at, one per store of the scope, for the request to GoPay
     /// </summary>

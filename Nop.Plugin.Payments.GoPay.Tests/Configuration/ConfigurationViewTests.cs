@@ -183,5 +183,28 @@ public class ConfigurationViewTests
         view.Should().Contain("asp-hide=\"@Model.HideAdvancedBlock\"", "the Advanced part is folded away by default");
         view.Should().Contain("Plugins.Payments.GoPay.Configuration.Status.TestCustomers", "the page tells how to keep customers from the test gateway");
         view.Should().Contain("asp-for=\"LogoId\"");
+        view.Should().Contain("asp-for=\"PaymentMethodLogos\"");
+    }
+
+    [Test]
+    public void PaymentMethodLogosAreCheckboxesTheStoreOverrideControls()
+    {
+        Regex.Matches(ViewSource, @"<input type=""checkbox""[^\n]*name=""@Html\.NameFor\(model => model\.PaymentMethodLogos\)"" value=""@logo\.Value"" checked=""@logo\.Selected"" />")
+            .Should().ContainSingle();
+        ViewSource.Should().Contain(@"asp-for=""PaymentMethodLogos_OverrideForStore"" asp-parent-container=""gopay-payment-method-logos""")
+            .And.Contain(@"id=""gopay-payment-method-logos""");
+    }
+
+    [Test]
+    public void PaymentMethodLogosInCheckoutAreMovedIntoTheOptionFoundByItsSystemName()
+    {
+        var view = ReadView("/Views/Public/_PaymentMethodLogos.cshtml");
+
+        view.Should().Contain(@"<template id=""gopay-payment-method-logos"">", "without the script nothing is shown");
+        view.Should().Contain(@"input[type=""radio""][name=""paymentmethod""][value=""@GoPayDefaults.SystemName""]", "the option is found by its value, not by its position");
+        view.Should().Contain("radio.closest('li')").And.Contain("querySelector('.payment-details')");
+        view.Should().NotContain("asp-location", "one-page checkout loads the step by AJAX: the script has to stay where it is");
+        view.Should().NotContain("$(", "the script does not depend on jQuery");
+        view.Should().NotContain("http", "the logos come from the plugin folder");
     }
 }

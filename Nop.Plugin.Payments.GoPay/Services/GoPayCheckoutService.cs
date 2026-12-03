@@ -303,5 +303,29 @@ public class GoPayCheckoutService
         }
     }
 
+    /// <summary>
+    /// Get the payment method logos shown under the payment option in checkout, as the merchant chose them for the current store
+    /// </summary>
+    /// <returns>
+    /// A task that represents the asynchronous operation
+    /// The task result contains the codes of the logos (see <see cref="GoPayPaymentMethodLogo"/>); empty for none
+    /// </returns>
+    public virtual async Task<IList<string>> GetPaymentMethodLogosAsync()
+    {
+        try
+        {
+            var store = await _storeContext.GetCurrentStoreAsync();
+            var settings = await _settingsProvider.GetSettingsAsync(store.Id);
+
+            return GoPayPaymentMethodLogo.Normalize(settings.PaymentMethodLogos);
+        }
+        catch (Exception exception)
+        {
+            await LogErrorAsync("The payment method logos could not be chosen.", exception);
+
+            return new List<string>();
+        }
+    }
+
     #endregion
 }

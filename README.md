@@ -206,7 +206,7 @@ link reads "Repeat quick setup". The six steps:
 
 1. Environment and credentials. The credentials are checked with GoPay on save.
 2. Currencies.
-3. Checkout: logo, and where to change the name and the description.
+3. Checkout: logo, payment method logos, and where to change the name and the description.
 4. Alerts.
 5. Things done at GoPay: payment methods, Apple Pay, webhook address and event types.
 6. Result: the checklist, a link to the list of payment methods to activate the option and, in the test environment,
@@ -223,6 +223,7 @@ also be set on the configuration page.
 | Connection | GoID, Client ID, Client Secret (test environment) | empty | |
 | Connection | GoID, Client ID, Client Secret (production environment) | empty | Kept next to the test set, so switching needs no retyping |
 | Checkout | Logo in checkout | Neutral card-payment logo | Also: GoPay logo, No logo. Both logos are shipped with the plugin |
+| Checkout | Payment method logos | Visa, Mastercard | Also: Maestro, Apple Pay, Google Pay, Bank transfer. Shown under the description of the option, see [Payment method logos](#payment-method-logos) |
 | Currencies | Accepted currencies | none | CZK, EUR, PLN, USD, GBP, HUF, RON. The plugin never charges in a currency that is not ticked |
 | Currencies | When the customer shops in a currency that is not accepted | Do not offer this payment option | Or: Charge the fallback currency |
 | Currencies | Fallback currency | none | One of the accepted currencies |
@@ -277,6 +278,23 @@ field of each language is the name customers see: checkout, order pages, e-mails
 the name in admin (plugins, payment methods, the admin order page), and customers see it in a language whose field is
 empty. Change both. Both survive an update. Uninstalling removes the names of the languages; after a reinstall they
 are "GoPay" again.
+
+### Payment method logos
+
+A row of small logos under the description of the payment option, in both checkout modes, visible without selecting
+the option. Tick only methods that are active in your GoPay account: the customer chooses the method on GoPay's
+gateway, and Apple Pay and bank transfers depend on the account. Clicking a logo selects the option.
+
+- nopCommerce's list of payment options has no place for extra content. The plugin renders the row in the widget zone
+  below the list and a small script moves it into the GoPay option. A theme that renders the list with other markup
+  (no `<li>` around the radio button `paymentmethod` with the value `Payments.GoPay`) shows no row; nothing else
+  changes.
+- The SVG files are shipped with the plugin in `Content/payment-logos/`, nothing is loaded from elsewhere. They come
+  from Shopify's [payment_icons](https://github.com/activemerchant/payment_icons) under the MIT license; the source of
+  each file and the license are in `Content/payment-logos/NOTICE.txt`. The license covers the files, not the
+  trademarks: show a brand only for a method you accept, under its owner's brand rules.
+- The texts of the logos (alternative text and tooltip) are resources starting with
+  `Plugins.Payments.GoPay.PaymentMethodLogos.`.
 
 ### Test environment and real customers
 

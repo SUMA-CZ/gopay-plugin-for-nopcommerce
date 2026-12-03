@@ -19,6 +19,10 @@ Two things are listed here whenever they change, because shops depend on them:
 ### Added
 
 - Checklist item: stores that share a GoID with different credentials.
+- Payment method logos under the description of the payment option in checkout: Visa, Mastercard, Maestro, Apple Pay,
+  Google Pay, bank transfer. Setting "Payment method logos" (Checkout part, quick setup step 3); default Visa and
+  Mastercard, also in an updated shop. The SVG files come from Shopify's payment_icons (MIT), see
+  `Content/payment-logos/NOTICE.txt`.
 
 ### Changed
 

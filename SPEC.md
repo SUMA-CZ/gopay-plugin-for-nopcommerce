@@ -105,6 +105,13 @@ confirms it a little later; the money goes back to the method the customer used.
 - **CHK-10 (Must)** If the merchant has set an additional fee (section 6.3), nopCommerce shows it next to the payment
   option and in the order totals, the way it does for any payment method, and it is part of the amount charged
   through GoPay. With the default of zero nothing is shown or charged.
+- **CHK-11 (Should) Payment method logos.** Under the description of the option, in both checkout modes and visible
+  without selecting it, a row of logos of the methods the merchant ticked: Visa, Mastercard, Maestro, Apple Pay,
+  Google Pay, bank transfer. Default for a new and an updated shop: Visa and Mastercard, which every GoPay account
+  takes; the wallets and bank transfers depend on the merchant's GoPay account (CHK-8, CHK-9). nopCommerce's list of
+  options has no place for it: the row is rendered in the widget zone below the list and a script moves it into the
+  option, found by its system name. A theme without that markup shows no row. The logo files are shipped with the
+  plugin; their source and license are in `Content/payment-logos/NOTICE.txt`.
 
 ### 4.2 Currency
 
@@ -320,7 +327,7 @@ The page shows what matters first and keeps the rest out of the way. From top to
 | --- | --- |
 | **Status** | One large icon and sentence that sum up the state, the environment in use, the checklist (section 6.2). A merchant who opens the page and sees "Production" and the green summary knows that all is well |
 | **Connection** | The test/production switch; GoID, Client ID and Client Secret, for test and for production |
-| **Checkout** | Where to edit the option's name and description; the logo choice (CHK-3) |
+| **Checkout** | Where to edit the option's name and description; the logo choice (CHK-3); the payment method logos (CHK-11) |
 | **Currencies** | Accepted currencies, what happens with any other currency, the fallback currency (section 4.2) |
 | **Alerts** | E-mail and SMS alerts (section 7.2) |
 | **Advanced** | Folded away by default: additional fee, debug log, webhook address and event types, link to Technical details |
@@ -366,6 +373,7 @@ where it is fixed.
 | GoID, Client ID, Client Secret — test | Connection | Must | Labelled exactly "GoID", "Client ID", "Client Secret", the names GoPay uses |
 | GoID, Client ID, Client Secret — production | Connection | Must | Kept separately from the test set, so switching environments needs no retyping |
 | Logo: GoPay / neutral / none | Checkout | Should | CHK-3 |
+| Payment method logos: Visa, Mastercard, Maestro, Apple Pay, Google Pay, bank transfer | Checkout | Should | CHK-11. Default: Visa and Mastercard |
 | Accepted currencies | Currencies | Must | CUR-1. Default: none |
 | When the customer's currency is not accepted: do not offer / charge the fallback currency | Currencies | Must | CUR-3, explained on the page (CUR-4). Default: do not offer |
 | Fallback currency | Currencies | Must | CUR-3. One of the accepted currencies. Used only with "charge the fallback currency" |
@@ -401,7 +409,7 @@ time. It holds the instructions, so the configuration page does not have to.
   1. Environment and credentials: where GoPay shows the GoID, Client ID and Client Secret; the credentials are
      checked before the next step.
   2. Currencies: which ones the GoPay contract covers, and what happens with the others (CUR-3).
-  3. Checkout: the option's name, description and logo.
+  3. Checkout: the option's name, description, logo and payment method logos.
   4. Alerts: e-mail and SMS.
   5. Things done at GoPay, not in the plugin: which payment methods are offered and how to switch one off (CHK-8),
      activating Apple Pay (CHK-9), and, optionally, asking GoPay for webhooks, with the address and event types

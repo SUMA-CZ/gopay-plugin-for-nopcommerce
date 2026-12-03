@@ -110,6 +110,7 @@ public class GoPayAdminModelFactory
         //the texts of the choices are the resources Enums.Nop.Plugin.Payments.GoPay.Domain.UnacceptedCurrencyBehavior.{value}
         var unacceptedCurrencyBehaviors = await settings.UnacceptedCurrencyBehavior.ToSelectListAsync(false);
         var logos = await settings.Logo.ToSelectListAsync(false);
+        var paymentMethodLogos = GoPayPaymentMethodLogo.Normalize(settings.PaymentMethodLogos);
 
         return new ConfigurationModel
         {
@@ -137,6 +138,10 @@ public class GoPayAdminModelFactory
                 .ToList(),
             LogoId = (int)settings.Logo,
             AvailableLogos = logos.Select(item => new SelectListItem(item.Text, item.Value)).ToList(),
+            PaymentMethodLogos = paymentMethodLogos,
+            AvailablePaymentMethodLogos = GoPayPaymentMethodLogo.All
+                .Select(code => new SelectListItem(code, code, paymentMethodLogos.Contains(code)))
+                .ToList(),
             AlertEmailEnabled = settings.AlertEmailEnabled,
             AlertEmailAddress = settings.AlertEmailAddress,
             AlertSmsEnabled = settings.AlertSmsEnabled,
@@ -375,6 +380,7 @@ public class GoPayAdminModelFactory
         model.ProductionClientId_OverrideForStore = await _settingService.SettingExistsAsync(settings, x => x.ProductionClientId, storeScope);
         model.ProductionClientSecret_OverrideForStore = await _settingService.SettingExistsAsync(settings, x => x.ProductionClientSecret, storeScope);
         model.LogoId_OverrideForStore = await _settingService.SettingExistsAsync(settings, x => x.Logo, storeScope);
+        model.PaymentMethodLogos_OverrideForStore = await _settingService.SettingExistsAsync(settings, x => x.PaymentMethodLogos, storeScope);
         model.AcceptedCurrencyCodes_OverrideForStore = await _settingService.SettingExistsAsync(settings, x => x.AcceptedCurrencyCodes, storeScope);
         model.UnacceptedCurrencyBehaviorId_OverrideForStore = await _settingService.SettingExistsAsync(settings, x => x.UnacceptedCurrencyBehavior, storeScope);
         model.FallbackCurrencyCode_OverrideForStore = await _settingService.SettingExistsAsync(settings, x => x.FallbackCurrencyCode, storeScope);
@@ -421,6 +427,7 @@ public class GoPayAdminModelFactory
             ProductionClientId_OverrideForStore = model.ProductionClientId_OverrideForStore,
             ProductionClientSecret_OverrideForStore = model.ProductionClientSecret_OverrideForStore,
             LogoId_OverrideForStore = model.LogoId_OverrideForStore,
+            PaymentMethodLogos_OverrideForStore = model.PaymentMethodLogos_OverrideForStore,
             AcceptedCurrencyCodes_OverrideForStore = model.AcceptedCurrencyCodes_OverrideForStore,
             UnacceptedCurrencyBehaviorId_OverrideForStore = model.UnacceptedCurrencyBehaviorId_OverrideForStore,
             FallbackCurrencyCode_OverrideForStore = model.FallbackCurrencyCode_OverrideForStore,
@@ -472,6 +479,9 @@ public class GoPayAdminModelFactory
         settings.Logo = !IsPosted(model.LogoId_OverrideForStore)
             ? sharedSettings.Logo
             : Enum.IsDefined(typeof(GoPayLogo), model.LogoId) ? (GoPayLogo)model.LogoId : GoPayLogo.Neutral;
+        settings.PaymentMethodLogos = GoPayPaymentMethodLogo.Normalize(IsPosted(model.PaymentMethodLogos_OverrideForStore)
+            ? model.PaymentMethodLogos
+            : sharedSettings.PaymentMethodLogos);
 
         settings.AcceptedCurrencyCodes = GetSupportedCurrencyCodes(IsPosted(model.AcceptedCurrencyCodes_OverrideForStore)
             ? model.AcceptedCurrencyCodes
@@ -577,7 +587,13 @@ public class GoPayAdminModelFactory
                 break;
 
             case 3:
-                model = model with { LogoId = posted.LogoId, LogoId_OverrideForStore = true };
+                model = model with
+                {
+                    LogoId = posted.LogoId,
+                    LogoId_OverrideForStore = true,
+                    PaymentMethodLogos = posted.PaymentMethodLogos ?? new List<string>(),
+                    PaymentMethodLogos_OverrideForStore = true
+                };
                 break;
 
             case 4:

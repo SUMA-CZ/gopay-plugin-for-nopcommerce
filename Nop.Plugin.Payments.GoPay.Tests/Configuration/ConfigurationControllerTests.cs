@@ -137,6 +137,7 @@ public class ConfigurationControllerTests : ConfigurationTest
             UnacceptedCurrencyBehaviorId = (int)UnacceptedCurrencyBehavior.ChargeFallbackCurrency,
             FallbackCurrencyCode = "EUR",
             LogoId = (int)GoPayLogo.None,
+            PaymentMethodLogos = ["google-pay", "unknown", "VISA"],
             AlertEmailEnabled = true,
             AlertEmailAddress = " alerts@example.com ",
             AlertSmsEnabled = true,
@@ -161,6 +162,7 @@ public class ConfigurationControllerTests : ConfigurationTest
         settings.UnacceptedCurrencyBehavior.Should().Be(UnacceptedCurrencyBehavior.ChargeFallbackCurrency);
         settings.FallbackCurrencyCode.Should().Be("EUR");
         settings.Logo.Should().Be(GoPayLogo.None);
+        settings.PaymentMethodLogos.Should().Equal(new[] { GoPayPaymentMethodLogo.VISA, GoPayPaymentMethodLogo.GOOGLE_PAY }, "only known logos are kept, in the order they are shown");
         settings.AlertEmailEnabled.Should().BeTrue();
         settings.AlertEmailAddress.Should().Be("alerts@example.com");
         settings.AlertSmsEnabled.Should().BeTrue();
@@ -180,6 +182,21 @@ public class ConfigurationControllerTests : ConfigurationTest
         await PostAsync(new ConfigurationModel { LogoId = 99 });
 
         (await GetSettingsAsync()).Logo.Should().Be(GoPayLogo.Neutral);
+    }
+
+    [Test]
+    public async Task PaymentMethodLogosAreOfferedWithTheCardsTickedAndNoneCanBeKept()
+    {
+        var model = (ConfigurationModel)(await GetAsync()).Model;
+        model.AvailablePaymentMethodLogos.Select(item => item.Value).Should().Equal(GoPayPaymentMethodLogo.All);
+        model.AvailablePaymentMethodLogos.Where(item => item.Selected).Select(item => item.Value)
+            .Should().Equal(GoPayPaymentMethodLogo.VISA, GoPayPaymentMethodLogo.MASTERCARD);
+
+        //nothing ticked: the browser posts no value
+        await PostAsync(new ConfigurationModel());
+
+        (await GetSettingsAsync()).PaymentMethodLogos.Should().BeEmpty("a stored empty choice is not replaced by the default");
+        ((ConfigurationModel)(await GetAsync()).Model).AvailablePaymentMethodLogos.Should().NotContain(item => item.Selected);
     }
 
     [Test]

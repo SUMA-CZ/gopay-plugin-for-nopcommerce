@@ -349,6 +349,8 @@ public class GoPayPaymentMethod : BasePlugin, IPaymentMethod, IWidgetPlugin
         return Task.FromResult<IList<string>>(new List<string>
         {
             PublicWidgetZones.OrderSummaryPaymentMethodInfo,
+            PublicWidgetZones.CheckoutPaymentMethodBottom,
+            PublicWidgetZones.OpCheckoutPaymentMethodBottom,
             AdminWidgetZones.OrderDetailsBlock
         });
     }
@@ -364,6 +366,9 @@ public class GoPayPaymentMethod : BasePlugin, IPaymentMethod, IWidgetPlugin
 
         if (widgetZone.Equals(PublicWidgetZones.OrderSummaryPaymentMethodInfo))
             return typeof(FallbackCurrencyNoticeViewComponent);
+
+        if (widgetZone.Equals(PublicWidgetZones.CheckoutPaymentMethodBottom) || widgetZone.Equals(PublicWidgetZones.OpCheckoutPaymentMethodBottom))
+            return typeof(PaymentMethodLogosViewComponent);
 
         if (widgetZone.Equals(AdminWidgetZones.OrderDetailsBlock))
             return typeof(OrderBlockViewComponent);

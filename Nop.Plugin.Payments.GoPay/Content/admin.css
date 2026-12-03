@@ -499,8 +499,20 @@
   background: #b9c2ca;
 }
 
-.gopay-preview-text span:last-child {
+.gopay-preview-text span:nth-child(3) {
   width: 75%;
+}
+
+.gopay-preview .gopay-preview-logos img {
+  width: auto;
+  height: 20px;
+  margin: .25rem .25rem 0 0;
+}
+
+.gopay-currencies label img {
+  height: 1.1rem;
+  margin-inline-end: .4rem;
+  vertical-align: -.2rem;
 }
 
 /* Currencies */

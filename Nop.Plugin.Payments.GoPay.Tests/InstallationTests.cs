@@ -367,7 +367,7 @@ public class InstallationTests : GoPayTest
         await SaveSettingsAsync(new GoPaySettings { TestGoId = "8123456789", AcceptedCurrencyCodes = new() { "CZK", "EUR" }, AdditionalFee = 12.5M });
         await SaveSettingsAsync(new GoPaySettings { TestGoId = "8987654321", UseProduction = true }, storeId: 1);
         var settingRepository = GetService<IRepository<Setting>>();
-        var laterSettings = new[] { nameof(GoPaySettings.AlertEmailEnabled), nameof(GoPaySettings.Logo) }
+        var laterSettings = new[] { nameof(GoPaySettings.AlertEmailEnabled), nameof(GoPaySettings.Logo), nameof(GoPaySettings.PaymentMethodLogos) }
             .Select(name => $"{nameof(GoPaySettings)}.{name}".ToLowerInvariant()).ToList();
         await settingRepository.DeleteAsync(setting => laterSettings.Contains(setting.Name.ToLower()));
         await GetService<ISettingService>().ClearCacheAsync();
@@ -393,6 +393,7 @@ public class InstallationTests : GoPayTest
         settings.AdditionalFee.Should().Be(12.5M);
         settings.AlertEmailEnabled.Should().BeTrue("a setting the shop does not have yet is read with its default");
         settings.Logo.Should().Be(default(GoPayLogo));
+        settings.PaymentMethodLogos.Should().Equal(GoPayPaymentMethodLogo.VISA, GoPayPaymentMethodLogo.MASTERCARD);
         var storeSettings = await Get<GoPaySettingsProvider>().GetSettingsAsync(1);
         storeSettings.TestGoId.Should().Be("8987654321");
         storeSettings.UseProduction.Should().BeTrue();

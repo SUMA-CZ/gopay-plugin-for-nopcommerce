@@ -1,0 +1,34 @@
+@model IList<string>
+
+@{
+    var pluginPath = "~/Plugins/Payments.GoPay/";
+}
+
+@*rendered below the list of payment options; the script moves the logos into the GoPay option, after its description.
+  No script, or no option found (a theme with other markup): the template stays inert and nothing is shown.
+  Plain inline script, without jQuery and not moved to the footer: one-page checkout loads this step by AJAX and runs it on insertion*@
+<template id="gopay-payment-method-logos">
+    <label class="gopay-payment-method-logos">
+        @foreach (var logo in Model)
+        {
+            <img src="@Url.Content(pluginPath + GoPayPaymentMethodLogo.GetPath(logo))" alt="@T(GoPayPaymentMethodLogo.LocaleResourcePrefix + logo)" title="@T(GoPayPaymentMethodLogo.LocaleResourcePrefix + logo)" width="38" height="24" />
+        }
+    </label>
+</template>
+<style>
+    .gopay-payment-method-logos { display: block; margin: 6px 0 0; font-size: 0 !important; line-height: 0; cursor: pointer; }
+    .gopay-payment-method-logos img { display: inline-block; width: auto; height: 24px; margin: 2px; vertical-align: middle; }
+</style>
+<script>
+    (function () {
+        var template = document.getElementById('gopay-payment-method-logos');
+        var radio = document.querySelector('input[type="radio"][name="paymentmethod"][value="@GoPayDefaults.SystemName"]');
+        var option = radio && radio.closest ? radio.closest('li') : null;
+        if (!template || !template.content || !option || option.querySelector('.gopay-payment-method-logos'))
+            return;
+
+        var logos = template.content.querySelector('.gopay-payment-method-logos').cloneNode(true);
+        logos.htmlFor = radio.id;
+        (option.querySelector('.payment-details') || option).appendChild(logos);
+    })();
+</script>

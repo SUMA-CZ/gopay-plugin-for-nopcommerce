@@ -36,10 +36,10 @@ public class PaymentResultViewTests
     [Test]
     public void EveryViewOfThePagesIsCoveredHere()
     {
-        //_FallbackCurrencyNotice.cshtml belongs to the checkout
+        //_FallbackCurrencyNotice.cshtml and _PaymentMethodLogos.cshtml belong to the checkout
         PluginSource.GetFiles(".cshtml")
             .Select(file => Path.GetRelativePath(PluginSource.Directory, file).Replace('\\', '/'))
-            .Where(file => file.StartsWith("Views/Public/") && !file.EndsWith("/_FallbackCurrencyNotice.cshtml"))
+            .Where(file => file.StartsWith("Views/Public/") && !file.EndsWith("/_FallbackCurrencyNotice.cshtml") && !file.EndsWith("/_PaymentMethodLogos.cshtml"))
             .Should().Equal(VIEW_PATH.TrimStart('/'));
     }
 

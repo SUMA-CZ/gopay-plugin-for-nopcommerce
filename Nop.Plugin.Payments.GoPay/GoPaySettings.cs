@@ -76,6 +76,11 @@ public class GoPaySettings : ISettings
     public GoPayLogo Logo { get; set; }
 
     /// <summary>
+    /// Gets or sets the codes of the payment method logos shown in checkout under the payment option, see <see cref="GoPayPaymentMethodLogo"/>
+    /// </summary>
+    public List<string> PaymentMethodLogos { get; set; } = GoPayPaymentMethodLogo.Default.ToList();
+
+    /// <summary>
     /// Gets or sets a value indicating whether alerts are sent by e-mail
     /// </summary>
     public bool AlertEmailEnabled { get; set; } = true;
