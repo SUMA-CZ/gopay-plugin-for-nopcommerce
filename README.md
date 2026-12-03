@@ -332,7 +332,7 @@ again" button, and the order gets a note with the reason.
 | Notification | GoPay's server calls `<store URL>/Plugins/GoPay/Notification` with the payment ID | the store URL reachable by GoPay |
 | Event log | The schedule task reads GoPay's list of events, every 5 minutes by default | the schedule task switched on |
 | Webhook | GoPay's server posts a signed event to `<store URL>/Plugins/GoPay/Webhook` | GoPay switches webhooks on by request |
-| Order opened | The customer or an admin opens an order with an open payment or a requested refund; at most once a minute per payment | nothing |
+| Order opened | The customer or an admin opens an order with an open payment, a paid payment that has not reached the order, or a requested refund; at most once a minute per payment | nothing |
 | Button | "Check status with GoPay now" on the admin order page | nothing |
 
 No signal is trusted on its own. Each one only makes the plugin ask GoPay for the current state of the payment. The

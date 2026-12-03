@@ -26,6 +26,13 @@ public class OrderOpenedTests : RefundTest
         await Get<GoPayPaymentRecordService>().UpdateAsync(payment);
     }
 
+    private async Task<bool> AMinuteLaterAndOpenAsync(int orderId)
+    {
+        await AMinuteLaterAsync();
+
+        return await OpenAsync(orderId);
+    }
+
     [TestCase(GoPayDefaults.PaymentState.CREATED)]
     [TestCase(GoPayDefaults.PaymentState.PAYMENT_METHOD_CHOSEN)]
     public async Task OpeningAnUnpaidOrderWithALivePaymentBringsItInStep(string storedState)
@@ -82,10 +89,31 @@ public class OrderOpenedTests : RefundTest
         var payment = await CreatePaymentAsync(order, state: storedState);
         GoPayAnswers(payment, storedState);
 
+        //a paid payment was dealt with: its note is written
+        var noteKey = GoPayDefaults.GetNoteClaimKey(PAYMENT_ID, GoPayDefaults.PaymentState.PAID);
+        (await Get<GoPayClaimService>().TryClaimAsync(noteKey, order.Id)).Should().BeTrue();
+        await Get<GoPayClaimService>().CompleteAsync(noteKey);
+
         (await OpenAsync(order.Id)).Should().BeFalse();
 
         Requests.Should().BeEmpty();
         RefundListRequests.Should().BeEmpty();
+    }
+
+    [TestCase(GoPayDefaults.PaymentState.PAID)]
+    [TestCase(GoPayDefaults.PaymentState.REFUNDED)]
+    public async Task OpeningAnUnpaidOrderWhosePaidPaymentDidNotReachItBringsItInStep(string storedState)
+    {
+        //the request that learnt of the payment stored its state and died before it marked the order
+        var order = await CreateOrderAsync();
+        var payment = await CreatePaymentAsync(order, state: storedState);
+        GoPayAnswers(payment, GoPayDefaults.PaymentState.PAID);
+
+        (await OpenAsync(order.Id)).Should().BeTrue();
+
+        (await ReloadOrderAsync(order.Id)).PaymentStatus.Should().Be(PaymentStatus.Paid);
+        (await AMinuteLaterAndOpenAsync(order.Id)).Should().BeFalse("there is nothing to wait for any more");
+        Requests.Should().ContainSingle();
     }
 
     [Test]
