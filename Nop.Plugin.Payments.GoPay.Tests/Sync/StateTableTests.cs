@@ -164,6 +164,37 @@ public class StateTableTests : SyncTest
         (await ReloadPaymentAsync()).State.Should().Be(GoPayDefaults.PaymentState.TIMEOUTED);
     }
 
+    [TestCase(GoPayDefaults.PaymentState.PAYMENT_METHOD_CHOSEN, false, "Waiting")]
+    [TestCase(GoPayDefaults.PaymentState.CANCELED, false, "Cancelled")]
+    [TestCase(GoPayDefaults.PaymentState.CANCELED, true, "Failed")]
+    [TestCase(GoPayDefaults.PaymentState.TIMEOUTED, false, "Expired")]
+    public async Task NoteOfAnotherPaymentDoesNotSayThatAPaidOrderCanBePaid(string state, bool chargeFailed, string resourceName)
+    {
+        var order = await CreateOrderAsync();
+        var other = await CreatePaymentAsync(order);
+        var payment = await CreatePaymentAsync(order, SECOND_PAYMENT_ID);
+        GoPayAnswers(payment, GoPayDefaults.PaymentState.PAID);
+        await SyncAsync(SECOND_PAYMENT_ID);
+
+        GoPayAnswers(other, state, chargeFailed: chargeFailed);
+        await NewRequest().SynchronizeAsync(PAYMENT_ID, GoPayDefaults.SignalSource.EVENT_LOG);
+
+        (await GetPaymentNotesAsync(order.Id)).Should().Equal(Note(PAYMENT_ID, $"Plugins.Payments.GoPay.Sync.State.{resourceName}.OrderClosed", $"state {state}"));
+        (await ReloadOrderAsync(order.Id)).PaymentStatus.Should().Be(PaymentStatus.Paid);
+    }
+
+    [Test]
+    public async Task NoteOfAnExpiredPaymentDoesNotSayThatACancelledOrderCanBePaid()
+    {
+        var (order, payment) = await CreateOrderWithPaymentAsync();
+        await OrderProcessingService.CancelOrderAsync(await ReloadOrderAsync(order.Id), false);
+        GoPayAnswers(payment, GoPayDefaults.PaymentState.TIMEOUTED);
+
+        await SyncAsync();
+
+        (await GetPaymentNotesAsync(order.Id)).Should().Equal(Note(PAYMENT_ID, "Plugins.Payments.GoPay.Sync.State.Expired.OrderClosed", "state TIMEOUTED"));
+    }
+
     [Test]
     public async Task TextTheMerchantBrokeDoesNotKeepAnOrderUnpaid()
     {

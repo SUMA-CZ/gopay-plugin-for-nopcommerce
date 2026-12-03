@@ -222,6 +222,17 @@ public class GoPaySynchronizer
     }
 
     /// <summary>
+    /// Get a value indicating whether an order waits for being paid
+    /// </summary>
+    /// <param name="order">Order</param>
+    /// <returns>True for an unpaid order that is neither cancelled nor deleted</returns>
+    private static bool IsUnpaid(Order order)
+    {
+        return order is not null && !order.Deleted && order.OrderStatus != OrderStatus.Cancelled &&
+            order.PaymentStatus is PaymentStatus.Pending or PaymentStatus.Authorized;
+    }
+
+    /// <summary>
     /// Shorten a value of GoPay to the length of its column, so that an unexpected value cannot fail the check
     /// </summary>
     /// <param name="value">Value</param>
@@ -309,7 +320,7 @@ public class GoPaySynchronizer
 
     /// <summary>
     /// Write the note about the state of a payment that does not change its order: every state except the paid ones.
-    /// The order stays as it is; in particular it is never cancelled, so it stays unpaid and can be paid again
+    /// The order stays as it is; in particular it is never cancelled, so an unpaid order can be paid again
     /// </summary>
     /// <param name="payment">Payment record with the state stored</param>
     /// <param name="chargeFailed">Whether GoPay reports a failed attempt to pay</param>
@@ -321,25 +332,35 @@ public class GoPaySynchronizer
     /// </returns>
     private async Task<bool> WriteStateNoteAsync(GoPayPayment payment, bool chargeFailed, string goPayValues, string source)
     {
-        var sentence = payment.State switch
-        {
-            //the note "payment created" is written when the payment is created
-            GoPayDefaults.PaymentState.CREATED => null,
-            GoPayDefaults.PaymentState.PAYMENT_METHOD_CHOSEN => await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.State.Waiting"),
-            GoPayDefaults.PaymentState.CANCELED => chargeFailed
-                ? await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.State.Failed")
-                : await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.State.Cancelled"),
-            GoPayDefaults.PaymentState.TIMEOUTED => await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.State.Expired"),
-            GoPayDefaults.PaymentState.AUTHORIZED => await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.State.Authorized"),
-            _ => await GetTextAsync(payment, "Plugins.Payments.GoPay.Sync.State.Unknown")
-        };
-        if (sentence is null)
+        //the note "payment created" is written when the payment is created
+        if (payment.State == GoPayDefaults.PaymentState.CREATED)
             return false;
+
+        //an order that was paid by another payment or by hand, or that was cancelled, is not told to be payable
+        var unpaid = IsUnpaid(await GetOrderAsync(payment.OrderId));
+        var resourceName = payment.State switch
+        {
+            GoPayDefaults.PaymentState.PAYMENT_METHOD_CHOSEN => unpaid
+                ? "Plugins.Payments.GoPay.Sync.State.Waiting"
+                : "Plugins.Payments.GoPay.Sync.State.Waiting.OrderClosed",
+            GoPayDefaults.PaymentState.CANCELED when chargeFailed => unpaid
+                ? "Plugins.Payments.GoPay.Sync.State.Failed"
+                : "Plugins.Payments.GoPay.Sync.State.Failed.OrderClosed",
+            GoPayDefaults.PaymentState.CANCELED => unpaid
+                ? "Plugins.Payments.GoPay.Sync.State.Cancelled"
+                : "Plugins.Payments.GoPay.Sync.State.Cancelled.OrderClosed",
+            GoPayDefaults.PaymentState.TIMEOUTED => unpaid
+                ? "Plugins.Payments.GoPay.Sync.State.Expired"
+                : "Plugins.Payments.GoPay.Sync.State.Expired.OrderClosed",
+            GoPayDefaults.PaymentState.AUTHORIZED => "Plugins.Payments.GoPay.Sync.State.Authorized",
+            _ => "Plugins.Payments.GoPay.Sync.State.Unknown"
+        };
 
         //a state the plugin does not act on is recorded and logged, never an error
         var logged = GetStateOrder(payment.State) is null || payment.State == GoPayDefaults.PaymentState.AUTHORIZED;
 
-        var (written, _) = await _noteService.WriteOnceAsync(GoPayDefaults.GetNoteClaimKey(payment.GoPayPaymentId, payment.State), payment, sentence, goPayValues,
+        var (written, _) = await _noteService.WriteOnceAsync(GoPayDefaults.GetNoteClaimKey(payment.GoPayPaymentId, payment.State), payment,
+            await GetTextAsync(payment, resourceName), goPayValues,
             async note =>
             {
                 if (logged)

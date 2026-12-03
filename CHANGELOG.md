@@ -47,6 +47,7 @@ Orders:
   `second-payment`.
 - An order whose marking as paid was cut off (a restart of the shop) stayed pending, without events and e-mails.
 - Deleting an order did not cancel its untouched payment at GoPay.
+- Notes about a payment said that a paid or cancelled order can be paid again.
 
 Connection:
 
