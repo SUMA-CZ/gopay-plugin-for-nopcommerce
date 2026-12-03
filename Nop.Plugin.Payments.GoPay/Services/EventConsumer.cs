@@ -6,6 +6,7 @@ using Nop.Core.Domain.Localization;
 using Nop.Core.Domain.Orders;
 using Nop.Core.Events;
 using Nop.Data;
+using Nop.Services.Configuration;
 using Nop.Services.Events;
 using Nop.Services.Logging;
 using Nop.Services.Plugins;
@@ -154,7 +155,10 @@ public class EventConsumer :
     }
 
     /// <summary>
-    /// Handle the plugin updated event. The "Edit" window of nopCommerce has one box "Is enabled" for a plugin that is a payment method
+    /// Handle the plugin updated event, raised by the "Edit" window of the plugin and by the list of payment methods.
+    /// The friendly name is kept, because nopCommerce stores it only in plugin.json, which an update replaces
+    /// (<see cref="GoPayPaymentMethod.UpdateAsync"/> writes it back).
+    /// The "Edit" window has one box "Is enabled" for a plugin that is a payment method
     /// and a widget: saving it while the payment option is not active (to rename or to limit it) switches the widget off as well,
     /// and the plugin is not in the list of widgets, where it could be switched on again
     /// </summary>
@@ -164,6 +168,9 @@ public class EventConsumer :
     {
         if (!string.Equals(eventMessage?.Plugin?.SystemName, GoPayDefaults.SystemName, StringComparison.OrdinalIgnoreCase) || !eventMessage.Plugin.Installed)
             return;
+
+        if (!string.IsNullOrWhiteSpace(eventMessage.Plugin.FriendlyName))
+            await _serviceProvider.GetRequiredService<ISettingService>().SetSettingAsync(GoPayDefaults.FriendlyNameSettingKey, eventMessage.Plugin.FriendlyName);
 
         await _serviceProvider.GetRequiredService<GoPayWidgetService>().ActivateAsync();
     }

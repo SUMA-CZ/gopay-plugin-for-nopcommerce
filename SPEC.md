@@ -527,7 +527,7 @@ Channels:
   install. Both ways give the same plugin.
 - **INS-3 (Must)** Installing adds texts, default settings, the scheduled task for the event log and whatever
   storage the plugin needs. A newer plugin version brings its own new texts and settings on update without losing
-  the merchant's configuration or edited texts.
+  the merchant's configuration, edited texts or the name the merchant gave the payment option.
 - **INS-4 (Must)** Uninstalling removes settings, texts, the scheduled task and anything else registered in the
   shop. The record of payments per order is kept by default, so a reinstall still knows them; orders and their notes
   are never touched.

@@ -42,6 +42,12 @@ public class GoPayDefaults
     public static string FriendlyNameLocaleResource => $"{NopLocalizationDefaults.PluginNameLocaleStringResourcesPrefix}{SystemName}";
 
     /// <summary>
+    /// Gets the name of the setting that keeps the friendly name of plugin.json, which the merchant changes in the "Edit" window
+    /// of the plugin or in the list of payment methods. An update replaces plugin.json; the plugin writes the name back
+    /// </summary>
+    public static string FriendlyNameSettingKey => "GoPay.FriendlyName";
+
+    /// <summary>
     /// Gets the code of the language the Czech texts are installed for (compared with the unique SEO code of a language)
     /// </summary>
     public static string CzechLanguageCode => "cs";

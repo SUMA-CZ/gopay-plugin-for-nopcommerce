@@ -137,6 +137,11 @@ nopCommerce keeps the limits of a plugin to stores and customer roles and its di
 plugin, and an upload replaces that folder. They are lost with an update of any plugin. If a limit keeps customers
 from the test gateway, deactivate the payment option before the update, and set the limit again after the restart.
 
+The name of the payment option is kept. The name of each language is a text. The standard "Friendly name" is in
+`plugin.json` in the same folder; the plugin keeps a copy of it whenever it is saved in the "Edit" window or in the
+list of payment methods, and writes it back during the update. Uploading the same version again runs no update and
+leaves the name of the zip until the next update.
+
 ### Uninstalling
 
 Uninstalling removes the settings, the texts, the message template, the schedule task and the activation as a
@@ -267,7 +272,11 @@ All texts are nopCommerce string resources, editable per language.
 | Alert e-mail | Message template `GoPay.Alert` |
 
 The name of the option is "GoPay" by default. The description and the pages after paying do not mention GoPay. A
-shop whose customers do not know GoPay can rename the option, for example to "Pay by card".
+shop whose customers do not know GoPay can rename the option, for example to "Pay by card". In the "Edit" window, the
+field of each language is the name customers see: checkout, order pages, e-mails, PDF invoices. The standard field is
+the name in admin (plugins, payment methods, the admin order page), and customers see it in a language whose field is
+empty. Change both. Both survive an update. Uninstalling removes the names of the languages; after a reinstall they
+are "GoPay" again.
 
 ### Test environment and real customers
 

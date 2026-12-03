@@ -4,6 +4,7 @@ using Nop.Core.Domain.Configuration;
 using Nop.Core.Domain.Localization;
 using Nop.Core.Domain.Payments;
 using Nop.Core.Events;
+using Nop.Core.Infrastructure;
 using Nop.Data;
 using Nop.Plugin.Payments.GoPay.Domain;
 using Nop.Plugin.Payments.GoPay.Services;
@@ -187,6 +188,43 @@ public class InstallationTests : GoPayTest
 
         (await localizationService.GetLocalizedFriendlyNameAsync(plugin, _czech.Id, false)).Should().BeEmpty();
         (await localizationService.GetLocalizedFriendlyNameAsync(plugin, _czech.Id)).Should().Be("GoPay", "the name of plugin.json is shown");
+    }
+
+    [Test]
+    public async Task UpdateWritesBackTheFriendlyNameTheUploadReplaced()
+    {
+        //nopCommerce keeps the friendly name only in plugin.json, and the upload of a newer version replaces the plugin folder
+        var folder = Directory.CreateTempSubdirectory("gopay-plugin-").FullName;
+        var file = Path.Combine(folder, "plugin.json");
+        var descriptor = Singleton<IPluginsInfo>.Instance.PluginDescriptors.Single().pluginDescriptor;
+        try
+        {
+            descriptor.OriginalAssemblyFile = Path.Combine(folder, "Nop.Plugin.Payments.GoPay.dll");
+            await File.WriteAllTextAsync(file, "{}");
+            descriptor.Save();
+            await descriptor.Instance<GoPayPaymentMethod>().InstallAsync();
+
+            //the "Edit" window of the plugin or the list of payment methods
+            descriptor.FriendlyName = "Pay by card";
+            descriptor.Save();
+            await new GoPayTestContext(ServiceProvider).Create<EventConsumer>().HandleEventAsync(new PluginUpdatedEvent(descriptor));
+
+            //the restart after the upload: plugin.json of the zip, then the update
+            descriptor.FriendlyName = "GoPay";
+            descriptor.Save();
+            await descriptor.Instance<GoPayPaymentMethod>().UpdateAsync("1.0.0", "1.1.0");
+
+            descriptor.FriendlyName.Should().Be("Pay by card");
+            PluginDescriptor.GetPluginDescriptorFromText(await File.ReadAllTextAsync(file)).FriendlyName.Should().Be("Pay by card");
+
+            await descriptor.Instance<GoPayPaymentMethod>().UninstallAsync();
+            (await GetService<ISettingService>().GetSettingAsync(GoPayDefaults.FriendlyNameSettingKey)).Should().BeNull();
+        }
+        finally
+        {
+            descriptor.OriginalAssemblyFile = null;
+            Directory.Delete(folder, true);
+        }
     }
 
     [Test]

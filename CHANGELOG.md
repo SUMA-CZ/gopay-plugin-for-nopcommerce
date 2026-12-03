@@ -73,6 +73,9 @@ Admin:
   language. The text for a bug report stays English.
 - A language added to the shop after the plugin had no texts of the plugin.
 - The checklist warned about a fallback currency that is not published.
+- An update reset the standard "Friendly name" of the plugin (the "Edit" window, the list of payment methods) to
+  "GoPay": nopCommerce keeps it in `plugin.json`, which the upload replaces. The plugin keeps a copy and writes it back.
+  Version 1.0.0 kept no copy: after the update from it, enter the name once more.
 
 Alerts and webhooks:
 

@@ -99,6 +99,30 @@ public class GoPayPaymentMethod : BasePlugin, IPaymentMethod, IWidgetPlugin
         }
     }
 
+    /// <summary>
+    /// Write the friendly name the merchant gave the plugin back to plugin.json. nopCommerce keeps it ("Friendly name" in the
+    /// "Edit" window of the plugin and in the list of payment methods) only in plugin.json, and an update replaces that file
+    /// with the one of the zip. The names per language are locale resources, which an update does not touch
+    /// </summary>
+    /// <returns>A task that represents the asynchronous operation</returns>
+    private async Task RestoreFriendlyNameAsync()
+    {
+        var name = await _settingService.GetSettingByKeyAsync<string>(GoPayDefaults.FriendlyNameSettingKey);
+        if (PluginDescriptor is null || string.IsNullOrWhiteSpace(name) || name == PluginDescriptor.FriendlyName)
+            return;
+
+        PluginDescriptor.FriendlyName = name;
+        try
+        {
+            PluginDescriptor.Save();
+        }
+        catch (Exception exception)
+        {
+            //the shop starts anyway; the name applies until the next restart
+            await LogErrorAsync($"The friendly name '{name}' could not be written to plugin.json. {exception.Message}", exception);
+        }
+    }
+
     #endregion
 
     #region Methods
@@ -360,6 +384,10 @@ public class GoPayPaymentMethod : BasePlugin, IPaymentMethod, IWidgetPlugin
         //texts
         await _localeService.InstallAsync();
 
+        //the friendly name of plugin.json, written back after an update
+        if (!string.IsNullOrWhiteSpace(PluginDescriptor?.FriendlyName))
+            await _settingService.SetSettingAsync(GoPayDefaults.FriendlyNameSettingKey, PluginDescriptor.FriendlyName);
+
         //message template of the alert e-mails
         await _alertMessageService.InstallTemplateAsync();
 
@@ -402,6 +430,9 @@ public class GoPayPaymentMethod : BasePlugin, IPaymentMethod, IWidgetPlugin
 
         //settings
         await _settingService.DeleteSettingAsync<GoPaySettings>();
+        var friendlyName = await _settingService.GetSettingAsync(GoPayDefaults.FriendlyNameSettingKey);
+        if (friendlyName is not null)
+            await _settingService.DeleteSettingAsync(friendlyName);
 
         //texts
         await _localeService.UninstallAsync();
@@ -433,6 +464,9 @@ public class GoPayPaymentMethod : BasePlugin, IPaymentMethod, IWidgetPlugin
 
         //nopCommerce's "Edit" window of the plugin could switch the widget off before version 1.1
         await _widgetService.ActivateAsync();
+
+        //the update replaced plugin.json, and with it the friendly name the merchant gave the plugin
+        await RestoreFriendlyNameAsync();
 
         await base.UpdateAsync(currentVersion, targetVersion);
     }
