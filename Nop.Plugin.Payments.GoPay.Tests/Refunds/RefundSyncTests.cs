@@ -355,7 +355,8 @@ public class RefundSyncTests : RefundTest
     {
         var (order, _) = await CreatePaidOrderAsync();
         await RefundAsync(order);
-        await Claims.InsertAsync(new GoPayClaim { ClaimKey = GoPayDefaults.GetRefundBookingClaimKey(order.Id), OrderId = order.Id, CreatedOnUtc = DateTime.UtcNow });
+        var otherClaim = new GoPayClaim { ClaimKey = GoPayDefaults.GetRefundBookingClaimKey(order.Id), OrderId = order.Id, CreatedOnUtc = DateTime.UtcNow };
+        await Claims.InsertAsync(otherClaim);
 
         var result = await SettleAsync();
 
@@ -366,7 +367,7 @@ public class RefundSyncTests : RefundTest
         LogEntries.Should().Contain(entry => entry.Level == "Warning" && entry.Message.Contains(PAYMENT_ID));
 
         //the other request is done
-        await Get<GoPayClaimService>().ReleaseAsync(GoPayDefaults.GetRefundBookingClaimKey(order.Id));
+        await Get<GoPayClaimService>().ReleaseAsync(otherClaim);
         (await SyncAsync(source: GoPayDefaults.SignalSource.EVENT_LOG)).Outcome.Should().Be(GoPaySyncOutcome.Synchronized);
         await AssertRefundedAsync(order, PaymentStatus.Refunded, 100, 100);
     }

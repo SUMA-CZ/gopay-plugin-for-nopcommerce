@@ -156,17 +156,25 @@ public class GoPayClaimService
     }
 
     /// <summary>
-    /// Give up a claim that was not completed, so that the next caller can have it. For a claim that is held only while
-    /// something is being done (see <see cref="GoPayDefaults.GetRefundBookingClaimKey"/>); a claim of an effect is completed instead
+    /// Give up a claim, so that the next caller can have it: one that is held only while something is being done
+    /// (see <see cref="GoPayDefaults.GetRefundBookingClaimKey"/>), or one of an effect that was found not to apply now.
+    /// This method never throws: a claim that could not be given up is taken over once it is stale
     /// </summary>
-    /// <param name="claimKey">Key of the claim</param>
+    /// <param name="claim">Claim of the caller. A claim somebody else made anew under the same key is another row and stays</param>
     /// <returns>A task that represents the asynchronous operation</returns>
-    public virtual async Task ReleaseAsync(string claimKey)
+    public virtual async Task ReleaseAsync(GoPayClaim claim)
     {
-        if (string.IsNullOrWhiteSpace(claimKey))
+        if (claim is null)
             return;
 
-        await _claimRepository.DeleteAsync(claim => claim.ClaimKey == claimKey && claim.CompletedOnUtc == null);
+        try
+        {
+            await _claimRepository.DeleteAsync(claim, false);
+        }
+        catch
+        {
+            //see above
+        }
     }
 
     /// <summary>

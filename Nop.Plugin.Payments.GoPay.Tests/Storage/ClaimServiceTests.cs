@@ -202,6 +202,36 @@ public class ClaimServiceTests : GoPayTest
     }
 
     [Test]
+    public async Task ReleasedClaimCanBeHadByTheNextCaller()
+    {
+        var claimService = Get<GoPayClaimService>();
+        (await claimService.TryClaimAsync(_key, ORDER_ID)).Should().BeTrue();
+
+        await claimService.ReleaseAsync(await claimService.GetAsync(_key));
+
+        (await claimService.TryClaimAsync(_key, ORDER_ID)).Should().BeTrue();
+    }
+
+    [Test]
+    public async Task ClaimMadeAnewBySomebodyElseIsNotReleased()
+    {
+        //the owner took longer than the stale age; its claim was taken over
+        var claimService = Get<GoPayClaimService>();
+        var claim = await InsertClaimAsync(_stale);
+        (await claimService.TryClaimAsync(_key, ORDER_ID)).Should().BeTrue();
+
+        await claimService.ReleaseAsync(claim);
+
+        (await claimService.TryClaimAsync(_key, ORDER_ID)).Should().BeFalse();
+    }
+
+    [Test]
+    public async Task ReleasingNothingDoesNothing()
+    {
+        await FluentActions.Awaiting(() => Get<GoPayClaimService>().ReleaseAsync(null)).Should().NotThrowAsync();
+    }
+
+    [Test]
     public async Task CompletedClaimIsNeverTakenOver()
     {
         var claimService = Get<GoPayClaimService>();

@@ -294,19 +294,19 @@ public class GoPayRefundService
     /// <param name="orderId">Order identifier</param>
     /// <returns>
     /// A task that represents the asynchronous operation
-    /// The task result contains true when this request has the right; false when another request kept it for too long
+    /// The task result contains the claim, to be released when done; null when another request kept it for too long
     /// </returns>
-    private async Task<bool> TryStartBookingAsync(int orderId)
+    private async Task<GoPayClaim> TryStartBookingAsync(int orderId)
     {
         var claimKey = GoPayDefaults.GetRefundBookingClaimKey(orderId);
         var giveUpOnUtc = DateTime.UtcNow + ClaimWaitTime;
         while (true)
         {
             if (await _claimService.TryClaimAsync(claimKey, orderId))
-                return true;
+                return await _claimService.GetAsync(claimKey);
 
             if (DateTime.UtcNow >= giveUpOnUtc)
-                return false;
+                return null;
 
             await Task.Delay(ClaimWaitStep);
         }
@@ -550,7 +550,8 @@ public class GoPayRefundService
         if (!settled.Any())
             return (changed, false);
 
-        if (!await TryStartBookingAsync(payment.OrderId))
+        var booking = await TryStartBookingAsync(payment.OrderId);
+        if (booking is null)
             return (changed, true);
 
         try
@@ -560,7 +561,7 @@ public class GoPayRefundService
         }
         finally
         {
-            await _claimService.ReleaseAsync(GoPayDefaults.GetRefundBookingClaimKey(payment.OrderId));
+            await _claimService.ReleaseAsync(booking);
         }
 
         return (changed, false);
