@@ -68,6 +68,8 @@
   "Plugins.Payments.GoPay.Checklist.RePost.Ok": "Customers can pay an unpaid order again from their order page.",
   "Plugins.Payments.GoPay.Checklist.RecentAlerts.Alert": "Alert raised at {0} [{1}]: {2}",
   "Plugins.Payments.GoPay.Checklist.RecentAlerts.None": "No alert was raised in the last {0} days.",
+  "Plugins.Payments.GoPay.Checklist.SharedAccount.Different": "The stores {1} use GoID {0} with different Client IDs or Client Secrets. GoPay's verdict on credentials is kept per GoID, so wrong credentials of one store take the payment option out of all of them. Fill in the same Client ID and Client Secret for each of these stores.",
+  "Plugins.Payments.GoPay.Checklist.SharedAccount.Ok": "Stores that share a GoID use the same Client ID and Client Secret.",
   "Plugins.Payments.GoPay.Checklist.ShowOk": "Show the {0} checks that are OK",
   "Plugins.Payments.GoPay.Checklist.Signals.LastNotification": "The last notification from GoPay arrived at {0}.",
   "Plugins.Payments.GoPay.Checklist.Signals.LastWebhook": "The last webhook from GoPay arrived at {0}.",

@@ -16,6 +16,10 @@ Two things are listed here whenever they change, because shops depend on them:
 
 ## [Unreleased]
 
+### Added
+
+- Checklist item: stores that share a GoID with different credentials.
+
 ### Fixed
 
 Orders:

@@ -65,6 +65,7 @@ public class NopStartup : INopStartup
         services.AddScoped<IGoPayChecklistItem, PaymentMethodChecklistItem>();
         services.AddScoped<IGoPayChecklistItem, RePostChecklistItem>();
         services.AddScoped<IGoPayChecklistItem, RecentAlertsChecklistItem>();
+        services.AddScoped<IGoPayChecklistItem, SharedAccountChecklistItem>();
         services.AddScoped<IGoPayChecklistItem, SignalsChecklistItem>();
         services.AddScoped<GoPayChecklistService>();
 

@@ -334,6 +334,7 @@ where it is fixed.
   - credentials for the active environment are filled in and GoPay accepts them;
   - GoPay has granted the permissions the plugin needs (payments, event log, webhook keys), with what does not
     work without each;
+  - stores that share a GoID use the same Client ID and Client Secret;
   - the payment option is active in nopCommerce, and for whom it is limited (stores, customer roles, countries);
   - the test environment is active while the option is offered to ordinary customers;
   - at least one accepted currency is ticked; each accepted currency exists in the shop; shop currencies that are

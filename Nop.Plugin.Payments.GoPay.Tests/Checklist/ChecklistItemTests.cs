@@ -20,6 +20,7 @@ using Nop.Services.Messages;
 using Nop.Services.Payments;
 using Nop.Services.Plugins;
 using Nop.Services.ScheduleTasks;
+using Nop.Services.Stores;
 using NUnit.Framework;
 
 namespace Nop.Plugin.Payments.GoPay.Tests.Checklist;
@@ -225,6 +226,44 @@ public class ChecklistItemTests : GoPayTest
     private async Task MakeTheLastCheckOldAsync()
     {
         await Get<GoPayAccountStateService>().UpdateAsync(false, GO_ID, state => state.CredentialsCheckedOnUtc = DateTime.UtcNow.AddMinutes(-5));
+    }
+
+    #endregion
+
+    #region Shared account
+
+    private void StoresUse(params (string GoId, string ClientId, string ClientSecret)[] credentials)
+    {
+        var storeService = new Mock<IStoreService>();
+        storeService.Setup(service => service.GetAllStoresAsync())
+            .ReturnsAsync(credentials.Select((_, index) => new Store { Id = index + 1, Name = $"Store {index + 1}" }).ToList());
+        Context.Use(storeService.Object);
+        _settingService.Setup(service => service.LoadSettingAsync<GoPaySettings>(It.IsAny<int>())).ReturnsAsync((int storeId) => new GoPaySettings
+        {
+            TestGoId = credentials[storeId - 1].GoId,
+            TestClientId = credentials[storeId - 1].ClientId,
+            TestClientSecret = credentials[storeId - 1].ClientSecret
+        });
+    }
+
+    [Test]
+    public async Task StoresWithTheSameCredentialsOrWithAccountsOfTheirOwnAreOk()
+    {
+        StoresUse((GO_ID, "client", "secret"), (GO_ID, "client", "secret"), ("8987654321", "other", "secret"), (null, null, null));
+
+        ShouldBe(await CheckAsync<SharedAccountChecklistItem>(), (GoPayChecklistStatus.Ok, Text("SharedAccount.Ok")));
+    }
+
+    [TestCase("other", "secret")]
+    [TestCase("client", "other")]
+    public async Task StoresThatShareAGoIdWithDifferentCredentialsAreAWarning(string clientId, string clientSecret)
+    {
+        StoresUse((GO_ID, "client", "secret"), (GO_ID, clientId, clientSecret), ("8987654321", "other", "secret"));
+
+        var results = await CheckAsync<SharedAccountChecklistItem>();
+
+        ShouldBe(results, (GoPayChecklistStatus.Warning, Text("SharedAccount.Different", GO_ID, "Store 1, Store 2")));
+        results[0].Url.Should().Be(GoPayDefaults.AdminPath.ConfigurationPart.Connection);
     }
 
     #endregion

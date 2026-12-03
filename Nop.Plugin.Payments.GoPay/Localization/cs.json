@@ -68,6 +68,8 @@
   "Plugins.Payments.GoPay.Checklist.RePost.Ok": "Zákazníci mohou nezaplacenou objednávku zaplatit znovu ze stránky objednávky.",
   "Plugins.Payments.GoPay.Checklist.RecentAlerts.Alert": "Upozornění z {0} [{1}]: {2}",
   "Plugins.Payments.GoPay.Checklist.RecentAlerts.None": "Za posledních {0} dní nebylo vyvoláno žádné upozornění.",
+  "Plugins.Payments.GoPay.Checklist.SharedAccount.Different": "Obchody {1} používají GoID {0} s různými Client ID nebo Client Secret. Verdikt GoPay o přihlašovacích údajích se uchovává pro GoID, takže chybné údaje jednoho obchodu vyřadí platební možnost ze všech. Vyplňte u každého z těchto obchodů stejné Client ID a Client Secret.",
+  "Plugins.Payments.GoPay.Checklist.SharedAccount.Ok": "Obchody se společným GoID používají stejné Client ID a Client Secret.",
   "Plugins.Payments.GoPay.Checklist.ShowOk": "Zobrazit {0} kontrol, které jsou v pořádku",
   "Plugins.Payments.GoPay.Checklist.Signals.LastNotification": "Poslední notifikace od GoPay dorazila {0}.",
   "Plugins.Payments.GoPay.Checklist.Signals.LastWebhook": "Poslední webhook od GoPay dorazil {0}.",

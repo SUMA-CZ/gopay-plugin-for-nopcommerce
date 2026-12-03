@@ -278,7 +278,8 @@ The Status part of the configuration page shows a checklist. It is evaluated whe
 again". Only then does it contact GoPay. Each item is OK, a warning or a problem, with a link to the place where it
 is fixed. It covers:
 
-- credentials filled in and accepted by GoPay; permissions granted by GoPay;
+- credentials filled in and accepted by GoPay; permissions granted by GoPay; stores that share a GoID with different
+  credentials;
 - the payment option active in nopCommerce; limits to stores, customer roles and countries; a role limit that
   nopCommerce ignores; the test environment offered to every customer;
 - accepted currencies, shop currencies that are not accepted, the fallback currency and its exchange rate;
@@ -527,7 +528,7 @@ Limits:
 
 - Stores that share a GoID must use the same Client ID and Client Secret. GoPay's verdict on credentials is kept
   per environment and GoID, so wrong credentials saved for one store remove the payment option from every store
-  with that GoID until correct ones are saved.
+  with that GoID until correct ones are saved. The checklist warns about stores whose credentials differ.
 - Saving a quick setup step with a store selected turns every value of that step into an override for that store,
   including values left unchanged.
 - nopCommerce shows the "GoPay payments" block on the admin order page according to the store the admin is opened
