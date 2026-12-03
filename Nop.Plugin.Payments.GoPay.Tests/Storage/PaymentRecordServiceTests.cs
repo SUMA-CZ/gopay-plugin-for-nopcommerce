@@ -68,6 +68,8 @@ public class PaymentRecordServiceTests : GoPayTest
         (await paymentRecordService.GetByGoPayPaymentIdAsync("300000009")).Should().BeNull();
         (await paymentRecordService.GetByGoPayPaymentIdAsync(null)).Should().BeNull();
         (await paymentRecordService.GetByGoPayPaymentIdAsync(" ")).Should().BeNull();
+        (await paymentRecordService.GetByGoPayPaymentIdAsync("300000001\0")).Should().BeNull("a NUL would be an error of PostgreSQL");
+        (await paymentRecordService.GetByGoPayPaymentIdAsync(new string('3', GoPayDefaults.ColumnLength.GoPayPaymentId + 1))).Should().BeNull();
         (await paymentRecordService.GetByIdAsync(0)).Should().BeNull();
         (await paymentRecordService.GetByIdAsync(987654)).Should().BeNull();
         (await paymentRecordService.GetByOrderIdAsync(987654)).Should().BeEmpty();

@@ -68,7 +68,9 @@ public class GoPayPaymentRecordService
     /// </returns>
     public virtual async Task<GoPayPayment> GetByGoPayPaymentIdAsync(string goPayPaymentId)
     {
-        if (string.IsNullOrWhiteSpace(goPayPaymentId))
+        //the identifier can come from anybody. What does not fit the column, or holds a character no identifier has
+        //(PostgreSQL refuses a NUL), is not a payment of the shop
+        if (string.IsNullOrWhiteSpace(goPayPaymentId) || goPayPaymentId.Length > GoPayDefaults.ColumnLength.GoPayPaymentId || goPayPaymentId.Any(char.IsControl))
             return null;
 
         return await _paymentRepository.Table.FirstOrDefaultAsync(payment => payment.GoPayPaymentId == goPayPaymentId);
