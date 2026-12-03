@@ -60,17 +60,13 @@ public class CurrencyChecklistItem : GoPayChecklistItem
             .Distinct()
             .ToList();
 
-        var notInShop = accepted.Except(shopCurrencies).ToList();
-        if (notInShop.Any())
-            results.Add(await ResultAsync(GoPayChecklistStatus.Warning, GoPayDefaults.AdminPath.Currencies, "Currency.NotInShop", string.Join(", ", notInShop)));
-
         //the fallback currency does not have to be one customers shop in, but the shop has to know it and its rate
         var notAccepted = shopCurrencies.Except(accepted).ToList();
         var chargesFallback = settings.UnacceptedCurrencyBehavior == UnacceptedCurrencyBehavior.ChargeFallbackCurrency;
         var fallbackWorks = false;
+        var fallbackCode = settings.FallbackCurrencyCode?.Trim().ToUpperInvariant();
         if (chargesFallback)
         {
-            var fallbackCode = settings.FallbackCurrencyCode?.Trim().ToUpperInvariant();
             var fallback = string.IsNullOrEmpty(fallbackCode) ? null : await _currencyService.GetCurrencyByCodeAsync(fallbackCode);
             if (string.IsNullOrEmpty(fallbackCode) || !accepted.Contains(fallbackCode))
                 results.Add(await ResultAsync(GoPayChecklistStatus.Problem, GoPayDefaults.AdminPath.ConfigurationPart.Currencies, "Currency.FallbackNotAccepted", fallbackCode));
@@ -84,6 +80,11 @@ public class CurrencyChecklistItem : GoPayChecklistItem
             if (fallbackWorks && notAccepted.Any())
                 results.Add(await ResultAsync(GoPayChecklistStatus.Ok, null, "Currency.ChargedInFallback", string.Join(", ", notAccepted), fallbackCode));
         }
+
+        //a currency nobody shops in is of use only as the fallback
+        var notInShop = accepted.Except(shopCurrencies).Where(code => !fallbackWorks || code != fallbackCode).ToList();
+        if (notInShop.Any())
+            results.Insert(0, await ResultAsync(GoPayChecklistStatus.Warning, GoPayDefaults.AdminPath.Currencies, "Currency.NotInShop", string.Join(", ", notInShop)));
 
         if (!shopCurrencies.Intersect(accepted).Any() && !fallbackWorks)
             results.Add(await ResultAsync(GoPayChecklistStatus.Problem, GoPayDefaults.AdminPath.ConfigurationPart.Currencies, "Currency.NobodyCanPay", string.Join(", ", shopCurrencies)));

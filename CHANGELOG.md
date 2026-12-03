@@ -33,6 +33,7 @@ Admin:
 - "GoPay technical details" showed English names of values in every language, and dates in the calendar of the admin's
   language. The text for a bug report stays English.
 - A language added to the shop after the plugin had no texts of the plugin.
+- The checklist warned about a fallback currency that is not published.
 
 ## [1.0.0] - 2026-12-02
 
