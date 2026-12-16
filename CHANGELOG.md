@@ -6,7 +6,10 @@ All notable changes to this plugin are documented in this file. The format is ba
 Each release states the nopCommerce version it supports and the release of GoPay's Payments API v4 documentation it
 was checked against.
 
-## [Unreleased]
+## [1.1.1] - 2026-12-16
+
+- nopCommerce 5.00 (.NET 10), built and tested against `release-5.00.1`.
+- GoPay Payments API v4: the API client is unchanged since 1.1.0.
 
 ### Fixed
 
@@ -140,5 +143,6 @@ First release.
 - Texts in English and Czech.
 - Plugin icon in the admin lists: the GoPay symbol.
 
+[1.1.1]: https://github.com/SUMA-CZ/gopay-plugin-for-nopcommerce/releases/tag/v1.1.1
 [1.1.0]: https://github.com/SUMA-CZ/gopay-plugin-for-nopcommerce/releases/tag/v1.1.0
 [1.0.0]: https://github.com/SUMA-CZ/gopay-plugin-for-nopcommerce/releases/tag/v1.0.0
