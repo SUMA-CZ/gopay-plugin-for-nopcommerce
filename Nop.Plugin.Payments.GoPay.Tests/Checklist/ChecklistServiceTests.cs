@@ -70,7 +70,7 @@ public class ChecklistServiceTests : GoPayTest
 
         //what the container gets is what the plugin has
         var registered = System.Text.RegularExpressions.Regex.Matches(
-                File.ReadAllText(Path.Combine(PluginSource.Directory, "Infrastructure", "NopStartup.cs")), @"AddScoped<IGoPayChecklistItem, (\w+)>")
+                File.ReadAllText(Path.Combine(PluginSource.Directory, "Infrastructure", "NopStartup.cs")), @"AddChecklistItem<(\w+)>\(services\)")
             .Select(match => match.Groups[1].Value);
         registered.Should().BeEquivalentTo(items.Select(item => item.GetType().Name));
     }

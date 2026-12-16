@@ -67,8 +67,9 @@ own store, environment and GoID.
 setup step saves only its own values, through the configuration page's validation and save
 (`MergeQuickSetupStepAsync`). It shows no store override checkboxes: a saved step overrides all its values.
 
-**Checklist.** Every known misconfiguration is an `IGoPayChecklistItem`, registered in `NopStartup` and covered in
-`ChecklistItemTests`.
+**Checklist.** Every known misconfiguration is an `IGoPayChecklistItem`, registered in `NopStartup` with
+`AddChecklistItem` and covered in `ChecklistItemTests`. Never register one interface twice with an implementation type:
+nopCommerce's system warnings report it as overridden by several plugins (`DependencyInjectionTests`).
 
 ## Rules that are easy to break
 

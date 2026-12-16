@@ -57,18 +57,19 @@ public class NopStartup : INopStartup
         services.AddScoped<GoPayWebhookService>();
         services.AddScoped<GoPayWidgetService>();
 
-        //checklist: every known way to set the plugin or the shop up wrongly is an item
-        services.AddScoped<IGoPayChecklistItem, AlertChannelsChecklistItem>();
-        services.AddScoped<IGoPayChecklistItem, AutoCancelChecklistItem>();
-        services.AddScoped<IGoPayChecklistItem, CredentialsChecklistItem>();
-        services.AddScoped<IGoPayChecklistItem, CurrencyChecklistItem>();
-        services.AddScoped<IGoPayChecklistItem, EventLogTaskChecklistItem>();
-        services.AddScoped<IGoPayChecklistItem, HttpsChecklistItem>();
-        services.AddScoped<IGoPayChecklistItem, PaymentMethodChecklistItem>();
-        services.AddScoped<IGoPayChecklistItem, RePostChecklistItem>();
-        services.AddScoped<IGoPayChecklistItem, RecentAlertsChecklistItem>();
-        services.AddScoped<IGoPayChecklistItem, SharedAccountChecklistItem>();
-        services.AddScoped<IGoPayChecklistItem, SignalsChecklistItem>();
+        //checklist: every known way to set the plugin or the shop up wrongly is an item. Items are registered through a factory:
+        //nopCommerce's system warnings report an interface registered more than once by a plugin as overridden
+        AddChecklistItem<AlertChannelsChecklistItem>(services);
+        AddChecklistItem<AutoCancelChecklistItem>(services);
+        AddChecklistItem<CredentialsChecklistItem>(services);
+        AddChecklistItem<CurrencyChecklistItem>(services);
+        AddChecklistItem<EventLogTaskChecklistItem>(services);
+        AddChecklistItem<HttpsChecklistItem>(services);
+        AddChecklistItem<PaymentMethodChecklistItem>(services);
+        AddChecklistItem<RePostChecklistItem>(services);
+        AddChecklistItem<RecentAlertsChecklistItem>(services);
+        AddChecklistItem<SharedAccountChecklistItem>(services);
+        AddChecklistItem<SignalsChecklistItem>(services);
         services.AddScoped<GoPayChecklistService>();
 
         //shop and admin
@@ -77,6 +78,16 @@ public class NopStartup : INopStartup
 
         //nopCommerce's "Refund" and "Partial refund" of a GoPay order only request the refund (see GoPayOrderProcessingProxy)
         GoPayOrderProcessingProxy.Register(services);
+    }
+
+    /// <summary>
+    /// Register a checklist item as an implementation of <see cref="IGoPayChecklistItem"/>
+    /// </summary>
+    /// <typeparam name="TItem">Checklist item type</typeparam>
+    /// <param name="services">Collection of service descriptors</param>
+    private static void AddChecklistItem<TItem>(IServiceCollection services) where TItem : class, IGoPayChecklistItem
+    {
+        services.AddScoped<IGoPayChecklistItem>(provider => ActivatorUtilities.CreateInstance<TItem>(provider));
     }
 
     /// <summary>

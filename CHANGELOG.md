@@ -6,6 +6,12 @@ All notable changes to this plugin are documented in this file. The format is ba
 Each release states the nopCommerce version it supports and the release of GoPay's Payments API v4 documentation it
 was checked against.
 
+## [Unreleased]
+
+### Fixed
+
+- Admin → System → Warnings no longer reports `IGoPayChecklistItem` as overridden in several assemblies.
+
 ## [1.1.0] - 2026-12-03
 
 - nopCommerce 5.00 (.NET 10), built and tested against `release-5.00.1`.

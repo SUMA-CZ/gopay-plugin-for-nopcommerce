@@ -81,4 +81,20 @@ public class DependencyInjectionTests : GoPayTest
         orderProcessingService.Should().BeAssignableTo<GoPayOrderProcessingProxy>();
         orderProcessingService.CanRefundOffline(new Order { OrderTotal = 10M, PaymentStatus = PaymentStatus.Paid }).Should().BeTrue();
     }
+
+    [Test]
+    public void NoServiceIsReportedAsOverriddenBySeveralPlugins()
+    {
+        IServiceCollection services = new ServiceCollection();
+        new NopStartup().ConfigureServices(services, new ConfigurationBuilder().Build());
+
+        //nopCommerce's system warnings (CommonModelFactory.PreparePluginsOverrideSameInterfaceWarningModelAsync) report a service
+        //type of nopCommerce or of a plugin registered more than once with an implementation type as overridden by several plugins
+        services.Where(descriptor => descriptor.ServiceType.FullName?.StartsWith("Nop.", StringComparison.InvariantCulture) == true &&
+                descriptor.ImplementationType?.Assembly == typeof(GoPayDefaults).Assembly)
+            .GroupBy(descriptor => descriptor.ServiceType)
+            .Where(group => group.Count() > 1)
+            .Select(group => group.Key.FullName)
+            .Should().BeEmpty();
+    }
 }
